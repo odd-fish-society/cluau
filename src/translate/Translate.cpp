@@ -1010,6 +1010,7 @@ namespace cluau {
 				const std::string name(m_Toks[nameTok].Text);
 				std::vector<std::string> strings;
 				std::set<std::string> names;
+				std::string members; // `Name: type, ` for each
 				bool numbers = false;
 				for (size_t k = Sig(brace + 1); k < close;)
 				{
@@ -1056,6 +1057,7 @@ namespace cluau {
 					}
 					m_Skip[k] = 1;
 					const bool isString = value[0] == '"' || value[0] == '\'';
+					members += text + ": " + (isString ? value : std::string("number")) + ", ";
 					if (isString)
 					{
 						strings.push_back(value);
@@ -1081,8 +1083,23 @@ namespace cluau {
 					type += type.empty() ? "number" : " | number";
 				if (type.empty())
 					type = "never";
-				Generate(i, m_Options.Repl ? "" : "local");
-				Generate(nameTok, name + " = " + TableFunction("freeze") + "(");
+				// The table's type (the local's annotation, declared before it,
+				// as an annotation naming a later alias would not be resolved;
+				// at the prompt, whose enums are globals, the table's own): its
+				// members, and an indexer keyed by their names, so that
+				// `for (name, value in E)` is typed (a name that is no member is
+				// still an error). Its name tells the strict rules it is an
+				// enum's (assigning to a member is an error).
+				if (m_Options.Repl)
+					Generate(i, "");
+				else
+				{
+					std::string keys;
+					for (const std::string& n : names)
+						keys += (keys.empty() ? "\"" : " | \"") + n + "\"";
+					Generate(i, "type __cluau_enum_" + name + " = { " + members + "[" + (keys.empty() ? "never" : keys) + "]: " + name + " }; local");
+				}
+				Generate(nameTok, name + (m_Options.Repl ? "" : ": __cluau_enum_" + name) + " = " + TableFunction("freeze") + "(");
 				m_Skip[nameTok] = 1;
 				m_Skip[brace] = 1;
 				m_Skip[close] = 1;

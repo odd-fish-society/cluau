@@ -404,6 +404,18 @@ namespace cluau::check {
 				if (Luau::AstExprLocal* local = target->as<Luau::AstExprLocal>())
 					if (m_Consts.count(local->local))
 						Note(target->location, "ConstAssign", "'" + NameOf(local->local->name) + "' is const and cannot be assigned");
+				// A member of an enum's table (the translation names its type
+				// `__cluau_enum_<Name>`): the table is frozen.
+				Luau::AstExpr* object = nullptr;
+				if (Luau::AstExprIndexName* index = target->as<Luau::AstExprIndexName>())
+					object = index->expr;
+				else if (Luau::AstExprIndexExpr* index = target->as<Luau::AstExprIndexExpr>())
+					object = index->expr;
+				const Luau::TypeId* type = object ? m_Module.astTypes.find(object) : nullptr;
+				const Luau::TableType* table = type ? Luau::get<Luau::TableType>(Luau::follow(*type)) : nullptr;
+				constexpr std::string_view kEnum = "__cluau_enum_";
+				if (table && table->name && table->name->rfind(kEnum, 0) == 0)
+					Note(target->location, "EnumAssign", "'" + table->name->substr(kEnum.size()) + "' is an enum, whose members cannot be assigned");
 			}
 
 			void CheckReturn(Luau::AstExprFunction* fn, const Luau::Location& nameLocation)

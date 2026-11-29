@@ -546,8 +546,16 @@ TEST("language: enums are frozen tables with a type")
 	const cluau::TranslateResult r = ScriptTranslation("enum Color { Red, Green = \"green\" }\nenum Code {\n\tOk = 200\n\tGone = -1\n}\n");
 	CHECK(!r.HasErrors());
 	CHECK_EQ(Lines(r.Luau), 5);
-	CHECK(r.Luau.find("local Color = __cluau_table.freeze( { Red = \"Red\" :: \"Red\", Green = \"green\" :: \"green\" }); export type Color = \"Red\" | \"green\"") !=
+	// The table's type: its members, and an indexer by their names (so that a
+	// loop over it is typed).
+	CHECK(r.Luau.find("type __cluau_enum_Color = { Red: \"Red\", Green: \"green\", [\"Green\" | \"Red\"]: Color }; local Color: __cluau_enum_Color = "
+					  "__cluau_table.freeze( { Red = \"Red\" :: \"Red\", Green = \"green\" :: \"green\" }); export type Color = \"Red\" | \"green\"") !=
 		std::string::npos);
+	CHECK(r.Luau.find("type __cluau_enum_Code = { Ok: number, Gone: number, [\"Gone\" | \"Ok\"]: Code }; ") != std::string::npos);
+	// At the prompt an enum is a global, with the table's own type.
+	cluau::TranslateOptions repl;
+	repl.Repl = true;
+	CHECK(Luau("enum E { A }", repl).find(" E = __cluau_table.freeze( { A = \"A\" :: \"A\" }); export type E = \"A\"") != std::string::npos);
 	CHECK(r.Luau.find("Ok = 200,") != std::string::npos); // a comma where a line break separated members
 	CHECK(r.Luau.find("export type Code = number") != std::string::npos);
 	CHECK(HasError(ScriptTranslation("enum E { A, A }\n"), "has 'A' twice"));
@@ -1128,7 +1136,7 @@ TEST("generated text: a try, a spread and a pattern's rest use Luau's pcall and 
 	CHECK(luau.find("= __cluau_pcall(function(): ...any") != std::string::npos);
 	CHECK(luau.find("return 1, __cluau_table.pack( table)") != std::string::npos);
 	CHECK_EQ(Lines(luau), 6);
-	CHECK(Luau("enum E { A }").find("local E = __cluau_table.freeze(") != std::string::npos);
+	CHECK(Luau("enum E { A }").find("local E: __cluau_enum_E = __cluau_table.freeze(") != std::string::npos);
 	// Without a try, a spread, a rest or an enum, neither is taken.
 	CHECK_EQ(Luau("local table = 1"), std::string("local table = 1"));
 }

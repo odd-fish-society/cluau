@@ -173,7 +173,10 @@ let c: Color = Color.Red
   both is its strings' union and `number` (`enum M { A = "x", B, C = -1 }`
   is `"x" | "B" | number`).
 - The enum is a frozen table: `for (name, value in Status) { }` lists its
-  members, and assigning to it is an error.
+  members (`name` is a string, `value` the enum's type), and assigning to
+  it is an error, which `cluau check` reports. To the checker its keys are
+  the members' names: `Color.Purple` is an error, and so is `Color[s]`
+  with a string `s` that may name no member.
 - Members are separated by commas or line breaks.
 
 ## Parameters with defaults
