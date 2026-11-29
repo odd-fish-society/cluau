@@ -52,10 +52,10 @@ namespace cluau::runtime {
 		// Count the times each line runs (`cluau test --coverage`): read
 		// back by Coverage(). The code is interpreted.
 		bool Coverage = false;
-		// Sample where the time goes (`cluau profile`): when the script
-		// ends (or calls process.exit) the report goes to stderr, with the
-		// `ProfileTop` busiest functions, and the folded stacks to the file
-		// `ProfileFolded` names (none for "").
+		// Sample where the time goes (`cluau profile`): when the runtime is
+		// destroyed (or the script calls process.exit) the report goes to
+		// stderr, with the `ProfileTop` busiest functions, and the folded
+		// stacks to the file `ProfileFolded` names (none for "").
 		bool Profile = false;
 		int ProfileTop = 20;
 		std::string ProfileFolded;
@@ -70,8 +70,9 @@ namespace cluau::runtime {
 		Runtime& operator=(const Runtime&) = delete;
 
 		// Runs a script file. The exit status: 0, or 1 after an error (which
-		// is reported on stderr), 130 after a Ctrl-C. `process.exit(n)` ends
-		// the process itself. Requires resolve from the real file's
+		// is reported on stderr), 2 when the file cannot be read (said on
+		// stderr), 130 after a Ctrl-C. `process.exit(n)` ends the process
+		// itself. Requires resolve from the real file's
 		// directory (through a symbolic link). Run from inside another run
 		// (a host's callback), the outer run's main directory and
 		// `process.script` are restored when it returns.

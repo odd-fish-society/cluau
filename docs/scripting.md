@@ -2400,7 +2400,27 @@ and off under `add_subdirectory`, so a host that embeds only the translator
 needs no Luau.
 
 `Options` sets the script's arguments, the search path, Ctrl-C handling,
-native code (`Native`, on by default) and the sandbox (`Sandbox`).
+native code (`Native`, on by default), the sandbox (`Sandbox`), line
+counts (`Coverage`, as `cluau test --coverage`: the code is interpreted,
+and `Runtime::Coverage()` gives each file run, by its absolute path, its
+lines with code and the times each ran) and the profiler (`Profile`, as
+`cluau profile`: when the runtime is destroyed, or the script calls
+`process.exit`, the report goes to standard error with the `ProfileTop`
+busiest functions, 20 by default, and the folded stacks to the file
+`ProfileFolded` names, none when it is empty).
+
+`RunFile` and `RunSource` return the exit status: 0, 1 after an error
+(reported on standard error), 130 after Ctrl-C (with `CatchInterrupt`),
+and from `RunFile` 2 when the file cannot be read; `process.exit(n)` ends
+the process itself. `RunTest(path, filter, counts)` runs a test file as
+`cluau test` does: its `@std/test` cases whose names hold `filter` (in any
+case; `""` for all) report as they run, `counts` gets how many passed,
+failed and were skipped, and it returns false when the file itself fails
+(it does not load, or an error escapes its cases).
+`cluau::runtime::ServeLanguageServer(checkOptions)` and
+`cluau::runtime::ServeDebugAdapter(options)` are `cluau lsp` and `cluau
+debug`: each speaks its protocol on the process's standard input and
+output until the editor ends the session, and returns the exit status.
 
 The runtime sets Luau's interrupt callback on `State()` for each run; one
 the host had set there is called first, so a host's watchdog keeps
