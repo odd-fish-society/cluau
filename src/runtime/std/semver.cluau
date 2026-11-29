@@ -528,9 +528,43 @@ function ReadPartial(text: string): (Partial?, string?) {
 	return { major = numbers[1], minor = numbers[2], patch = numbers[3], prerelease = prerelease }, nil
 }
 
+// The first version past those a partial names (all of 1, of 1.2 or
+// 1.2.3): 2.0.0, 1.3.0 or 1.2.4. A number at 2^53 - 1 cannot go up, so
+// the part before it does (1.<largest> is followed by 2.0.0), and past
+// <largest>.x.x there is none (nil).
+function After(major: number, minor: number?, patch: number?): Version? {
+	if (minor != nil && patch != nil && patch < kLargest) {
+		return Of(major, minor, patch + 1)
+	}
+	if (minor != nil && minor < kLargest) {
+		return Of(major, minor + 1, 0)
+	}
+	if (major < kLargest) {
+		return Of(major + 1, 0, 0)
+	}
+	return nil
+}
+
+// A comparator and those after it, as one list.
+function Joined(first: Comparator, rest: { Comparator }): { Comparator } {
+	const out = { first }
+	for (_, c in rest) {
+		table.insert(out, c)
+	}
+	return out
+}
+
+// Below every version past those a partial names: <2.0.0-0 (none when no
+// version is past them, as every one is below).
+function Below(major: number, minor: number?, patch: number?): { Comparator } {
+	const next = After(major, minor, patch)
+	return if (next != nil) { Comp("<", Of(next.major, next.minor, next.patch, { 0 })) } else {}
+}
+
 // The comparators a partial with an operator (or none) stands for, as npm
 // has them. A prerelease of -0 is the lowest a version can have, so
-// <2.0.0-0 leaves out 2.0.0's prereleases as well as 2.0.0.
+// <2.0.0-0 leaves out 2.0.0's prereleases as well as 2.0.0. A bound past
+// the largest version (2^53 - 1 in a number) is left out.
 function Expand(operator: string, p: Partial): { Comparator } {
 	const major = p.major
 	const minor = p.minor
@@ -541,22 +575,22 @@ function Expand(operator: string, p: Partial): { Comparator } {
 	}
 	if (operator == "~") {
 		if (minor == nil) {
-			return { Comp(">=", Of(major, 0, 0)), Comp("<", Of(major + 1, 0, 0, { 0 })) }
+			return Joined(Comp(">=", Of(major, 0, 0)), Below(major))
 		}
-		return { Comp(">=", Of(major, minor, patch ?? 0, p.prerelease)), Comp("<", Of(major, minor + 1, 0, { 0 })) }
+		return Joined(Comp(">=", Of(major, minor, patch ?? 0, p.prerelease)), Below(major, minor))
 	}
 	if (operator == "^") {
 		if (minor == nil) {
-			return { Comp(">=", Of(major, 0, 0)), Comp("<", Of(major + 1, 0, 0, { 0 })) }
+			return Joined(Comp(">=", Of(major, 0, 0)), Below(major))
 		}
 		const low = Of(major, minor, patch ?? 0, p.prerelease)
 		if (major != 0) {
-			return { Comp(">=", low), Comp("<", Of(major + 1, 0, 0, { 0 })) }
+			return Joined(Comp(">=", low), Below(major))
 		}
 		if (minor != 0 || patch == nil) {
-			return { Comp(">=", low), Comp("<", Of(0, minor + 1, 0, { 0 })) }
+			return Joined(Comp(">=", low), Below(0, minor))
 		}
-		return { Comp(">=", low), Comp("<", Of(0, 0, patch + 1, { 0 })) }
+		return Joined(Comp(">=", low), Below(0, 0, patch))
 	}
 	if (patch != nil && minor != nil) {
 		const exact = Of(major, minor, patch, p.prerelease)
@@ -564,18 +598,19 @@ function Expand(operator: string, p: Partial): { Comparator } {
 	}
 	if (operator == "" || operator == "=") {
 		if (minor == nil) {
-			return { Comp(">=", Of(major, 0, 0)), Comp("<", Of(major + 1, 0, 0, { 0 })) }
+			return Joined(Comp(">=", Of(major, 0, 0)), Below(major))
 		}
-		return { Comp(">=", Of(major, minor, 0)), Comp("<", Of(major, minor + 1, 0, { 0 })) }
+		return Joined(Comp(">=", Of(major, minor, 0)), Below(major, minor))
 	}
-	// >1 is >=2.0.0 and >1.2 is >=1.3.0; <=1 is <2.0.0-0 and <=1.2 is
-	// <1.3.0-0; >=1.2 is >=1.2.0 and <1.2 is <1.2.0-0.
-	if (operator == ">" || operator == "<=") {
-		const next = if (minor == nil) Of(major + 1, 0, 0) else Of(major, minor + 1, 0)
-		if (operator == ">") {
-			return { Comp(">=", next) }
-		}
-		return { Comp("<", Of(next.major, next.minor, 0, { 0 })) }
+	// >1 is >=2.0.0 and >1.2 is >=1.3.0 (with none past them, no version);
+	// <=1 is <2.0.0-0 and <=1.2 is <1.3.0-0; >=1.2 is >=1.2.0 and <1.2 is
+	// <1.2.0-0.
+	if (operator == ">") {
+		const next = After(major, minor)
+		return { if (next != nil) Comp(">=", next) else Comp("<", Of(0, 0, 0, { 0 })) }
+	}
+	if (operator == "<=") {
+		return Below(major, minor)
 	}
 	if (operator == ">=") {
 		return { Comp(">=", Of(major, minor ?? 0, 0)) }
@@ -595,10 +630,10 @@ function Hyphen(from: Partial, to: Partial): { Comparator } {
 	const toMinor = to.minor
 	const toPatch = to.patch
 	if (toMajor != nil) {
-		if (toMinor == nil) {
-			table.insert(out, Comp("<", Of(toMajor + 1, 0, 0, { 0 })))
-		} else if (toPatch == nil) {
-			table.insert(out, Comp("<", Of(toMajor, toMinor + 1, 0, { 0 })))
+		if (toMinor == nil || toPatch == nil) {
+			for (_, c in Below(toMajor, toMinor)) {
+				table.insert(out, c)
+			}
 		} else {
 			table.insert(out, Comp("<=", Of(toMajor, toMinor, toPatch, to.prerelease)))
 		}

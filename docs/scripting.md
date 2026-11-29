@@ -1902,7 +1902,10 @@ print(table.concat(semver.sort({ "1.10.0", "1.2.0", "1.2.0-rc.1" }), " "))   // 
   stands for all the versions it names: `1.2` and `1.2.x` are
   `>=1.2.0 <1.3.0-0`, `*` (or nothing) any version, `>1.2` `>=1.3.0`,
   `<=1.2` `<1.3.0-0`. A prerelease of `-0` is the lowest there is, so
-  `<1.3.0-0` leaves out the prereleases of 1.3.0 as well as 1.3.0.
+  `<1.3.0-0` leaves out the prereleases of 1.3.0 as well as 1.3.0. A
+  number at 2^53 - 1 has none after it, so the bound past it is the next
+  part up's (`~1.9007199254740991` is `>=1.9007199254740991.0 <2.0.0-0`),
+  or none at the top (`9007199254740991` is `>=9007199254740991.0.0`).
 - `~` keeps the minor version when one is given, the major otherwise:
   `~1.2.3` is `>=1.2.3 <1.3.0-0`, `~1.2` is `>=1.2.0 <1.3.0-0`, `~1` is
   `>=1.0.0 <2.0.0-0`. `^` keeps the left-most part that is not 0:
@@ -1919,9 +1922,11 @@ print(table.concat(semver.sort({ "1.10.0", "1.2.0", "1.2.0-rc.1" }), " "))   // 
   satisfy `^1.2.3`, nor `1.2.3-beta` `*`. A prerelease is then something
   a range asks for by name, not an update it takes in. Each set is tried
   on its own, so `1.2.3-beta` satisfies `1.2.3-beta || *`.
-- Build metadata in a range is ignored. What npm reads only in its loose
-  mode (`v1.2.3`, `~>1.2`, `1.2.3beta`) and its `includePrerelease` option
-  are not part of this module.
+- Build metadata in a range is ignored. npm also reads a `v` before a
+  version (`v1.2.3`, in its strict mode too); this module does not, in a
+  version or a range. What npm reads only in its loose mode (`~>1.2`,
+  `1.2.3beta`) and its `includePrerelease` option are not part of this
+  module either.
 - `increment` gives text, its build metadata left off. `"major"`,
   `"minor"` and `"patch"` raise that number and set those after it to 0,
   but a prerelease of a version that is already the next one becomes it:

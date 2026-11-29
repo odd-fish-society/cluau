@@ -1,0 +1,30 @@
+// @std/semver: ranges at the largest numbers a version holds (2^53 - 1),
+// where the bound past them would be no version: each is written out as
+// a range that reads back as itself.
+const semver = require("@std/semver")
+
+const top = "9007199254740991"
+for (_, text in {
+	top,
+	`~{top}`,
+	`^{top}`,
+	`{top}.x`,
+	`<={top}`,
+	`>{top}`,
+	`1.{top}`,
+	`~1.{top}`,
+	`^0.{top}`,
+	`>1.{top}`,
+	`<=1.{top}`,
+	`^0.0.{top}`,
+	`1.2.3 - {top}`,
+	`1.2.3 - 1.{top}`,
+	`^0.{top}.{top}`,
+}) {
+	const written = semver.formatRange(semver.parseRange(text))
+	print(text, "->", written, semver.formatRange(semver.parseRange(written)) == written)
+}
+
+print(semver.satisfies(`{top}.{top}.{top}`, top), semver.satisfies(`{top}.0.0`, `>{top}`))
+print(semver.satisfies("2.0.0", `~1.{top}`), semver.satisfies(`1.{top}.5`, `~1.{top}`))
+print(semver.satisfies("0.1.0", `^0.0.{top}`), semver.satisfies(`0.0.{top}`, `^0.0.{top}`))
