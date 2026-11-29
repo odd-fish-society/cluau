@@ -661,13 +661,19 @@ returns (`true` when it returns nothing); later calls give the same value.
 | name | is looked for |
 |---|---|
 | `"./name"`, `"../name"` | from the requiring file's directory |
-| `"name"`, `"dir/name"` | in the main script's directory, then in each `cluau_modules` directory from the requiring file's up (see [Packages](#packages)), then each `CLUAU_PATH` directory (`:`-separated; `;` on Windows) |
+| `"name"`, `"dir/name"` | in the main script's directory, then in the nearest `cluau_modules` directory from the requiring file's up (see [Packages](#packages)), then each `CLUAU_PATH` directory (`:`-separated; `;` on Windows) |
 | `"/abs/name"` | at that path |
 | `"@std/name"` | a standard module |
 
 For each, `name` (when it ends in `.cluau` or `.luau`), `name.cluau`,
 `name.luau`, `name/init.cluau` and `name/init.luau` are tried in that
-order; a file of any other kind is not a module. A module reached through a
+order; a file of any other kind is not a module. Only the nearest
+`cluau_modules` is searched (a project's, from anywhere in it, and so a
+package's own dependencies beside it), not those further up. On Linux and
+macOS, a `cluau_modules` that belongs to another user (root's and, under
+`sudo`, the user's who ran it excepted), or that anyone may write in, is
+passed over: a directory of packages planted in a shared directory such as
+`/tmp` above a script is not loaded. A module reached through a
 symbolic link resolves its own requires from the directory of the file it
 links to (as `cluau check` does). A module that requires itself,
 directly or through others, is an error (`require cycle`).

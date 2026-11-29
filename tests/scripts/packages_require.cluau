@@ -1,0 +1,51 @@
+// Where require() looks for packages: the nearest cluau_modules up from the
+// requiring file and none further up, and (on Linux and macOS) not one that
+// others may write in, such as one planted in a shared directory above a
+// script.
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
+
+// (Its real path: the one errors show, where the temporary directory is
+// reached through a link, as on macOS.)
+const made = fs.tempFile("cluau-packages-require")
+fs.remove(made)
+fs.mkdir(made)
+const work = fs.realpath(made)
+
+function Write(file: string, text: string) {
+	fs.mkdir(path.dirname(path.join(work, file)))
+	fs.write(path.join(work, file), text)
+}
+
+// What a script prints (an error without its backtrace), without the paths
+// of this machine.
+function Run(script: string): string {
+	const r = process.run({ process.executable, path.join(work, script) }, { stderr = "merge" })
+	let out = string.gsub(r.output, "\r", "")
+	out = string.gsub(out, "\\", "/")
+	out = string.gsub(out, (string.gsub((string.gsub(work, "\\", "/")), "%p", "%%%0")), "<work>")
+	out = string.gsub(out, "\nstack backtrace:.*", "")
+	out = string.gsub(out, "%s+$", "")
+	return `{out} (exit {r.code})`
+}
+
+Write("outer/cluau_modules/outside/init.cluau", 'return "outside"\n')
+Write("outer/project/cluau_modules/near/init.cluau", 'return "near: " .. require("beside")\n')
+Write("outer/project/cluau_modules/beside/init.cluau", 'return "beside"\n')
+Write("outer/project/src/tools/main.cluau", 'print(require("near"))\nprint(pcall(require, "outside"))\n')
+print(Run("outer/project/src/tools/main.cluau"))
+
+// A cluau_modules that anyone may write in is passed over.
+Write("shared/cluau_modules/planted/init.cluau", 'print("the planted package ran")\nreturn 1\n')
+Write("shared/script.cluau", 'require("planted")\n')
+if (process.platform != "windows") {
+	process.run({ "chmod", "777", path.join(work, "shared", "cluau_modules") })
+	print(Run("shared/script.cluau"))
+	process.run({ "chmod", "755", path.join(work, "shared", "cluau_modules") })
+} else {
+	print("<work>/shared/script.cluau:1: module 'planted' not found (looked for <work>/shared/planted[.cluau|.luau]) (exit 1)")
+}
+print(Run("shared/script.cluau"))
+
+fs.remove(work, true)

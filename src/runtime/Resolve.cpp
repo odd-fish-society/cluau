@@ -1,5 +1,12 @@
 #include "Resolve.h"
 
+#include <cstdlib>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace cluau::runtime::detail {
@@ -35,6 +42,32 @@ namespace cluau::runtime::detail {
 			return false;
 		}
 
+		// Whether packages may be loaded from a cluau_modules directory: on
+		// Linux and macOS, it (and a link by its name) belongs to the user
+		// running cluau or to root (under sudo, also to the user who ran
+		// it), and no one else may write in it. Another user's cluau_modules,
+		// in a shared directory such as /tmp above a script, is passed over.
+		// (Windows keeps a user's temporary directory to the user.)
+		bool TrustedModules(const fs::path& modules)
+		{
+#ifdef _WIN32
+			(void)modules;
+			return true;
+#else
+			struct stat link = {}, dir = {};
+			if (lstat(modules.c_str(), &link) != 0 || stat(modules.c_str(), &dir) != 0)
+				return false;
+			const uid_t me = geteuid();
+			auto trusted = [me](uid_t owner) {
+				if (owner == me || owner == 0)
+					return true;
+				const char* sudo = me == 0 ? std::getenv("SUDO_UID") : nullptr;
+				return sudo && *sudo && std::strtoul(sudo, nullptr, 10) == (unsigned long)owner;
+			};
+			return trusted(link.st_uid) && trusted(dir.st_uid) && (dir.st_mode & S_IWOTH) == 0;
+#endif
+		}
+
 	} // namespace
 
 	fs::path ResolveRequire(const std::string& name, const fs::path& fromDir, const fs::path& mainDir, const std::vector<fs::path>& searchDirs,
@@ -50,13 +83,17 @@ namespace cluau::runtime::detail {
 		{
 			bases.push_back(mainDir / asPath);
 			// Packages: the nearest cluau_modules directory up from the
-			// requiring file (a package's own dependencies sit beside it).
+			// requiring file (a package's own dependencies sit beside it),
+			// passing over another user's (TrustedModules); none further up.
 			std::error_code ec;
 			for (fs::path dir = fromDir.lexically_normal(); !dir.empty(); dir = dir.parent_path())
 			{
 				const fs::path modules = dir / "cluau_modules";
-				if (fs::is_directory(modules, ec))
+				if (fs::is_directory(modules, ec) && TrustedModules(modules))
+				{
 					bases.push_back(modules / asPath);
+					break;
+				}
 				if (dir == dir.parent_path())
 					break;
 			}

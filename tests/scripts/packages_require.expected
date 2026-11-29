@@ -1,0 +1,5 @@
+near: beside
+false	module 'outside' not found (looked for <work>/outer/project/src/tools/outside[.cluau|.luau], <work>/outer/project/cluau_modules/outside[.cluau|.luau]) (exit 0)
+<work>/shared/script.cluau:1: module 'planted' not found (looked for <work>/shared/planted[.cluau|.luau]) (exit 1)
+the planted package ran (exit 0)
+exit: 0
