@@ -28,6 +28,7 @@ namespace cluau::check {
 		std::string Code;  // NoAny, AnnotateParameter, AnnotateReturn, ConstAssign, UnusedExemption
 		std::string Message;
 		bool Warning = false;
+		bool Inferred = false; // NoAny: a value inferred to be any (not an explicit any)
 	};
 
 	// `source` / `module` are Luau's analysis of `translation.Luau` (a check

@@ -27,7 +27,7 @@ export type Task<R...> = {
 	done: boolean,
 	cancelled: boolean,
 	// The task's function (its type is what task.join returns).
-	__returns: (...any) -> R...,
+	__returns: (...any) -> R..., // allow-any: a task's function, whatever its parameters
 }
 
 // What the tasks are kept by, whatever their functions return.
@@ -275,7 +275,7 @@ const RunUntil = function(stop: () -> boolean, deadline: number?) {
 	}
 }
 
-const Make = function<R...>(task: Handle, fn: (...any) -> R..., args: Packed): State {
+const Make = function<R...>(task: Handle, fn: (...any) -> R..., args: Packed): State { // allow-any: a task's function, whatever its parameters
 	const state: State = {
 		task = task,
 		thread = coroutine.create(fn),
@@ -300,7 +300,7 @@ const Current = function(): State? {
 }
 
 // Starts `fn(...)` as a task now: it runs until it first waits.
-const spawn = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
+const spawn = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> { // allow-any: a task's function, whatever its parameters
 	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }
 	Resume(Make(task, fn, table.pack(...)))
@@ -311,7 +311,7 @@ const spawn = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
 // Starts `fn(...)` as a task now, as spawn does, but an error in it is
 // kept for task.join, which raises it where the task is joined (an async
 // function's call is one of these).
-const async = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
+const async = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> { // allow-any: a task's function, whatever its parameters
 	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }
 	const state = Make(task, fn, table.pack(...))
@@ -329,7 +329,7 @@ const CheckSeconds = function(name: string, seconds: number?) {
 }
 
 // Starts `fn(...)` as a task after `seconds`.
-const delay = function<R...>(seconds: number, fn: (...any) -> R..., ...: unknown): Task<R...> {
+const delay = function<R...>(seconds: number, fn: (...any) -> R..., ...: unknown): Task<R...> { // allow-any: a task's function, whatever its parameters
 	CheckSeconds("delay", seconds)
 	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }

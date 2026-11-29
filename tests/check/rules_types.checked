@@ -1,0 +1,15 @@
+rules_types.cluau:3:21: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:6:16: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:7:14: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:8:20: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:12:2: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:15:9: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+rules_types.cluau:18:15: annotate the parameter 'x' (strict typing)
+rules_types.cluau:21:13: this function returns a value: annotate its return type (strict typing)
+rules_types.cluau:25:19: annotate the parameter 'x' (strict typing)
+rules_types.cluau:29:17: annotate the parameter 's' (strict typing)
+rules_types.cluau:30:15: annotate the parameter 't' (strict typing)
+rules_types.cluau:34:3: this function returns a value: annotate its return type (strict typing)
+rules_types.cluau:36:1: this function returns a value: annotate its return type (strict typing)
+cluau check: 13 error(s), 0 warning(s)
+exit: 1

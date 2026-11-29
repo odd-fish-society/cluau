@@ -1,0 +1,44 @@
+// The strict rules where any hides in a type pack or a class's members,
+// and where a parameter's type only seems to come from context.
+function Returns(): any {
+	return 1
+}
+type F = () -> any
+type G = (...any) -> ()
+function Rest(...: any) {}
+type H = (...any) -> () // allow-any: an exemption a type pack uses
+
+class Holder {
+	Loose: any = 1
+	Kept: any = 2 // allow-any: a field's exemption
+	Count: number = 0
+	signal Hit(what: any)
+	signal Moved(any: number)
+
+	function Set(x) {
+		self.Count = x
+	}
+	static Make = function(n: number) { return n }
+}
+
+// A type Luau infers from the body is not one from context.
+function FromBody(x): number {
+	let y: number = x
+	return y
+}
+function Length(s): number { return #s }
+function Name(t) { t.name = "x" }
+
+// A function assigned to a local or a member annotates its return type.
+const T = {}
+T.Make = function(n: number) { return n }
+let twice = function(n: number): number { return n * 2 }
+twice = function(n: number) { return n * 2 }
+
+// Context: a callback's parameter, and a declared type's.
+table.sort({ 3, 1 }, function(a, b) { return a < b })
+let typed: (number) -> number = function(n): number { return n }
+const callbacks: { run: (number) -> number } = { run = function(n): number { return n } }
+callbacks.run = function(n) { return n + 1 }
+
+print(Holder.Make(1), FromBody(1), Length("x"), Name({ name = "" }), T.Make(1), twice(1), typed(1), callbacks.run(1))

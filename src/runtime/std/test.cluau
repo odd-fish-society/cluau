@@ -37,7 +37,7 @@ const state = {
 // @std/task, and a task of it whatever its function returns (Task<R...>'s
 // shape): types only, as the module is loaded when the first case runs.
 type TaskModule = typeof(require("@std/task"))
-type Started = { done: boolean, cancelled: boolean, __returns: (...any) -> ...unknown }
+type Started = { done: boolean, cancelled: boolean, __returns: (...any) -> ...unknown } // allow-any: a task's function, whatever its parameters
 
 // @std/task, once a case has run (nil without it), and the tasks the case
 // running now has started, which it waits for before it is reported.

@@ -1,0 +1,2 @@
+// A parameter the parser could not read is not one to annotate.
+function f(const z: number) {}

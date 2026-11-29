@@ -6,8 +6,10 @@
 #include "Luau/TypePack.h"
 
 #include <algorithm>
+#include <cctype>
 #include <map>
 #include <set>
+#include <tuple>
 
 namespace cluau::check {
 
@@ -27,6 +29,65 @@ namespace cluau::check {
 		}
 
 		std::string NameOf(const Luau::AstName& name) { return name.value ? name.value : ""; }
+
+		// `T?`'s T (the type itself otherwise).
+		Luau::TypeId WithoutNil(Luau::TypeId type)
+		{
+			type = Luau::follow(type);
+			if (const Luau::UnionType* u = Luau::get<Luau::UnionType>(type))
+			{
+				std::optional<Luau::TypeId> only;
+				for (Luau::TypeId part : u->options)
+				{
+					part = Luau::follow(part);
+					if (Luau::isNil(part))
+						continue;
+					if (only)
+						return type;
+					only = part;
+				}
+				if (only)
+					return *only;
+			}
+			return type;
+		}
+
+		bool IsNameChar(char c) { return std::isalnum((unsigned char)c) || c == '_'; }
+
+		// A type's text names `any` (not a member's `M.any`, a key's `any:`
+		// or a string's): a field's type, or a signal's parameter list.
+		bool NamesAny(const std::string& text)
+		{
+			char quote = 0;
+			for (size_t i = 0; i < text.size(); i++)
+			{
+				const char c = text[i];
+				if (quote)
+				{
+					if (c == '\\')
+						i++;
+					else if (c == quote)
+						quote = 0;
+					continue;
+				}
+				if (c == '"' || c == '\'' || c == '`')
+				{
+					quote = c;
+					continue;
+				}
+				if (text.compare(i, 3, "any") != 0 || (i > 0 && (IsNameChar(text[i - 1]) || text[i - 1] == '.')) ||
+					(i + 3 < text.size() && IsNameChar(text[i + 3])))
+					continue;
+				size_t after = i + 3;
+				while (after < text.size() && (text[after] == ' ' || text[after] == '\t'))
+					after++;
+				// `any: T`: a table type's key, or (in a parameter list) a parameter's name.
+				if (after < text.size() && text[after] == ':')
+					continue;
+				return true;
+			}
+			return false;
+		}
 
 		// A function body's own `return <value>` (nested functions excluded).
 		struct ReturnFinder : Luau::AstVisitor
@@ -59,6 +120,22 @@ namespace cluau::check {
 
 			std::vector<Finding> Findings;
 
+			// A class's field types and signal parameters are written on the
+			// class's generated line (its type), which the rules skip: an any
+			// in one is reported at the field or signal.
+			void NoteClassMembers()
+			{
+				for (const ClassInfo& c : m_Translation.Classes)
+				{
+					for (const ClassField& f : c.Fields)
+						if (NamesAny(f.Type))
+							NoteAnyAt(f.At, "an explicit any", false);
+					for (const ClassSignal& signal : c.Signals)
+						if (NamesAny(signal.Params))
+							NoteAnyAt(signal.At, "an explicit any", false);
+				}
+			}
+
 			void Finish()
 			{
 				// Any-typed values the script uses, one finding per line: the
@@ -72,7 +149,7 @@ namespace cluau::check {
 					return a.begin != b.begin ? a.begin < b.begin : a.end < b.end;
 				});
 				for (const Luau::Location& location : anys)
-					NoteAny(location, "a value of type any");
+					NoteAny(location, "a value of type any", true);
 				for (const auto& [line, used] : m_Exempt)
 					if (!used)
 					{
@@ -87,6 +164,8 @@ namespace cluau::check {
 			}
 
 			bool visit(Luau::AstType*) override { return true; }
+			// Return types and variadic types: `(): any`, `(...any) -> ()`.
+			bool visit(Luau::AstTypePack*) override { return true; }
 
 			bool visit(Luau::AstTypeReference* type) override
 			{
@@ -110,6 +189,10 @@ namespace cluau::check {
 					if (Luau::AstExprFunction* fn = stat->values.data[i]->as<Luau::AstExprFunction>())
 					{
 						m_Declared.insert(fn);
+						// `const f = function(x) { ... }` is declared: no context
+						// gives its parameters their types (a typed local's does).
+						if (!stat->vars.data[i]->annotation)
+							m_Untyped.insert(fn);
 						CheckReturn(fn, stat->vars.data[i]->location);
 					}
 				return true;
@@ -119,6 +202,33 @@ namespace cluau::check {
 			{
 				for (Luau::AstExpr* target : stat->vars)
 					CheckConstTarget(target);
+				// `g = function(...) { ... }`, `T.Make = function(...) { ... }`
+				// (a class's `static Make = function`): a function assigned
+				// to a local or a member annotates its return type, unless
+				// what it is assigned to has a declared type.
+				for (size_t i = 0; i < stat->values.size && i < stat->vars.size; i++)
+					if (Luau::AstExprFunction* fn = stat->values.data[i]->as<Luau::AstExprFunction>())
+					{
+						Luau::AstExpr* target = stat->vars.data[i];
+						if (FieldDefault(target))
+							continue;
+						Luau::Location name = target->location;
+						bool declaredType = false;
+						if (Luau::AstExprLocal* local = target->as<Luau::AstExprLocal>())
+							declaredType = local->local->annotation != nullptr;
+						else
+						{
+							if (Luau::AstExprIndexName* index = target->as<Luau::AstExprIndexName>())
+								name = index->indexLocation;
+							const Luau::TypeId* expected = m_Module.astExpectedTypes.find(fn);
+							const Luau::TypeId* own = m_Module.astTypes.find(fn);
+							declaredType = expected && !IsLoose(*expected) && !(own && Luau::follow(*expected) == Luau::follow(*own));
+						}
+						if (declaredType)
+							continue;
+						m_Declared.insert(fn);
+						CheckReturn(fn, name);
+					}
 				return true;
 			}
 
@@ -135,14 +245,38 @@ namespace cluau::check {
 				std::vector<Luau::TypeId> params;
 				if (ftv)
 					params = Luau::flatten(ftv->argTypes).first;
+				// The type its context gives it: the parameter it is passed to,
+				// or what it is assigned to when that has a declared type. Not
+				// a declared function's, nor one Luau took from the function
+				// itself (a member a table gets by the assignment), nor one
+				// inferred from what the body does with a parameter.
+				const Luau::TypeId* expected = m_Module.astExpectedTypes.find(fn);
+				const bool fromContext = expected && !IsLoose(*expected) && !m_Untyped.count(fn) &&
+					!(fnType && Luau::follow(*expected) == Luau::follow(*fnType));
+				const Luau::FunctionType* given = fromContext ? Luau::get<Luau::FunctionType>(WithoutNil(*expected)) : nullptr;
+				std::vector<Luau::TypeId> givenParams;
+				std::optional<Luau::TypePackId> givenRest;
+				if (given)
+					std::tie(givenParams, givenRest) = Luau::flatten(given->argTypes);
 				const size_t offset = fn->self ? 1 : 0; // a method's implicit self
 				for (size_t i = 0; i < fn->args.size; i++)
 				{
 					Luau::AstLocal* arg = fn->args.data[i];
-					if (arg->annotation || NameOf(arg->name) == "self")
+					// `%error-id%`: what Luau's parser names a parameter it could not read.
+					if (arg->annotation || NameOf(arg->name) == "self" || NameOf(arg->name).rfind('%', 0) == 0)
 						continue;
 					const size_t at = i + offset;
-					if (at < params.size() && !IsLoose(params[at]))
+					bool typed = false;
+					if (given && at < givenParams.size())
+						typed = !IsLoose(givenParams[at]);
+					else if (given && givenRest)
+					{
+						const Luau::VariadicTypePack* rest = Luau::get<Luau::VariadicTypePack>(Luau::follow(*givenRest));
+						typed = rest && !IsLoose(rest->ty);
+					}
+					else if (fromContext && !given)
+						typed = at < params.size() && !IsLoose(params[at]); // a union of functions, overloads: as Luau read them
+					if (typed)
 						continue; // its type came from context
 					Note(arg->location, "AnnotateParameter", "annotate the parameter '" + NameOf(arg->name) + "' (strict typing)");
 				}
@@ -166,6 +300,7 @@ namespace cluau::check {
 			bool visit(Luau::AstStatFunction* stat) override
 			{
 				m_Declared.insert(stat->func);
+				m_Untyped.insert(stat->func);
 				CheckReturn(stat->func, stat->name->location);
 				return true;
 			}
@@ -173,11 +308,28 @@ namespace cluau::check {
 			bool visit(Luau::AstStatLocalFunction* stat) override
 			{
 				m_Declared.insert(stat->func);
+				m_Untyped.insert(stat->func);
 				CheckReturn(stat->func, stat->name->location);
 				return true;
 			}
 
 		private:
+			// `Class.Fields.name = function() return <default> end`: the
+			// function the translation wraps a field's default in.
+			bool FieldDefault(Luau::AstExpr* target) const
+			{
+				Luau::AstExprIndexName* field = target->as<Luau::AstExprIndexName>();
+				Luau::AstExprIndexName* fields = field ? field->expr->as<Luau::AstExprIndexName>() : nullptr;
+				if (!fields || NameOf(fields->index) != "Fields")
+					return false;
+				const int line = (int)target->location.begin.line;
+				for (const ClassInfo& c : m_Translation.Classes)
+					for (const ClassField& f : c.Fields)
+						if (f.At.Begin.Line == line && f.Name == NameOf(field->index))
+							return true;
+				return false;
+			}
+
 			bool Generated(const Luau::Location& location) const
 			{
 				for (const Range& g : m_Translation.Generated)
@@ -205,11 +357,18 @@ namespace cluau::check {
 				Findings.push_back(std::move(f));
 			}
 
-			void NoteAny(const Luau::Location& location, const char* what)
+			void NoteAny(const Luau::Location& location, const char* what, bool inferred = false)
 			{
 				if (Generated(location))
 					return;
-				const int line = (int)location.begin.line;
+				NoteAnyAt(ToSource(location), what, inferred);
+			}
+
+			// At a source range (the line is the Luau line too: the
+			// translation keeps lines).
+			void NoteAnyAt(const Range& at, const char* what, bool inferred)
+			{
+				const int line = at.Begin.Line;
 				if (auto exempt = m_Exempt.find(line); exempt != m_Exempt.end())
 				{
 					exempt->second = true;
@@ -217,7 +376,12 @@ namespace cluau::check {
 				}
 				if (!m_AnyLines.insert(line).second)
 					return;
-				Note(location, "NoAny", std::string(what) + " - strict typing allows any only with a line exemption: // allow-any: <reason>");
+				Finding f;
+				f.At = at;
+				f.Code = "NoAny";
+				f.Message = std::string(what) + " - strict typing allows any only with a line exemption: // allow-any: <reason>";
+				f.Inferred = inferred;
+				Findings.push_back(std::move(f));
 			}
 
 			void CheckConstTarget(Luau::AstExpr* target)
@@ -244,6 +408,7 @@ namespace cluau::check {
 			std::set<Luau::AstLocal*> m_Consts;
 			std::set<int> m_AnyLines;
 			std::set<const Luau::AstExprFunction*> m_Declared; // the functions of function statements
+			std::set<const Luau::AstExprFunction*> m_Untyped;  // declared without a type: their parameters are annotated
 		};
 
 	} // namespace
@@ -253,6 +418,7 @@ namespace cluau::check {
 		Rules rules(module, translation);
 		if (source.root)
 			source.root->visit(&rules);
+		rules.NoteClassMembers();
 		rules.Finish();
 		return std::move(rules.Findings);
 	}

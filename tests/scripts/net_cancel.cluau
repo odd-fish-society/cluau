@@ -66,7 +66,7 @@ t = task.spawn(function() {
 })
 task.wait(0.05)
 task.cancel(t)
-const accepting = task.spawn(function(): any {
+const accepting = task.spawn(function(): string? {
 	const c = server:accept({ timeout = 5 })
 	return c:readLine()
 })
