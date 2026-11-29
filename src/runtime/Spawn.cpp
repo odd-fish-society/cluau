@@ -441,12 +441,15 @@ namespace cluau::runtime::detail {
 			children.Live.insert(&started);
 		}
 
+#ifdef _WIN32
+		// (On POSIX, a dropped child is untracked and reaped under one lock.)
 		void Untrack(Started& started)
 		{
 			Children& children = Registry();
 			std::lock_guard<std::mutex> lock(children.Lock);
 			children.Live.erase(&started);
 		}
+#endif
 
 		void KillTree(Started& started, bool afterEnd = false)
 		{
