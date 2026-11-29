@@ -196,7 +196,9 @@ greet("Cy", nil, 3)      // nil takes the default too
   may use the parameters before it (`function span(a: number, b = a + 10)`).
 - To its callers the parameter is optional (`greeting: string?`); in the
   body it has its type (`string`). An unannotated parameter whose default
-  is a number, string or boolean has that type.
+  is a number, string or boolean has that type; any other has its
+  default's type (`b = a + 10`: `number`), though strict typing asks for
+  its annotation.
 - A default is written on the parameter's line. Methods take defaults too.
 
 ## Destructuring

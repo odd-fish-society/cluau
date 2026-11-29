@@ -1,0 +1,17 @@
+// cluau check --loose
+// A parameter whose default is not a literal is optional to its callers
+// too, with its default's type.
+function span(a: number, b = a + 10): number {
+	return a + b
+}
+
+function wrap(t = {}): number {
+	return #t
+}
+
+function scaled(n: number, by = n * 2, label = tostring(by)): string {
+	return `{label}: {n * by}`
+}
+
+const s: number = span(1) + span(1, 2) + wrap() + wrap({ 1, 2 })
+print(s, scaled(3), scaled(3, 1), scaled(3, nil, "x"))

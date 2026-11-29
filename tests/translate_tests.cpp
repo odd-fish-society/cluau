@@ -962,6 +962,11 @@ TEST("parameters: a default makes the parameter optional and is given at the bod
 	CHECK_EQ(Luau("function f(n = 1, s = \"x\", u: A | B = g()) { }"),
 		std::string("function f(n: number?  , s: string?  , u: (A | B)?  )  local n: number = if n == nil then 1 else n; local s: string = if "
 					"s == nil then \"x\" else s; local u: A | B = if u == nil then g() else u; end"));
+	// Any other unannotated one takes its default's type, optional: the
+	// assignment to a local of that type (the default may use the
+	// parameters before it, which an annotation cannot name).
+	CHECK_EQ(Luau("function span(a: number, b = a + 10) { }"),
+		std::string("function span(a: number, b    )  local __cluau_default: typeof(a + 10)? = b; local b = if b == nil then a + 10 else b; end"));
 	CHECK(HasError(cluau::Translate("function f(a = 1,\n\tb = (\n2)) { }"), "written on one line"));
 	CHECK(HasError(cluau::Translate("function f(... = 1) { }"), "... has no default"));
 }
@@ -1093,7 +1098,8 @@ TEST("nested ??, ?. and spreads: each level adds to the translation, not doubles
 
 TEST("?? and ?. in a parameter's default")
 {
-	CHECK_EQ(Luau("function f(a = b ?? 1) { }"), std::string("function f(a    )  local a = if a == nil then (if b  ~= nil then b else  1) else a; end"));
+	CHECK_EQ(Luau("function f(a = b ?? 1) { }"), std::string("function f(a    )  local __cluau_default: typeof((if b  ~= nil then b else  1))? = a; "
+													 "local a = if a == nil then (if b  ~= nil then b else  1) else a; end"));
 	CHECK(!cluau::Translate("function f(a = m?.n) { }").HasErrors());
 }
 
@@ -1169,7 +1175,7 @@ TEST("switch: a case's colon ends an optional chain")
 TEST("generators: defaults are given at the call, and the body gets the function's ...")
 {
 	CHECK(Luau("function* g(a = f()): number { yield a }")
-			  .find("function g(a  ): () -> number?  local a = if a == nil then f() else a; return __cluau_generator(function(__cluau_yield: (number) -> ()) ") !=
+			  .find("function g(a  ): () -> number?  local __cluau_default: typeof(f())? = a; local a = if a == nil then f() else a; return __cluau_generator(function(__cluau_yield: (number) -> ()) ") !=
 		std::string::npos);
 	const std::string luau = Luau("function* g(...: number): number {\n\tyield select(\"#\", ...)\n}\n");
 	CHECK(luau.find("return __cluau_generator(function(__cluau_yield: (number) -> (), ...: number)\n") != std::string::npos);

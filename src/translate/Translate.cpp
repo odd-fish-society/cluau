@@ -2231,6 +2231,12 @@ namespace cluau {
 					else if (!(type = LiteralType(first, p.End)).empty())
 						AddAfter(p.Name, ": " + type + "?");
 					const std::string name(m_Toks[p.Name].Text);
+					// Any other unannotated one: its type is its default's, made
+					// optional by the assignment to a local of that type (a
+					// parameter's annotation cannot name the parameters before it,
+					// which the default may use).
+					if (type.empty())
+						start += " local __cluau_default: " + Optional("typeof(" + value + ")") + " = " + name + ";";
 					start += " local " + name + (type.empty() ? "" : ": " + type) + " = if " + name + " == nil then " + value + " else " + name + ";";
 				}
 				if (!start.empty() && brace != npos)
