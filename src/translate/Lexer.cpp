@@ -28,7 +28,7 @@ namespace cluau::detail {
 			{
 				// A byte order mark is not code (the source's columns still count it).
 				if (m_Src.substr(0, 3) == "\xEF\xBB\xBF")
-					m_Pos = 3;
+					m_Pos = m_CodeStart = 3;
 				for (;;)
 				{
 					SkipWhitespace();
@@ -306,7 +306,7 @@ namespace cluau::detail {
 				const char c = At();
 				// Comments. A `#!` first line (a script's interpreter line) is
 				// one too.
-				if ((c == '/' && At(1) == '/') || (c == '#' && At(1) == '!' && m_Pos == 0))
+				if ((c == '/' && At(1) == '/') || (c == '#' && At(1) == '!' && m_Pos == m_CodeStart))
 				{
 					token.Kind = TokenKind::LineComment;
 					while (m_Pos < m_Src.size() && At() != '\n')
@@ -453,6 +453,7 @@ namespace cluau::detail {
 			std::vector<InterpOpen> m_Interp; // split: the segments open here
 			int m_Nesting = 0;                // not split: the segments being skipped around here
 			size_t m_Pos = 0;
+			size_t m_CodeStart = 0; // after a byte order mark
 			size_t m_LineStart = 0;
 			int m_Line = 0;
 			bool m_TooDeep = false;

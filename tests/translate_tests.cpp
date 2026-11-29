@@ -1227,3 +1227,8 @@ TEST("do-while: the whole condition is negated")
 	CHECK_EQ(Luau("do { n++ } while (a) || (b);"), std::string("repeat  n += 1 until not ( (a)  or  (b));"));
 	CHECK_EQ(Luau("do { n++ } while (a || b)"), std::string("repeat  n += 1 until not (a  or  b)"));
 }
+
+TEST("comments: an interpreter line after a byte order mark")
+{
+	CHECK_EQ(Luau("\xEF\xBB\xBF#!/usr/bin/env cluau\nx = !a"), std::string("--#!/usr/bin/env cluau\nx = not a"));
+}
