@@ -106,3 +106,8 @@ print("cased", casedArchive:read("README"), casedArchive:read("readme"), (pcall(
 	casedArchive:read("ReadMe")
 })))
 print("level", (pcall(compress.deflate, "x", { level = 5.5 })))
+
+// Bytes after the end of a stream are an error, as they are for gunzip.
+const zlibbed = compress.deflate("whole")
+print("trailing", (pcall(compress.inflate, zlibbed .. "more")), (pcall(compress.inflate, compress.deflate("whole", { raw = true }) .. "x", { raw = true })),
+	compress.inflate(zlibbed))

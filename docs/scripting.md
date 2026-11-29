@@ -2109,7 +2109,7 @@ a string or a `buffer`; what comes out is a string of the bytes.
 | `gzip(data, options?): string` | gzip's format (what `.gz` files hold); `options.level` from 0 (stored) to 9 (smallest), 6 by default |
 | `gunzip(data): string` | the contents of gzip data (of each part, when gzip files were joined), its checksums checked; a header with flags gzip reserves is refused |
 | `deflate(data, options?): string` | zlib's format (deflate with its header and checksum); `options.raw` for deflate alone; `options.level` |
-| `inflate(data, options?): string` | the contents of zlib data (`options.raw`: of raw deflate) |
+| `inflate(data, options?): string` | the contents of zlib data (`options.raw`: of raw deflate); bytes after the end of the stream are an error |
 
 ### `@std/zip`
 

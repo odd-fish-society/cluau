@@ -25,4 +25,5 @@ false	compress.gunzip: the compressed data is damaged
 false	true
 cased	upper	lower	false
 level	false
+trailing	false	false	whole
 exit: 0

@@ -12,6 +12,7 @@
 #include <miniz.h>
 
 #include <algorithm>
+#include <climits>
 #include <ctime>
 #include <cmath>
 #include <cstring>
@@ -138,8 +139,13 @@ namespace cluau::runtime::detail {
 		{
 			const std::string_view data = Bytes(L, 1);
 			std::string out;
-			if (!Inflate(data, !RawOption(L, 2), out))
+			size_t used = 0;
+			if (!Inflate(data, !RawOption(L, 2), out, &used))
 				luaL_error(L, "compress.inflate: the data is not %s", RawOption(L, 2) ? "raw deflate" : "zlib (deflate with its header)");
+			// What follows the end of the stream would otherwise be dropped
+			// unseen (as gunzip, this refuses it).
+			if (used != data.size())
+				luaL_error(L, "compress.inflate: %d byte(s) follow the end of the stream", (int)std::min(data.size() - used, (size_t)INT_MAX));
 			lua_pushlstring(L, out.data(), out.size());
 			return 1;
 		}
