@@ -3,4 +3,11 @@ query users
 scores	1	2
 5
 Red	shadowed
+x
+y
+2
+3
+block	y
+1	x	2	true	c
+none
 exit: 0

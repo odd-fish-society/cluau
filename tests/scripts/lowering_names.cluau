@@ -30,3 +30,27 @@ print(largest("scores", { 1, 5, 3 }))
 local table = "shadowed"
 enum Color { Red, Green }
 print(Color.Red, table)
+
+// Fields named like cluau's keywords (type, class, let, const, export).
+type Node = { type: string?, class: string?, let: number?, export: boolean?, const: number? }
+type Counter = { type: number, fns: { type: (...number) -> number } }
+type T = { let: number }
+type Css = { class: string }
+local node: Node = { type = nil }
+print(node.type ?? "x")
+node.type ??= "y"
+print(node.type)
+local c: Counter = { type = 1, fns = { type = function(...: number): number { return select("#", ...) } } }
+c.type++
+print(c.type)
+local args = { 1, 2, 3 }
+print(c.fns.type(...args))
+let kind = node.type
+{
+	print("block", kind)
+}
+local t: T = { let = 1 }
+local css: Css = { class = "x" }
+local n2: Node = { const = 2, export = true, class = "c" }
+print(t.let, css.class, n2.const, n2.export, n2.class)
+print(node.class?.len ?? "none")

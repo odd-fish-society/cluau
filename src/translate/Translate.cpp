@@ -225,6 +225,19 @@ namespace cluau {
 				return std::min(j, m_Toks.size() - 1);
 			}
 
+			// The name at k is a field or a method (`node.type`, `c:class()`):
+			// whatever its word, never a keyword.
+			bool IsFieldName(size_t k) const
+			{
+				const size_t p = PrevSig(k);
+				return p != k && m_Toks[k].Kind == TokenKind::Name &&
+					(m_Toks[p].Is(".") || (m_Toks[p].Is(":") && !m_CaseColon.count(p) && m_Toks[p].End == m_Toks[k].Begin));
+			}
+
+			// Token k can end an expression (EndsExpression, and a field of
+			// any name).
+			bool EndsValue(size_t k) const { return EndsExpression(m_Toks[k]) || IsFieldName(k); }
+
 			bool IsMember() const
 			{
 				return m_PrevSig != npos && (m_Toks[m_PrevSig].Is(".") || (m_Toks[m_PrevSig].Is(":") && !m_CaseColon.count(m_PrevSig)) ||
@@ -652,6 +665,10 @@ namespace cluau {
 			{
 				const Token& t = m_Toks[i];
 				if (IsMember())
+					return;
+				// A table's field, or a table type's, named like a keyword: `{
+				// let = 1 }`, `{ class: string }`.
+				if (!m_Stack.empty() && m_Stack.back().Kind == Frame::Table && (m_Toks[Sig(i + 1)].Is("=") || m_Toks[Sig(i + 1)].Is(":")))
 					return;
 				const std::string_view w = t.Text;
 				if (w == "if")
@@ -3105,7 +3122,7 @@ namespace cluau {
 				}
 				if (op == "++" || op == "--")
 				{
-					if (m_PrevSig == npos || !EndsExpression(m_Toks[m_PrevSig]))
+					if (m_PrevSig == npos || !EndsValue(m_PrevSig))
 						Error(t, std::string(op) + " is a statement after a variable: x" + std::string(op));
 					m_Repl[i] = op == "++" ? " += 1" : " -= 1";
 					return;
@@ -3179,7 +3196,7 @@ namespace cluau {
 				const size_t open = frame.Token;
 				const size_t before = PrevSig(open);
 				// (Other parentheses hold a type's `...T`: `(...number) -> ()`.)
-				if (before == open || !EndsExpression(m_Toks[before]) || m_Toks[before].EndLine != m_Toks[open].Line)
+				if (before == open || !EndsValue(before) || m_Toks[before].EndLine != m_Toks[open].Line)
 					return;
 				const size_t close = MatchClose(open);
 				for (size_t k = Sig(i + 1); k < close; k = OpensGroup(m_Toks[k]) ? Sig(MatchGroup(k) + 1) : Sig(k + 1))
@@ -3295,7 +3312,7 @@ namespace cluau {
 			bool EndsStatement(size_t k) const
 			{
 				const Token& t = m_Toks[k];
-				return EndsExpression(t) || m_TypeEnd[k] || t.Is("++") || t.Is("--") || t.Is("...") || t.Is("?");
+				return EndsValue(k) || m_TypeEnd[k] || t.Is("++") || t.Is("--") || t.Is("...") || t.Is("?");
 			}
 
 			// Marks the end of the type that starts at `begin` (see EndsStatement).
@@ -3606,7 +3623,7 @@ namespace cluau {
 				for (size_t k = Sig(from); k < to; k = Sig(k + 1))
 				{
 					const Token& t = m_Toks[k];
-					if (name ? (t.Kind != TokenKind::Name || IsExpressionWord(t.Text) || t.Is("nil") || t.Is("true") || t.Is("false"))
+					if (name ? (t.Kind != TokenKind::Name || (!IsFieldName(k) && (IsExpressionWord(t.Text) || t.Is("nil") || t.Is("true") || t.Is("false"))))
 							 : !t.Is("."))
 						return false;
 					name = !name;
@@ -3662,7 +3679,7 @@ namespace cluau {
 								k = PrevSig(before); // `a?[k]`
 								continue;
 							}
-							if (before != open && EndsExpression(m_Toks[before]) && m_Toks[before].EndLine == m_Toks[open].Line &&
+							if (before != open && EndsValue(before) && m_Toks[before].EndLine == m_Toks[open].Line &&
 								!(m_Toks[open].Is("(") && m_ExprIfClose[before]))
 							{
 								k = before;
@@ -3673,7 +3690,7 @@ namespace cluau {
 						}
 						start = open;
 					}
-					else if (t.Kind == TokenKind::Name && !IsExpressionWord(t.Text))
+					else if (t.Kind == TokenKind::Name && (!IsExpressionWord(t.Text) || IsFieldName(k)))
 						start = k;
 					else if (t.Kind == TokenKind::String || t.Kind == TokenKind::Interpolated || t.Kind == TokenKind::LongString)
 					{
@@ -3846,7 +3863,8 @@ namespace cluau {
 					if (t.Kind == TokenKind::Op && t.Text.size() >= 2 && t.Text.back() == '=' && t.Text != "==" && t.Text != "~=" && t.Text != "!=" &&
 						t.Text != "<=" && t.Text != ">=")
 						break; // a compound assignment
-					if (t.Kind == TokenKind::Name && (IsExpressionWord(t.Text) && !t.Is("and") && !t.Is("or") && !t.Is("not") && !t.Is("function")))
+					if (t.Kind == TokenKind::Name && (IsExpressionWord(t.Text) && !t.Is("and") && !t.Is("or") && !t.Is("not") && !t.Is("function")) &&
+						!IsFieldName(p))
 						break;
 					if (t.Kind == TokenKind::Name && (t.Is("yield") || t.Is("throw") || t.Is("case")) && m_Repl[p])
 						break;

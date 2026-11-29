@@ -1128,3 +1128,14 @@ TEST("generated text: a try, a spread and a pattern's rest use Luau's pcall and 
 	// Without a try, a spread, a rest or an enum, neither is taken.
 	CHECK_EQ(Luau("local table = 1"), std::string("local table = 1"));
 }
+
+TEST("fields named like cluau's keywords are fields")
+{
+	CHECK_EQ(Luau("local kind = node.type\n{ f() }"), std::string("local kind = node.type\ndo f() end"));
+	CHECK_EQ(Luau("c.type++"), std::string("c.type += 1"));
+	CHECK_EQ(Luau("print(node.type ?? \"x\")"), std::string("print((if node.type  ~= nil then node.type else  \"x\"))"));
+	CHECK_EQ(Luau("node.type ??= 1"), std::string("if node.type  == nil then node.type = 1 end"));
+	CHECK_EQ(Luau("c.fns.type(...args)"), std::string("local __cluau_table = table; c.fns.type(__cluau_table.unpack(args))"));
+	CHECK_EQ(Luau("local t = { let = 1, const = 2, class = 3, export = 4 }"), std::string("local t = { let = 1, const = 2, class = 3, export = 4 }"));
+	CHECK_EQ(Luau("type T = { let: number, class: string }"), std::string("type T = { let: number, class: string }"));
+}
