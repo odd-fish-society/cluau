@@ -979,4 +979,10 @@ return {
 	router = router,
 	files = files,
 	upgrade = upgrade,
+	// The request reader alone, with no time limits (the fuzz tests give it
+	// a socket of their own): the request, or nil at the end, and whether
+	// the connection may be kept; a request it refuses raises a Failure.
+	_readRequest = function(socket: net.Socket, maxBody: number): (Request?, boolean) {
+		return ReadRequest(socket, maxBody, 0, 0, function() {})
+	},
 }

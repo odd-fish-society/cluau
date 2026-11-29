@@ -1,6 +1,7 @@
 // Fuzz targets (libFuzzer) for what reads untrusted input: the translator
 // (in each of its modes; the input's first byte picks one) and the
-// formatter, and the standard library's decoders and parsers. Each
+// formatter, and the standard library's decoders and parsers (archives,
+// @std/server's request reader and WebSocket frames among them). Each
 // target is this file built with CLUAU_FUZZ_TARGET set to its name (see
 // CMakeLists.txt, CLUAU_FUZZ). An error the input causes is fine; a crash,
 // a hang or a sanitizer's report is a bug.
@@ -28,10 +29,71 @@
 
 namespace {
 
+	// A socket for the server's and WebSocket's readers, reading `data` (in
+	// pieces of at most `step` bytes) as @std/net's would: readLine as
+	// net's (a limit on the line without its break, an error past it; a
+	// last line without a break; with `keep`, its break), writes dropped.
+	const char* kFakeSocket = "local function Socket(data, step)\n"
+							  "  local s = { remoteHost = '127.0.0.1', remotePort = 1, at = 1 }\n"
+							  "  function s:read(count)\n"
+							  "    if self.at > #data then return nil end\n"
+							  "    local piece = string.sub(data, self.at, self.at + math.min(count or 65536, step) - 1)\n"
+							  "    self.at += #piece\n"
+							  "    return piece\n"
+							  "  end\n"
+							  "  function s:readLine(limit, keep)\n"
+							  "    if self.at > #data then return nil end\n"
+							  "    local nl = string.find(data, '\\n', self.at, true)\n"
+							  "    local stop = nl or #data\n"
+							  "    local line, ending = string.sub(data, self.at, stop), ''\n"
+							  "    if nl then\n"
+							  "      line, ending = string.sub(line, 1, -2), '\\n'\n"
+							  "      if string.sub(line, -1) == '\\r' then line, ending = string.sub(line, 1, -2), '\\r\\n' end\n"
+							  "    end\n"
+							  "    if limit and limit > 0 and #line > limit then error('socket:readLine: a line longer than ' .. limit .. ' bytes') end\n"
+							  "    self.at = stop + 1\n"
+							  "    return if keep then line .. ending else line\n"
+							  "  end\n"
+							  "  function s:write(...) end\n"
+							  "  function s:setDeadline(seconds) end\n"
+							  "  function s:setTimeout(seconds) end\n"
+							  "  function s:close() self.at = #data + 1 end\n"
+							  "  return s\n"
+							  "end\n";
+
 	// The Luau each target runs: a function of the input (errors caught).
-	const char* Script()
+	std::string Script()
 	{
 		const std::string target = CLUAU_FUZZ_TARGET;
+		if (target == "tar")
+			return "local tar = require('@std/tar') return function(s)\n"
+				   "  local ok, archive = pcall(tar.fromString, s)\n"
+				   "  if not ok then return end\n"
+				   "  local listed, entries = pcall(archive.entries, archive)\n"
+				   "  if not listed then return end\n"
+				   "  for _, e in entries do if e.size < 1048576 and not e.directory then pcall(archive.read, archive, e.name) end end\n"
+				   "end";
+		// The input's first byte: how much each read of the socket gives.
+		if (target == "server")
+			// Requests one after another on a connection, as keep-alive reads them.
+			return std::string(kFakeSocket) +
+				"local server = require('@std/server') return function(s)\n"
+				"  local socket = Socket(string.sub(s, 2), (string.byte(s, 1) or 0) % 64 + 1)\n"
+				"  for _ = 1, 8 do\n"
+				"    local ok, request, keep = pcall(server._readRequest, socket, 65536)\n"
+				"    if not ok or request == nil or not keep then return end\n"
+				"  end\n"
+				"end";
+		if (target == "websocket")
+			// The frames as a server reads them, then as a client does.
+			return std::string(kFakeSocket) +
+				"local websocket = require('@std/websocket') return function(s)\n"
+				"  for _, client in { false, true } do\n"
+				"    local ws = websocket._fromSocket(Socket(string.sub(s, 2), (string.byte(s, 1) or 0) % 64 + 1))\n"
+				"    ws.Client = client\n"
+				"    pcall(function() for _ in ws:messages() do end end)\n"
+				"  end\n"
+				"end";
 		if (target == "gunzip")
 			return "local c = require('@std/compress') return function(s) pcall(c.gunzip, s) end";
 		if (target == "inflate")
@@ -71,7 +133,7 @@ namespace {
 				   "  pcall(re.replace, re, subject, '[$0]')\n"
 				   "  pcall(re.split, re, subject)\n"
 				   "end";
-		return nullptr;
+		return std::string();
 	}
 
 	struct Target
@@ -87,8 +149,8 @@ namespace {
 			cluau::runtime::Options options;
 			options.Native = false;
 			t.Runtime = std::make_unique<cluau::runtime::Runtime>(options);
-			const char* source = Script();
-			if (!source)
+			const std::string source = Script();
+			if (source.empty())
 				return t;
 			lua_State* L = t.Runtime->State();
 			const std::string bytecode = Luau::compile(source);
