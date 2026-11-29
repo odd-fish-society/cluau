@@ -1232,3 +1232,19 @@ TEST("comments: an interpreter line after a byte order mark")
 {
 	CHECK_EQ(Luau("\xEF\xBB\xBF#!/usr/bin/env cluau\nx = !a"), std::string("--#!/usr/bin/env cluau\nx = not a"));
 }
+
+TEST("x++ and x--: statements right after their variable")
+{
+	CHECK(!cluau::Translate("a++\nt.n++\nt.items[i].n--\nf().x++\na++; a--\nif (c) { a++ }\nswitch (v) {\ncase 1: a++\n}").HasErrors());
+	CHECK(HasError(cluau::Translate("f()\n++a"), "++ is a statement after a variable"));
+	CHECK(HasError(cluau::Translate("x = 1\n-- a Luau comment"), "-- is the decrement operator (x--), not a comment"));
+	CHECK(HasError(cluau::Translate("let b = a++"), "++ is a statement, not a value"));
+	CHECK(HasError(cluau::Translate("f(a--)"), "-- is a statement, not a value"));
+	CHECK(HasError(cluau::Translate("a++ + 1"), "++ is a statement, not a value"));
+}
+
+TEST("optional chains: a ( starting a line after a value is ambiguous")
+{
+	CHECK(HasError(cluau::Translate("y\n(a)?.b()"), "ambiguous: this ( could call what the line before ends with"));
+	CHECK(!cluau::Translate("y = 1\n(a)?.b()").HasErrors());
+}

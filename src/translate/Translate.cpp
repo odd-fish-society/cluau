@@ -3240,8 +3240,7 @@ namespace cluau {
 				}
 				if (op == "++" || op == "--")
 				{
-					if (m_PrevSig == npos || !EndsValue(m_PrevSig))
-						Error(t, std::string(op) + " is a statement after a variable: x" + std::string(op));
+					IncrementTarget(i);
 					m_Repl[i] = op == "++" ? " += 1" : " -= 1";
 					return;
 				}
@@ -3289,6 +3288,49 @@ namespace cluau {
 				}
 				if (op == "}")
 					CloseBrace(i);
+			}
+
+			// `x++` / `x--`: a statement of its own, right after the variable
+			// it changes (reported otherwise: Luau would only say that its
+			// `+= 1` is out of place).
+			void IncrementTarget(size_t i)
+			{
+				const Token& t = m_Toks[i];
+				const std::string op(t.Text);
+				const std::string usage = op + " is a statement after a variable: x" + op;
+				if (m_PrevSig == npos || m_Toks[m_PrevSig].EndLine != t.Line)
+				{
+					// At a line's start: `++x`, or a Luau comment.
+					Error(t, op == "--" ? "-- is the decrement operator (x--), not a comment: cluau's comments are // and /* */" : usage);
+					return;
+				}
+				if (!EndsValue(m_PrevSig))
+				{
+					Error(t, usage);
+					return;
+				}
+				// Back to the variable's start: `x`, `self.count`, `items[i].n`.
+				size_t k = m_PrevSig;
+				for (;;)
+				{
+					const Token& last = m_Toks[k];
+					const size_t first = last.Is(")") || last.Is("]") ? MatchOpen(k) : k;
+					if (first == npos)
+						break;
+					const size_t before = PrevSig(first);
+					if (before != first && m_Toks[before].Is(".") && PrevSig(before) != before)
+						k = PrevSig(before);
+					else if (before != first && first != k && EndsValue(before) && m_Toks[before].EndLine == m_Toks[first].Line)
+						k = before; // a call's or an index's
+					else
+					{
+						k = first;
+						break;
+					}
+				}
+				const Token& next = m_Toks[Sig(i + 1)];
+				if (!m_StatementStart[k] || (next.Kind == TokenKind::Op && next.Line == t.EndLine && !next.Is(";") && !next.Is("}")))
+					Error(t, op + " is a statement, not a value: x" + op + " on its own (x + 1 for the value)");
 			}
 
 			// `...items` in a call's arguments or a table literal: the items
@@ -3958,6 +4000,15 @@ namespace cluau {
 					if (start == npos)
 					{
 						Error(m_Toks[q], "?. follows a value: a?.b, a?[k], a?:m()");
+						continue;
+					}
+					if (const size_t before = PrevSig(start); m_Toks[start].Is("(") && before != start && m_Toks[before].EndLine < m_Toks[start].Line &&
+						(m_Toks[before].Is(")") || m_Toks[before].Is("]") ||
+							(m_Toks[before].Kind == TokenKind::Name && (!IsExpressionWord(m_Toks[before].Text) || IsFieldName(before)) &&
+								!m_Toks[before].Is("true") && !m_Toks[before].Is("false") && !m_Toks[before].Is("nil"))))
+					{
+						// As Luau reads it, `f` then `(a)?.b` on the next line could be a call of `f`.
+						Error(m_Toks[start], "ambiguous: this ( could call what the line before ends with; put a ; before it to start a statement");
 						continue;
 					}
 					const size_t last = ChainEnd(q);
