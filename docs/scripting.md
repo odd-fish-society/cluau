@@ -724,26 +724,44 @@ pinned = { git = "https://github.com/someone/pinned", rev = "0007d6e4fc04c4a1d5b
 | command | does |
 |---|---|
 | `cluau init [name]` | makes `cluau.toml` (and a `.gitignore` leaving `cluau_modules/` out, when there is none) |
-| `cluau add <repository>[@ref] [--name <name>]` | adds a dependency and installs it. `@ref` is a tag, a branch or a commit (its id, or the first 7 or more digits of it, pinned as the whole id); without one, the newest version tag (`v1.2.3`), else the default branch. The name is the repository's last part (`my.lib.git` is `my-lib`) unless `--name` gives one. When the install fails, `cluau.toml` is left as it was and the packages it fetched are removed |
+| `cluau add <repository>[@ref] [--name <name>]` | adds a dependency and installs it. `@ref` is a tag, a branch or a commit (its id, or the first 7 or more digits of it, pinned as the whole id); without one, the newest version tag (`v1.2.3`), else the default branch. The name is the repository's last part (`my.lib.git` is `my-lib`) unless `--name` gives one; a dependency of that name from another repository is not replaced (give the new one another name, or remove the old one first). When the install fails, `cluau.toml` is left as it was and the packages it fetched are removed |
 | `cluau install` | fetches every dependency at the commit `cluau.lock` pins (resolving and pinning the new ones), and removes what is no longer wanted. A pinned commit it fetches is checked against `cluau.toml` (see below) |
-| `cluau update [name...]` | resolves the dependencies' tags and branches again (all of them, or those named) and pins the new commits |
+| `cluau update [name...]` | resolves the dependencies' tags and branches again (all of them, or those named: each a dependency's, or a package's in `cluau.lock`) and pins the new commits |
 | `cluau remove <name>` | removes a dependency |
 | `cluau list` | the installed packages, their commits, and which package wanted each |
+
+Each takes `--help`. An option or an argument a command does not take
+(`cluau install somerepo`, `cluau add a b`) is an error with exit status 2,
+before anything is done; a failure while it runs (a directory it cannot
+write in, a repository it cannot reach) is one line and exit status 1. The
+package commands do not run in the sandbox (`--sandbox`).
 
 - A repository is `github.com/owner/name` (an `https://` address), any Git
   URL (`https://`, `ssh://`, `git@host:path`), or a local directory, in
   `cluau.toml` as in `cluau add`. A relative directory (`../lib.git`) is
   relative to the `cluau.toml` that names it, and stays relative in
-  `cluau.lock`. Git fetches them, so `git` must be on `PATH`; private
-  repositories use your Git credentials. The `@ref` of `cluau add` is the
-  last `@` in the address's path, so a user in it
-  (`ssh://git@host/a/b.git@v1`) stays.
+  `cluau.lock`: `cluau add ../lib`, from anywhere in the project, writes
+  it relative to `cluau.toml`. In a package's own `cluau.toml`, a relative
+  path is relative to the repository the package came from: a directory
+  beside it, or for an address (`https://host/team/a.git`), the repository
+  beside it on the same server (`../b` is `https://host/team/b`), as Git
+  resolves a submodule's. Git fetches them, so `git` must be on `PATH`;
+  private repositories use your Git credentials, and the variables that
+  point Git at a repository (`GIT_DIR`, `GIT_INDEX_FILE` and the like, which
+  a Git hook has set) are cleared for it, so that a command run from a hook
+  does not touch the project's own repository. The `@ref` of `cluau add` is
+  the last `@` in the address's path, so a user in it
+  (`ssh://git@host/a/b.git@v1`) stays; a local directory that is there by
+  the whole name given is that directory, so `cluau add ../lib@2` adds the
+  directory `lib@2` (and `../lib@2@v1` its tag `v1`).
 - A dependency is `name = { git = "...", tag = "..." }` under
   `[dependencies]`, with at most one of `tag`, `branch` and `rev` (none:
   the default branch). Other keys, a `[dependencies.name]` table and a key
   or table given twice are errors rather than read some other way.
-- A package's name is letters, digits, `-` and `_`. An address or a ref
-  starting with `-` is refused, in `cluau.toml` and in `cluau add`.
+- A package's name is letters, digits, `-` and `_`, and two packages whose
+  names differ only in case (`Lib` and `lib`) are refused, since they would
+  share one directory where the file system ignores case. An address or a
+  ref starting with `-` is refused, in `cluau.toml` and in `cluau add`.
 - When `cluau install` fetches the commit `cluau.lock` pins, it checks it
   against what `cluau.toml` names, so that an edited lock cannot install
   a commit the repository does not publish there: for a `tag`, the commit
@@ -751,7 +769,11 @@ pinned = { git = "https://github.com/someone/pinned", rev = "0007d6e4fc04c4a1d5b
   branch), it must be on that branch (its history is fetched to look). A
   `rev` is taken as it is. A mismatch is an error, and `cluau update
   <name>` pins the commit the tag or branch names now. A package already
-  installed at the pinned commit is not checked again.
+  installed at the pinned commit is not checked again. A server that does
+  not serve a single commit has all its branches and tags fetched to find
+  it.
+- `cluau.lock` must be writable before anything is installed, so that
+  `cluau_modules` and the lock do not go out of step.
 - Packages are written only into a `cluau_modules` directory of the
   project's own: when `cluau_modules`, `cluau.toml` or `cluau.lock` is a
   symbolic link (or a Windows junction), the command refuses rather than

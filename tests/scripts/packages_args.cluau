@@ -1,0 +1,198 @@
+// The package commands and what they are given: --help and arguments they
+// do not take, a name that is no dependency's, a relative directory (kept
+// relative to cluau.toml, from any directory, and relative to its package's
+// repository in a package's cluau.toml), a name a dependency from another
+// repository has, a directory with an @ in its name, git's variables from a
+// hook, a cluau.lock that cannot be written, names that differ only in
+// case, and a pinned commit a server does not serve by itself.
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
+
+const cluau = process.executable
+const made = fs.tempFile("cluau-packages-args")
+fs.remove(made)
+fs.mkdir(made)
+const work = fs.realpath(made)
+const app = path.join(work, "app")
+const repos = path.join(work, "repos")
+fs.mkdir(app)
+fs.mkdir(repos)
+const windows = process.platform == "windows"
+
+function Run(args: { string }, cwd: string, env: { [string]: string }?): (string, number) {
+	const r = process.run(args, { cwd = cwd, stderr = "merge", env = env })
+	return (string.gsub(r.output, "\r", "")), r.code
+}
+
+function Git(args: { string }, cwd: string): string {
+	const command = { "git", "-c", "user.name=cluau tests", "-c", "user.email=tests@example.invalid", "-c", "init.defaultBranch=main" }
+	for (_, a in args) {
+		table.insert(command, a)
+	}
+	return (Run(command, cwd))
+}
+
+// What a command prints, the same on every machine: no commit ids, no paths.
+function Shown(text: string): string {
+	let out = string.gsub(text, "\\", "/")
+	out = string.gsub(out, (string.gsub((string.gsub(work, "\\", "/")), "%p", "%%%0")), "<work>")
+	out = string.gsub(out, "%x%x%x%x%x%x%x%x%x%x%x%x+", "<commit>")
+	return (string.gsub(out, "%s+$", ""))
+}
+
+function Cluau(args: { string }, cwd: string?, env: { [string]: string }?): string {
+	const command: { string } = { cluau }
+	for (_, a in args) {
+		table.insert(command, a)
+	}
+	const output, code = Run(command, cwd or app, env)
+	return `{Shown(output)}\n[exit {code}]`
+}
+
+// A repository with `files`, committed and tagged v1.0.0.
+function Repository(name: string, files: { [string]: string }): string {
+	const dir = path.join(repos, name)
+	fs.mkdir(dir)
+	for (file, text in files) {
+		fs.mkdir(path.dirname(path.join(dir, file)))
+		fs.write(path.join(dir, file), text)
+	}
+	Git({ "init", "-q" }, dir)
+	Git({ "add", "-A" }, dir)
+	Git({ "commit", "-q", "-m", "one" }, dir)
+	Git({ "tag", "v1.0.0" }, dir)
+	return dir
+}
+
+function Toml(): string {
+	return Shown(fs.read(path.join(app, "cluau.toml")))
+}
+
+function Lock(): string {
+	return Shown(fs.read(path.join(app, "cluau.lock")))
+}
+
+// --help, and what the commands do not take (exit status 2, nothing done).
+const empty = path.join(work, "empty")
+fs.mkdir(empty)
+print(Cluau({ "init", "--help" }, empty))
+print("no cluau.toml", !fs.exists(path.join(empty, "cluau.toml")))
+print(Cluau({ "init", "one", "two" }, empty))
+print(Cluau({ "install", "-h" }, empty))
+print(Cluau({ "install", "somerepo" }, empty))
+print(Cluau({ "list", "extra" }, empty))
+print(Cluau({ "add" }, empty))
+print(Cluau({ "add", "a", "b" }, empty))
+print(Cluau({ "add", "a", "--name" }, empty))
+print(Cluau({ "remove", "a", "b" }, empty))
+print(Cluau({ "update", "--bogus" }, empty))
+print("still no cluau.toml", !fs.exists(path.join(empty, "cluau.toml")))
+
+// A directory init cannot write in: one line, no backtrace. (Not where the
+// files' permissions do not hold, as for root.)
+const sealed = path.join(work, "sealed")
+fs.mkdir(sealed)
+if (!windows) {
+	Run({ "chmod", "555", sealed }, work)
+}
+if (!windows && !pcall(fs.write :: (string, string) -> ...unknown, path.join(sealed, "probe"), "")) {
+	const output = Cluau({ "init" }, sealed)
+	print(string.find(output, "^cluau: cannot write '<work>/sealed/cluau.toml': [^\n]+\n%[exit 1%]$") != nil)
+	Run({ "chmod", "755", sealed }, work)
+} else {
+	print(true)
+}
+
+print(Cluau({ "init" }))
+fs.mkdir(path.join(app, "src"))
+
+// A relative directory is written relative to cluau.toml, from wherever
+// cluau add runs.
+const lib = Repository("lib", { ["init.cluau"] = 'return "lib"\n' })
+print(Cluau({ "add", "../../repos/lib" }, path.join(app, "src")))
+print(Toml())
+print(Lock())
+print(Cluau({ "update", "nosuchpkg" }))
+print(Cluau({ "update", "lib" }))
+
+// A name a dependency from another repository has is not taken over.
+Repository("other/lib", { ["init.cluau"] = 'return "the other lib"\n' })
+print(Cluau({ "add", "../repos/other/lib" }))
+print(Cluau({ "add", "../repos/other/lib", "--name", "otherlib" }))
+print(Cluau({ "add", "../repos/lib@v1.0.0" }))
+print(Cluau({ "remove", "otherlib" }))
+
+// A directory whose name has an @ in it.
+Repository("at@2", { ["init.cluau"] = 'return "at"\n' })
+print(Cluau({ "add", "../repos/at@2" }))
+print(Cluau({ "add", "../repos/at@2@v1.0.0", "--name", "at2" }))
+print(Cluau({ "remove", "at-2" }))
+print(Cluau({ "remove", "at2" }))
+
+// A relative path in a package's cluau.toml is relative to its repository.
+Repository("util", { ["init.cluau"] = 'return "util"\n' })
+Repository("needs-util", { ["init.cluau"] = 'return "needs " .. require("util")\n', ["cluau.toml"] = '[dependencies]\nutil = { git = "../util", tag = "v1.0.0" }\n' })
+print(Cluau({ "add", "../repos/needs-util" }))
+fs.write(path.join(app, "main.cluau"), 'print(require("needs-util"))\n')
+print(Cluau({ "main.cluau" }))
+print(Cluau({ "remove", "needs-util" }))
+
+// git's variables from a hook (GIT_DIR, GIT_INDEX_FILE) do not reach the
+// git these commands run: the project's own repository is left alone.
+Git({ "init", "-q" }, app)
+Git({ "add", "cluau.toml" }, app)
+Git({ "commit", "-q", "-m", "app" }, app)
+const head = Git({ "rev-parse", "HEAD" }, app)
+const index = fs.read(path.join(app, ".git", "index"))
+const hook = { GIT_DIR = path.join(app, ".git"), GIT_WORK_TREE = app, GIT_INDEX_FILE = path.join(app, ".git", "index") }
+print(Cluau({ "add", "../repos/util@v1.0.0" }, app, hook))
+print(Cluau({ "install" }, app, hook))
+print("HEAD", Git({ "rev-parse", "HEAD" }, app) == head, "index", fs.read(path.join(app, ".git", "index")) == index)
+print(Cluau({ "remove", "util" }))
+
+// A cluau.lock that cannot be written: refused before cluau_modules changes.
+print(Cluau({ "add", "../repos/lib@main" }))
+const lockFile = path.join(app, "cluau.lock")
+const marker = path.join(app, "cluau_modules", "lib", ".cluau-commit")
+fs.write(path.join(lib, "init.cluau"), 'return "lib 2"\n')
+Git({ "commit", "-q", "-a", "-m", "two" }, lib)
+const pinned = fs.read(marker)
+let readOnly = false
+if (!windows) {
+	Run({ "chmod", "444", lockFile }, app)
+	// (Not where the files' permissions do not hold, as for root.)
+	readOnly = !pcall(fs.append :: (string, string) -> ...unknown, lockFile, "")
+}
+if (readOnly) {
+	const output = Cluau({ "update" })
+	print(string.find(output, "cluau: cannot write cluau.lock (", 1, true) != nil, string.find(output, "): nothing was changed\n[exit 1]", 1, true) != nil)
+	Run({ "chmod", "644", lockFile }, app)
+} else {
+	print(true, true)
+}
+print("unchanged", fs.read(marker) == pinned)
+print(Cluau({ "update" }))
+print("updated", fs.read(marker) != pinned)
+
+// Two names that differ only in case would share one directory.
+const before = fs.read(path.join(app, "cluau.toml"))
+fs.write(path.join(app, "cluau.toml"), before .. `Lib = \{ git = "../repos/other/lib" }\n`)
+print(Cluau({ "install" }))
+fs.write(path.join(app, "cluau.toml"), before)
+
+// A commit pinned off the default branch (and at no branch's tip), from a
+// server that does not serve a commit it does not advertise (as with
+// protocol version 0).
+Git({ "checkout", "-q", "-b", "side" }, lib)
+fs.write(path.join(lib, "init.cluau"), 'return "side"\n')
+Git({ "commit", "-q", "-a", "-m", "side" }, lib)
+const side = (string.gsub(Git({ "rev-parse", "HEAD" }, lib), "%s+$", ""))
+fs.write(path.join(lib, "init.cluau"), 'return "side, later"\n')
+Git({ "commit", "-q", "-a", "-m", "side, later" }, lib)
+Git({ "checkout", "-q", "main" }, lib)
+fs.write(path.join(app, "cluau.toml"), (string.gsub(before, 'lib = [^\n]*', `lib = \{ git = "../repos/lib", rev = "{side}" }`)))
+print(Cluau({ "install" }, app, { GIT_CONFIG_COUNT = "1", GIT_CONFIG_KEY_0 = "protocol.version", GIT_CONFIG_VALUE_0 = "0" }))
+print(fs.read(path.join(app, "cluau_modules", "lib", "init.cluau")))
+
+fs.remove(work, true)

@@ -67,7 +67,8 @@ removed my-lib from cluau.toml
   removed my-lib
 0 package(s) in cluau_modules
 cluau: '../../escape' is not a package name (letters, digits, - and _)
-cluau: cluau add: the repository '--upload-pack=touch PWNED;git-upload-pack' starts with '-'
+cluau: cluau add: '--upload-pack=touch PWNED;git-upload-pack' is not an option of cluau add (a name or a repository does not start with '-')
+usage: cluau add <repository>[@tag|@branch|@commit] [--name <name>]
 cluau: cluau add: the ref '--output=PWNED' starts with '-'
 cluau: cluau.toml: dependencies.evil: the repository '--upload-pack=touch PWNED;git-upload-pack' starts with '-'
 cluau: cluau.toml: dependencies.evil: the branch '--upload-pack=touch PWNED' starts with '-'

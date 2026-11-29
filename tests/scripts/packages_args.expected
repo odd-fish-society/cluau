@@ -1,0 +1,133 @@
+usage: cluau init [name]
+       cluau add <repository>[@tag|@branch|@commit] [--name <name>]
+       cluau remove <name>
+       cluau install
+       cluau update [name...]
+       cluau list
+[exit 0]
+no cluau.toml	true
+cluau: cluau init takes one name, not 2
+usage: cluau init [name]
+[exit 2]
+usage: cluau init [name]
+       cluau add <repository>[@tag|@branch|@commit] [--name <name>]
+       cluau remove <name>
+       cluau install
+       cluau update [name...]
+       cluau list
+[exit 0]
+cluau: cluau install takes no arguments ('somerepo' was given)
+usage: cluau install
+[exit 2]
+cluau: cluau list takes no arguments ('extra' was given)
+usage: cluau list
+[exit 2]
+cluau: cluau add needs a repository
+usage: cluau add <repository>[@tag|@branch|@commit] [--name <name>]
+[exit 2]
+cluau: cluau add takes one repository, not 2
+usage: cluau add <repository>[@tag|@branch|@commit] [--name <name>]
+[exit 2]
+cluau: cluau add: --name needs a value
+usage: cluau add <repository>[@tag|@branch|@commit] [--name <name>]
+[exit 2]
+cluau: cluau remove takes one name, not 2
+usage: cluau remove <name>
+[exit 2]
+cluau: cluau update: '--bogus' is not an option of cluau update (a name or a repository does not start with '-')
+usage: cluau update [name...]
+[exit 2]
+still no cluau.toml	true
+true
+made cluau.toml for app
+made .gitignore (leaving cluau_modules/ out of Git)
+[exit 0]
+added lib (../repos/lib v1.0.0) to cluau.toml
+  lib v1.0.0 (<commit>)
+1 package(s) in cluau_modules, 1 fetched
+[exit 0]
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+lib = { git = "../repos/lib", tag = "v1.0.0" }
+# cluau.lock: the exact commits `cluau install` fetches. Written by cluau; commit it with the project.
+
+[lib]
+git = "../repos/lib"
+ref = "v1.0.0"
+commit = "<commit>"
+cluau: nosuchpkg is not a dependency in cluau.toml or cluau.lock
+[exit 1]
+1 package(s) in cluau_modules
+[exit 0]
+cluau: lib is a dependency already, from ../repos/lib: give this one another name (--name), or remove that one first (cluau remove lib)
+[exit 1]
+added otherlib (../repos/other/lib v1.0.0) to cluau.toml
+  otherlib v1.0.0 (<commit>)
+2 package(s) in cluau_modules, 1 fetched
+[exit 0]
+added lib (../repos/lib v1.0.0) to cluau.toml
+2 package(s) in cluau_modules
+[exit 0]
+removed otherlib from cluau.toml
+  removed otherlib
+1 package(s) in cluau_modules
+[exit 0]
+added at-2 (../repos/at@2 v1.0.0) to cluau.toml
+  at-2 v1.0.0 (<commit>)
+2 package(s) in cluau_modules, 1 fetched
+[exit 0]
+added at2 (../repos/at@2 v1.0.0) to cluau.toml
+  at2 v1.0.0 (<commit>)
+3 package(s) in cluau_modules, 1 fetched
+[exit 0]
+removed at-2 from cluau.toml
+  removed at-2
+2 package(s) in cluau_modules
+[exit 0]
+removed at2 from cluau.toml
+  removed at2
+1 package(s) in cluau_modules
+[exit 0]
+added needs-util (../repos/needs-util v1.0.0) to cluau.toml
+  needs-util v1.0.0 (<commit>)
+  util v1.0.0 (<commit>)
+3 package(s) in cluau_modules, 2 fetched
+[exit 0]
+needs util
+[exit 0]
+removed needs-util from cluau.toml
+  removed needs-util
+  removed util
+1 package(s) in cluau_modules
+[exit 0]
+added util (../repos/util v1.0.0) to cluau.toml
+  util v1.0.0 (<commit>)
+2 package(s) in cluau_modules, 1 fetched
+[exit 0]
+2 package(s) in cluau_modules
+[exit 0]
+HEAD	true	index	true
+removed util from cluau.toml
+  removed util
+1 package(s) in cluau_modules
+[exit 0]
+added lib (../repos/lib main) to cluau.toml
+1 package(s) in cluau_modules
+[exit 0]
+true	true
+unchanged	true
+  lib main (<commit>)
+1 package(s) in cluau_modules, 1 fetched
+[exit 0]
+updated	true
+cluau: cluau.toml: Lib and lib differ only in case: they would share one directory in cluau_modules
+[exit 1]
+  lib <commit> (<commit>)
+1 package(s) in cluau_modules, 1 fetched
+[exit 0]
+return "side"
+
+exit: 0

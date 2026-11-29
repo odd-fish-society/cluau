@@ -360,6 +360,31 @@ function CheckWritable(file: string, shown: string) {
 	}
 }
 
+// cluau.lock, which the command rewrites once it has installed: checked
+// before anything is installed, so that cluau_modules and the lock are not
+// left out of step.
+function CheckLock(project: string) {
+	const file = path.join(project, kLock)
+	CheckWritable(file, kLock)
+	const existed = fs.exists(file)
+	const writable, problem = pcall(fs.append :: (string, string) -> ...unknown, file, "")
+	if (!existed) {
+		pcall(fs.remove, file)
+	}
+	if (!writable) {
+		Fail(`cannot write {kLock} ({Reason(problem)}): nothing was changed`)
+	}
+}
+
+// An error's text, for a message of one line: one @std/fs raised without
+// where and by which call (`cannot write 'x': permission denied`). Another
+// keeps its position (it is a mistake in cluau).
+function Reason(problem: unknown): string {
+	const text = tostring(problem)
+	const rest = string.match(text, "^[^\n]-:%d+: fs%.%a+: (.*)$") or string.match(text, "^fs%.%a+: (.*)$")
+	return rest or text
+}
+
 // Holds cluau_modules for this command: a directory moved into place, which
 // fails while another command holds it. Let go when the command ends.
 function Hold(project: string) {
@@ -379,16 +404,38 @@ function Hold(project: string) {
 	}
 }
 
-// A repository address: `github.com/a/b` is https://github.com/a/b; a URL,
-// an scp-style address (git@host:a/b) or a local path is as written.
+// A repository address: `github.com/a/b` is https://github.com/a/b; a URL
+// or an scp-style address (git@host:a/b) is as written, and a local path is
+// made absolute.
 function GitUrl(given: string): string {
-	if (string.find(given, "://", 1, true) || string.find(given, "^[%w_.-]+@[%w_.-]+:") || fs.exists(given)) {
-		return if (fs.exists(given)) path.absolute(given) else given
+	if (fs.exists(given)) {
+		return path.absolute(given)
+	}
+	if (string.find(given, "://", 1, true) || string.find(given, "^[%w_.-]+@[%w_.-]+:")) {
+		return given
 	}
 	if (string.find(given, "^[%w.-]+%.[%a]+/")) {
 		return `https://{given}`
 	}
 	return given
+}
+
+// What cluau.toml holds for the repository `cluau add` was given: a
+// relative local path relative to the project (./lib, ../lib), so that
+// cluau.toml and cluau.lock are the same on every machine; anything else as
+// GitUrl has it (`url`).
+function Written(given: string, url: string, project: string): string {
+	if (!fs.exists(given) || path.isAbsolute(given)) {
+		return url
+	}
+	const relative = path.relative(url, project)
+	if (path.isAbsolute(relative)) {
+		return url // on another drive
+	}
+	if (relative == "." || relative == ".." || string.sub(relative, 1, 3) == "../") {
+		return relative
+	}
+	return `./{relative}`
 }
 
 // A name a package may have: letters, digits, - and _ (it is a directory
@@ -415,28 +462,58 @@ function CheckArgument(what: string, value: string, where: string) {
 	}
 }
 
-// What git is given for a repository a cluau.toml in `dir` names: a local
-// path relative to that directory, `github.com/a/b` as an https:// address,
-// and anything else (a URL, git@host:a/b) as written.
-function Address(git: string, dir: string): string {
+// Whether `git` is a relative path (./x, ../x, . or ..).
+function IsRelative(git: string): boolean {
+	return string.find(git, "^%.%.?[/\\]") != nil || git == "." || git == ".."
+}
+
+// A relative path from a repository's address that is not a local directory
+// (from https://host/team/a.git or git@host:team/a.git, ../b is the same
+// server's team/b), as git resolves a submodule's; nil when `base` is not
+// such an address.
+function FromAddress(base: string, relative: string): string? {
+	let prefix, rest = string.match(base, "^(%a[%w+.-]*://[^/]*)(.*)$")
+	if (prefix == nil) {
+		prefix, rest = string.match(base, "^([^/\\:][^/\\:]+:)(.*)$")
+	}
+	if (prefix == nil || rest == nil) {
+		return nil
+	}
+	const from = if (rest == "") "/" else rest :: string
+	return prefix :: string .. path.normalize(path.join(from, (string.gsub(relative, "\\", "/"))))
+}
+
+// What git is given for a repository a cluau.toml names. `base` is where
+// that cluau.toml is: the project's directory or, for a package's, the
+// repository the package came from. A relative path is relative to it (a
+// directory, or for a repository's address, a repository beside it);
+// `github.com/a/b` is an https:// address, and anything else (a URL,
+// git@host:a/b) is as written.
+function Address(git: string, base: string): string {
 	if (string.find(git, "://", 1, true) != nil || path.isAbsolute(git)) {
 		return git
 	}
 	const scp = string.find(git, "^[^/\\]+:") != nil
-	if (!scp && fs.exists(path.join(dir, git))) {
-		return path.absolute(path.join(dir, git))
+	const isLocal = path.isAbsolute(base)
+	if (!isLocal && !scp && IsRelative(git)) {
+		return FromAddress(base, git) or git
+	}
+	if (isLocal && !scp && fs.exists(path.join(base, git))) {
+		return path.absolute(path.join(base, git))
 	}
 	if (!scp && string.find(git, "^[%w.-]+%.[%a]+/") != nil) {
 		return `https://{git}`
 	}
-	if (!scp && (string.find(git, "^%.%.?[/\\]") != nil || git == "." || git == "..")) {
-		return path.absolute(path.join(dir, git))
+	if (isLocal && !scp && IsRelative(git)) {
+		return path.absolute(path.join(base, git))
 	}
 	return git
 }
 
-// The dependencies a cluau.toml names; `shown` names the file in a problem.
-function Dependencies(project: string, shown: string): { Dependency } {
+// The dependencies the cluau.toml in `project` names; `shown` names the
+// file in a problem, and `base` is what its relative paths are relative to
+// (the directory itself unless given: see Address).
+function Dependencies(project: string, shown: string, base: string?): { Dependency } {
 	const file = path.join(project, kProject)
 	const tables = ParseToml(fs.read(file), shown)
 	const out: { Dependency } = {}
@@ -479,13 +556,24 @@ function Dependencies(project: string, shown: string): { Dependency } {
 			}
 		}
 		CheckArgument(`the {kind}`, ref, `{shown}: dependencies.{name}`)
-		const url = Address(git :: string, project)
+		const url = Address(git :: string, base ?? project)
 		CheckArgument("the repository", url, `{shown}: dependencies.{name}`)
 		table.insert(out, { name = name, git = git :: string, url = url, ref = ref, kind = kind })
 	}
 	table.sort(out, function(a: Dependency, b: Dependency): boolean {
 		return a.name < b.name
 	})
+	// Names that differ only in case would share one directory in
+	// cluau_modules (where the file system ignores case): refused anywhere,
+	// so that a project installs the same on every system.
+	const folded: { [string]: string } = {}
+	for (_, dep in out) {
+		const same = folded[string.lower(dep.name)]
+		if (same != nil) {
+			Fail(`{shown}: {same} and {dep.name} differ only in case: they would share one directory in {kModules}`)
+		}
+		folded[string.lower(dep.name)] = dep.name
+	}
 	return out
 }
 
@@ -591,7 +679,35 @@ function EditDependency(project: string, name: string, spec: string?) {
 
 // ---- git -----------------------------------------------------------------
 
+// The variables that tell git which repository to work on (a hook's GIT_DIR
+// and GIT_INDEX_FILE, say): every repository these commands use is named on
+// the command line, and one of these would have git change the project's
+// own repository instead. (Configuration, GIT_CONFIG_COUNT and the like,
+// stays.)
+const kGitLocations = {
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_IMPLICIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_COMMON_DIR",
+	"GIT_NAMESPACE",
+	"GIT_PREFIX",
+	"GIT_GRAFT_FILE",
+	"GIT_REPLACE_REF_BASE",
+	"GIT_NO_REPLACE_OBJECTS",
+	"GIT_SHALLOW_FILE",
+	"GIT_QUARANTINE_PATH",
+	"GIT_CONFIG",
+}
+
 function Git(args: { string }, cwd: string?): (boolean, string) {
+	for (_, name in kGitLocations) {
+		if (process.env(name) != nil) {
+			process.setEnv(name, nil)
+		}
+	}
 	// ext:: runs a command of the address's choosing: never, whatever the
 	// user's Git configuration says.
 	const command = { "git", "-c", "protocol.ext.allow=never" }
@@ -737,8 +853,9 @@ function Fetch(project: string, name: string, url: string, commit: string, onRef
 	} else if (ok) {
 		ok, problem = Git({ "fetch", "--quiet", "--depth", "1", "--", url, commit }, scratch)
 		if (!ok) {
-			// A server that does not serve single commits: all of it.
-			ok, problem = Git({ "fetch", "--quiet", "--", url }, scratch)
+			// A server that does not serve single commits: all of its
+			// branches and tags (the commit may be on any of them).
+			ok, problem = Git({ "fetch", "--quiet", "--", url, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*" }, scratch)
 		}
 	}
 	if (ok) {
@@ -788,9 +905,12 @@ function Pinned(project: string, dep: Dependency, commit: string): string? {
 // Every dependency (and theirs, flattened) fetched at its locked commit, or a
 // newly resolved one where the lock has none (or `fresh` names it).
 function Install(project: string, fresh: { [string]: boolean }) {
-	CheckWritable(path.join(project, kLock), kLock)
+	CheckLock(project)
 	const lock = ReadLock(project)
 	const chosen: { [string]: Locked } = {}
+	// The names chosen, by their lower case: Foo and foo would share one
+	// directory where names are compared without case (Windows, macOS).
+	const folded: { [string]: string } = {}
 	const queue: { { dep: Dependency, via: string } } = {}
 	for (_, dep in Dependencies(project, kProject)) {
 		table.insert(queue, { dep = dep, via = "" })
@@ -810,6 +930,11 @@ function Install(project: string, fresh: { [string]: boolean }) {
 			}
 			continue
 		}
+		const same = folded[string.lower(dep.name)]
+		if (same != nil) {
+			Fail(`{same} and {dep.name} are two packages whose names differ only in case: they would share one directory in {kModules}`)
+		}
+		folded[string.lower(dep.name)] = dep.name
 		const locked = lock[dep.name]
 		let commit = ""
 		let onRef: string? = nil
@@ -827,10 +952,11 @@ function Install(project: string, fresh: { [string]: boolean }) {
 			fetched += 1
 			Say(`  {dep.name} {if (dep.ref == "HEAD") "" else dep.ref .. " "}({string.sub(commit, 1, 12)})`)
 		}
-		// Its own dependencies, beside it.
+		// Its own dependencies, beside it (a relative path in its cluau.toml
+		// is relative to the repository it came from).
 		const own = path.join(project, kModules, dep.name)
 		if (fs.isFile(path.join(own, kProject))) {
-			for (_, inner in Dependencies(own, `{kModules}/{dep.name}/{kProject}`)) {
+			for (_, inner in Dependencies(own, `{kModules}/{dep.name}/{kProject}`, dep.url)) {
 				table.insert(queue, { dep = inner, via = dep.name })
 			}
 		}
@@ -838,9 +964,13 @@ function Install(project: string, fresh: { [string]: boolean }) {
 	// What is no longer wanted goes (not cluau's own .lock and the like,
 	// which no package name starts with).
 	const modules = path.join(project, kModules)
+	const wanted: { [string]: boolean } = {}
+	for (name in chosen) {
+		wanted[Compared(name)] = true
+	}
 	if (fs.isDir(modules)) {
 		for (_, name in fs.list(modules)) {
-			if (chosen[name] == nil && string.sub(name, 1, 1) != "." && fs.isFile(path.join(modules, name, kMarker))) {
+			if (!wanted[Compared(name)] && string.sub(name, 1, 1) != "." && fs.isFile(path.join(modules, name, kMarker))) {
 				fs.remove(path.join(modules, name), true)
 				Say(`  removed {name}`)
 			}
@@ -854,14 +984,74 @@ function Install(project: string, fresh: { [string]: boolean }) {
 	Say(`{count} package(s) in {kModules}{if (fetched > 0) `, {fetched} fetched` else ""}`)
 }
 
-function Init(args: { string }) {
+// Each command's arguments, for its usage.
+const kUsages: { [string]: string } = {
+	init = "cluau init [name]",
+	add = "cluau add <repository>[@tag|@branch|@commit] [--name <name>]",
+	remove = "cluau remove <name>",
+	install = "cluau install",
+	update = "cluau update [name...]",
+	list = "cluau list",
+}
+
+const kUsage = "usage: "
+	.. table.concat({ kUsages.init, kUsages.add, kUsages.remove, kUsages.install, kUsages.update, kUsages.list }, "\n       ") .. "\n"
+
+// A command given what it does not take: said, with its usage, and the
+// exit status 2 (as for the rest of the command line).
+function UsageError(command: string, message: string): never {
+	const usage = kUsages[command]
+	io.writeError(`cluau: {message}\n{if (usage != nil) `usage: {usage}\n` else kUsage}`)
+	return process.exit(2)
+}
+
+// The arguments of `command`: the positional ones (at most `most`; nil for
+// any number) and the options, each of which `takes` names with whether it
+// has a value. --help (or -h) prints the usage and ends the command.
+function Arguments(command: string, args: { string }, most: number?, takes: { [string]: boolean }): ({ string }, { [string]: string }) {
+	const positional: { string } = {}
+	const options: { [string]: string } = {}
+	let i = 1
+	while (i <= #args) {
+		const arg = args[i]
+		if (arg == "--help" || arg == "-h") {
+			io.write(kUsage)
+			process.exit(0)
+		}
+		if (takes[arg] != nil) {
+			if (takes[arg]) {
+				const value = args[i + 1]
+				if (value == nil) {
+					UsageError(command, `cluau {command}: {arg} needs a value`)
+				}
+				options[arg] = value :: string
+				i += 2
+			} else {
+				options[arg] = ""
+				i += 1
+			}
+		} else if (string.sub(arg, 1, 1) == "-" && arg != "-") {
+			UsageError(command, `cluau {command}: '{arg}' is not an option of cluau {command} (a name or a repository does not start with '-')`)
+		} else {
+			table.insert(positional, arg)
+			i += 1
+		}
+	}
+	if (most != nil && #positional > most) {
+		UsageError(command, if (most == 0) `cluau {command} takes no arguments ('{positional[1]}' was given)`
+			else `cluau {command} takes one {if (command == "add") "repository" else "name"}, not {#positional}`)
+	}
+	return positional, options
+}
+
+function Init(name: string?) {
 	const dir = process.cwd()
 	if (fs.exists(path.join(dir, kProject)) || IsLink(path.join(dir, kProject))) {
 		Fail(`{kProject} is here already`)
 	}
-	const name = args[1] or path.basename(dir)
-	fs.write(path.join(dir, kProject), `[package]\nname = {Quote(name)}\nversion = "0.1.0"\n\n[dependencies]\n`)
-	Say(`made {kProject} for {name}`)
+	const shown = name or path.basename(dir)
+	fs.write(path.join(dir, kProject), `[package]\nname = {Quote(shown)}\nversion = "0.1.0"\n\n[dependencies]\n`)
+	Say(`made {kProject} for {shown}`)
 	const ignore = path.join(dir, ".gitignore")
 	if (!fs.exists(ignore) && !IsLink(ignore)) {
 		fs.write(ignore, `{kModules}/\n`)
@@ -869,24 +1059,20 @@ function Init(args: { string }) {
 	}
 }
 
-function Add(project: string, args: { string }): () {
-	let given: string? = nil
-	let name: string? = nil
-	let i = 1
-	while (i <= #args) {
-		if (args[i] == "--name") {
-			name = args[i + 1] or Fail("--name needs a name")
-			i += 2
-		} else {
-			given = args[i]
-			i += 1
-		}
+// Whether two addresses name one repository (a local one by its path,
+// compared as the file system compares it).
+function SameRepository(a: string, b: string): boolean {
+	if (path.isAbsolute(a) && path.isAbsolute(b)) {
+		return Compared(path.normalize(a)) == Compared(path.normalize(b))
 	}
-	if (given == nil) {
-		return Fail("usage: cluau add <repository>[@tag|@branch|@commit] [--name <name>]")
-	}
+	return a == b
+}
+
+function Add(project: string, given: string, name: string?): () {
 	// repository@ref: the @ is looked for in the address's path, past a
-	// user's (git@host:a/b, ssh://git@host/a/b, https://token@host/a/b).
+	// user's (git@host:a/b, ssh://git@host/a/b, https://token@host/a/b). A
+	// local directory that is there by the whole name given is that
+	// directory, @ and all (../lib@2).
 	let address = given
 	let ref: string? = nil
 	let pathAt = 1
@@ -896,7 +1082,7 @@ function Add(project: string, args: { string }): () {
 	} else {
 		pathAt = string.match(given, "^[%w_.-]+@[%w_.-]+:()") or 1
 	}
-	const at = string.match(string.sub(given, pathAt), "^.*()@")
+	const at = if (fs.exists(given)) nil else string.match(string.sub(given, pathAt), "^.*()@")
 	if (at != nil && pathAt + at - 1 > 1) {
 		address = string.sub(given, 1, pathAt + at - 2)
 		ref = string.sub(given, pathAt + at)
@@ -905,6 +1091,7 @@ function Add(project: string, args: { string }): () {
 		}
 	}
 	const url = GitUrl(address)
+	const written = Written(address, url, project)
 	CheckArgument("the repository", url, "cluau add")
 	if (ref != nil) {
 		CheckArgument("the ref", ref, "cluau add")
@@ -914,24 +1101,31 @@ function Add(project: string, args: { string }): () {
 		Fail(if (name != nil) `'{package}' is not a package name (letters, digits, - and _)`
 			else `no package name comes from '{url}': give one with --name`)
 	}
+	// A dependency of that name from another repository is not replaced.
+	for (_, dep in Dependencies(project, kProject)) {
+		if (string.lower(dep.name) == string.lower(package) && !SameRepository(dep.url, url)) {
+			Fail(`{dep.name} is a dependency already, from {dep.git}: give this one another name (--name), or remove that one first (cluau remove {dep.name})`)
+		}
+	}
+	CheckLock(project)
 	if (ref == nil) {
 		ref = LatestTag(url) or "HEAD"
 	}
 	const wanted = ref :: string
 	let spec: string
 	if (wanted == "HEAD") {
-		spec = "{ git = " .. Quote(url) .. " }"
+		spec = "{ git = " .. Quote(written) .. " }"
 	} else if (IsCommit(wanted)) {
-		spec = "{ git = " .. Quote(url) .. ", rev = " .. Quote(string.lower(wanted)) .. " }"
+		spec = "{ git = " .. Quote(written) .. ", rev = " .. Quote(string.lower(wanted)) .. " }"
 	} else {
 		const refs = RemoteRefs(url)
 		if (refs["refs/tags/" .. wanted] != nil) {
-			spec = "{ git = " .. Quote(url) .. ", tag = " .. Quote(wanted) .. " }"
+			spec = "{ git = " .. Quote(written) .. ", tag = " .. Quote(wanted) .. " }"
 		} else if (refs["refs/heads/" .. wanted] != nil || refs[wanted] != nil) {
-			spec = "{ git = " .. Quote(url) .. ", branch = " .. Quote(wanted) .. " }"
+			spec = "{ git = " .. Quote(written) .. ", branch = " .. Quote(wanted) .. " }"
 		} else {
 			// A commit's short id: pinned as the whole id.
-			spec = "{ git = " .. Quote(url) .. ", rev = " .. Quote(Resolve(url, wanted)) .. " }"
+			spec = "{ git = " .. Quote(written) .. ", rev = " .. Quote(Resolve(url, wanted)) .. " }"
 		}
 	}
 	// cluau.toml goes back to what it was if the install fails.
@@ -946,7 +1140,7 @@ function Add(project: string, args: { string }): () {
 		io.writeError(`cluau: {kProject} is left as it was\n`)
 	}
 	EditDependency(project, package, spec)
-	Say(`added {package} ({url}{if (wanted != "HEAD") " " .. wanted else ""}) to {kProject}`)
+	Say(`added {package} ({written}{if (wanted != "HEAD") " " .. wanted else ""}) to {kProject}`)
 	// (Install returns nothing, which pcall's type gives no error value.)
 	const installed, problem = pcall(Install :: (string, { [string]: boolean }) -> ...unknown, project, { [package] = true })
 	const restore = undo
@@ -959,8 +1153,7 @@ function Add(project: string, args: { string }): () {
 	}
 }
 
-function Remove(project: string, args: { string }) {
-	const name = args[1] or Fail("usage: cluau remove <name>")
+function Remove(project: string, name: string) {
 	let known = false
 	for (_, dep in Dependencies(project, kProject)) {
 		known = known || dep.name == name
@@ -968,17 +1161,29 @@ function Remove(project: string, args: { string }) {
 	if (!known) {
 		Fail(`{name} is not a dependency in {kProject}`)
 	}
+	CheckLock(project)
 	EditDependency(project, name, nil)
 	Say(`removed {name} from {kProject}`)
 	Install(project, {})
 }
 
-function Update(project: string, args: { string }) {
+function Update(project: string, names: { string }) {
 	const fresh: { [string]: boolean } = {}
-	if (#args == 0) {
+	if (#names == 0) {
 		fresh["*"] = true
 	}
-	for (_, name in args) {
+	// A name is a dependency's, or a package's that one of them wants.
+	const known: { [string]: boolean } = {}
+	for (_, dep in Dependencies(project, kProject)) {
+		known[dep.name] = true
+	}
+	for (name in ReadLock(project)) {
+		known[name] = true
+	}
+	for (_, name in names) {
+		if (!known[name]) {
+			Fail(`{name} is not a dependency in {kProject} or {kLock}`)
+		}
 		fresh[name] = true
 	}
 	Install(project, fresh)
@@ -1013,31 +1218,57 @@ function main(args: { string }) {
 		table.insert(rest, args[i])
 	}
 	// The commands that install hold cluau_modules while they run.
-	local function Holding(run: (string, { string }) -> ()) {
+	local function Holding(run: (string) -> ()) {
 		const project = RequireProject()
 		Hold(project)
-		const ok, problem = pcall(run :: (string, { string }) -> ...unknown, project, rest)
+		const ok, problem = pcall(run :: (string) -> ...unknown, project)
 		Release()
 		if (!ok) {
 			error(problem, 0)
 		}
 	}
-	if (command == "init") {
-		Init(rest)
-	} else if (command == "add") {
-		Holding(Add)
-	} else if (command == "remove") {
-		Holding(Remove)
-	} else if (command == "install") {
-		Holding(function(project: string) {
-			Install(project, {})
-		})
-	} else if (command == "update") {
-		Holding(Update)
-	} else if (command == "list") {
-		List()
-	} else {
-		Fail(`unknown package command '{tostring(command)}'`)
+	// What a command is given is checked before it does anything.
+	const ok, problem = pcall(function() {
+		if (command == "init") {
+			const names = Arguments("init", rest, 1, {})
+			Init(names[1])
+		} else if (command == "add") {
+			const given, options = Arguments("add", rest, 1, { ["--name"] = true })
+			if (#given == 0) {
+				UsageError("add", "cluau add needs a repository")
+			}
+			Holding(function(project: string) {
+				Add(project, given[1], options["--name"])
+			})
+		} else if (command == "remove") {
+			const names = Arguments("remove", rest, 1, {})
+			if (#names == 0) {
+				UsageError("remove", "cluau remove needs the name of a dependency")
+			}
+			Holding(function(project: string) {
+				Remove(project, names[1])
+			})
+		} else if (command == "install") {
+			Arguments("install", rest, 0, {})
+			Holding(function(project: string) {
+				Install(project, {})
+			})
+		} else if (command == "update") {
+			const names = Arguments("update", rest, nil, {})
+			Holding(function(project: string) {
+				Update(project, names)
+			})
+		} else if (command == "list") {
+			Arguments("list", rest, 0, {})
+			List()
+		} else {
+			UsageError("", `unknown package command '{tostring(command)}'`)
+		}
+	})
+	if (!ok) {
+		// A failure the command did not foresee (a directory it cannot
+		// write in): one line, not a backtrace.
+		Fail(Reason(problem))
 	}
 }
 
