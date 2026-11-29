@@ -593,6 +593,8 @@ namespace cluau {
 					if (t.IsComment())
 					{
 						Comment(i);
+						if (t.Kind == TokenKind::LineComment)
+							KeepInComment(*m_Repl[i]);
 						continue;
 					}
 					if (m_Skip[i])
@@ -636,6 +638,17 @@ namespace cluau {
 					m_PrevSig = i;
 				}
 				CloseAtEnd();
+			}
+
+			// Luau ends a `--` comment at a carriage return or a NUL byte,
+			// which a cluau comment runs past to the line's end: as spaces,
+			// the rest stays in the comment (a CR ending the line, before its
+			// line feed, stays).
+			static void KeepInComment(std::string& text)
+			{
+				for (size_t c = 0; c < text.size(); c++)
+					if (text[c] == '\0' || (text[c] == '\r' && c + 1 < text.size()))
+						text[c] = ' ';
 			}
 
 			void Comment(size_t i)

@@ -1194,3 +1194,12 @@ TEST("explicit type arguments: the call takes a spread and starts an optional ch
 		std::string::npos);
 	CHECK_EQ(Luau("local v = a?.f<<T>>(x)"), std::string("local v = (if a == nil then nil else a.f<<T>>(x))"));
 }
+
+TEST("comments: a carriage return inside a // comment does not end it in the Luau")
+{
+	// Luau ends a `--` comment at a CR; the cluau comment runs to the line feed.
+	CHECK_EQ(Luau("print(\"a\") // x\rprint(\"hidden\")\nf()"), std::string("print(\"a\") -- x print(\"hidden\")\nf()"));
+	// A CRLF line end stays as it is.
+	CHECK_EQ(Luau("f() // x\r\ng()\r\n"), std::string("f() -- x\r\ng()\r\n"));
+	CHECK_EQ(Luau(std::string("f() // x\0g()\n", 13)), std::string("f() -- x g()\n"));
+}
