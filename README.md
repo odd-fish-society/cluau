@@ -132,8 +132,11 @@ Releases from 0.34.0 on are signed: `SHA256SUMS.minisig` is a
 checks it, and installs nothing it does not check out. The installers check
 it too, with `minisign` when it is installed, or else with OpenSSL 3 on
 Linux and macOS; without either, they say the signature was not checked and
-go by the checksum alone. To check a download by hand (with the key that
-signs releases, `FE00BF095F7CAF01`):
+go by the checksum alone. A release from before 0.34.0 has no signature: an
+installer installs one only when it is named (`--version v0.33.2`), with a
+warning, never as the latest; a version is `vX.Y.Z`, and anything else is
+refused. To check a download by hand (with the key that signs releases,
+`FE00BF095F7CAF01`):
 
 ```sh
 minisign -V -m SHA256SUMS -P RWQBr3xfCb8A/i1eiFedWHHCz4NetYI9ok4cXDXXqyN9ZOLeo1eq30cD

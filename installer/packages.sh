@@ -17,6 +17,17 @@ set -eu
 	exit 2
 }
 version="${1#v}"
+# X.Y.Z only: a pre-release's `-` (0.35.0-rc1) would be a .deb's revision,
+# ordering it wrongly, and an .rpm's Version cannot hold one.
+case "$version" in
+*[!0-9.]* | .* | *. | *..* | *.*.*.*) version="" ;;
+*.*.*) ;;
+*) version="" ;;
+esac
+[ -n "$version" ] || {
+	echo "packages.sh: '$1' is not a release's version (X.Y.Z)" >&2
+	exit 2
+}
 dir="$(cd "$2" && pwd)"
 mkdir -p "$3"
 out="$(cd "$3" && pwd)"

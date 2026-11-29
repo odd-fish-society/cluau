@@ -26,7 +26,9 @@
 # is checked with minisign when it is installed, or else with OpenSSL 3;
 # with neither, the installer says so and goes by the checksum alone.
 # CLUAU_RELEASE_KEYS (minisign public keys, separated by spaces) are
-# trusted in place of these.
+# trusted in place of these. A release from before 0.34.0 has no signature:
+# it is installed (on its checksum alone, with a warning) only when it is
+# named with --version, never as the latest.
 
 set -eu
 
@@ -39,7 +41,10 @@ repo_rest="${repository%/*}"
 repo="${repo_rest##*/}/$repo_name" # owner/name
 server="${repo_rest%/*}"           # https://host, or https://host/path
 version="${CLUAU_VERSION:-latest}"
-prefix="${CLUAU_PREFIX:-$HOME/.local}"
+prefix="${CLUAU_PREFIX:-}"
+# (HOME may be unset, as under `env -i`: then --prefix names the directory,
+# and no startup file is changed.)
+home="${HOME:-}"
 download_url="${CLUAU_DOWNLOAD_URL:-}"
 modify_path=1
 uninstall=0
@@ -55,10 +60,45 @@ RWSSR+4apzKIzwmg3BteW5k39DoO6uD65LamUlAngfyEXS1irNt1zVJZ
 signed_since="0.34.0"
 
 say() { printf 'cluau: %s\n' "$*"; }
+warn() { printf 'cluau: WARNING: %s\n' "$*" >&2; }
 fail() {
 	printf 'cluau: %s\n' "$*" >&2
 	exit 1
 }
+
+# Whether $1 is a release's version, X.Y.Z (numbers of at most 9 digits).
+valid_version() {
+	case "$1" in
+	*[!0-9.]* | .* | *. | *..* | *[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*) return 1 ;;
+	*.*.*.*) return 1 ;;
+	*.*.*) return 0 ;;
+	esac
+	return 1
+}
+
+# Whether version $1 comes before version $2 (both X.Y.Z).
+version_before() {
+	a="$1"
+	b="$2"
+	for part in 1 2 3; do
+		x="${a%%.*}"
+		y="${b%%.*}"
+		if [ "$x" -lt "$y" ]; then
+			return 0
+		fi
+		if [ "$x" -gt "$y" ]; then
+			return 1
+		fi
+		a="${a#*.}"
+		b="${b#*.}"
+	done
+	return 1
+}
+
+# Text as it goes between double quotes in a startup file: for sh, bash
+# and zsh, \ " $ and ` escaped; for fish, \ " and $.
+sh_quoted() { printf '%s' "$1" | sed 's/[\\"$`]/\\&/g'; }
+fish_quoted() { printf '%s' "$1" | sed 's/[\\"$]/\\&/g'; }
 
 usage() {
 	cat <<'EOF'
@@ -102,6 +142,15 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+if [ -z "$prefix" ]; then
+	[ -n "$home" ] || fail "HOME is not set: name the directory to install into with --prefix DIR"
+	prefix="$home/.local"
+fi
+# A line break in the prefix would break the PATH line.
+case "$prefix" in
+*"
+"*) fail "the prefix has a line break in it: choose another directory" ;;
+esac
 # A relative prefix is made absolute: the PATH line must not depend on the
 # directory a shell starts in.
 case "$prefix" in
@@ -111,16 +160,18 @@ esac
 prefix="${prefix%/}"
 bin_dir="$prefix/bin"
 doc_dir="$prefix/share/doc/cluau"
+bin_sh="$(sh_quoted "$bin_dir")"
+bin_fish="$(fish_quoted "$bin_dir")"
 
 # Whether a line is the one this installer added for this bin_dir (not
-# another prefix's).
+# another prefix's), as it is written now (quoted) or was before.
 is_our_line() {
 	case "$1" in
 	*"$marker"*) ;;
 	*) return 1 ;;
 	esac
 	case "$1" in
-	*"\"$bin_dir\""* | *"\"$bin_dir:"*) return 0 ;;
+	*"\"$bin_sh:"* | *"\"$bin_fish\""* | *"\"$bin_dir\""* | *"\"$bin_dir:"*) return 0 ;;
 	esac
 	return 1
 }
@@ -139,19 +190,19 @@ has_our_line() {
 # The documents a release holds, installed beside the command.
 docs="README.md LICENSE THIRD_PARTY_NOTICES.md syntax.md scripting.md"
 
-# The startup files a PATH line may be in (the shell's own first).
+# The startup file the PATH line goes in (the shell's own).
 startup_files() {
 	case "$(basename "${SHELL:-sh}")" in
-	zsh) echo "${ZDOTDIR:-$HOME}/.zshrc" ;;
+	zsh) echo "${ZDOTDIR:-$home}/.zshrc" ;;
 	bash)
 		if [ "$(uname -s)" = "Darwin" ]; then
-			echo "$HOME/.bash_profile"
+			echo "$home/.bash_profile"
 		else
-			echo "$HOME/.bashrc"
+			echo "$home/.bashrc"
 		fi
 		;;
-	fish) echo "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/cluau.fish" ;;
-	*) echo "$HOME/.profile" ;;
+	fish) echo "${XDG_CONFIG_HOME:-$home/.config}/fish/conf.d/cluau.fish" ;;
+	*) echo "$home/.profile" ;;
 	esac
 }
 
@@ -191,16 +242,20 @@ if [ "$uninstall" = 1 ]; then
 	for dir in "$bin_dir" "$prefix/share/doc" "$prefix/share"; do
 		rmdir "$dir" 2>/dev/null || true
 	done
-	for file in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.bash_profile" "${ZDOTDIR:-$HOME}/.zshrc"; do
-		remove_marked_lines "$file"
-	done
-	fish_file="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/cluau.fish"
-	if has_our_line "$fish_file" && command -v fish >/dev/null 2>&1; then
-		# Earlier installers added the directory to fish's universal
-		# fish_user_paths, which outlives the file.
-		fish -c 'if set -l i (contains -i -- $argv[1] $fish_user_paths); set -U -e fish_user_paths[$i]; end' "$bin_dir" 2>/dev/null || true
+	if [ -n "$home" ]; then
+		for file in "$home/.profile" "$home/.bashrc" "$home/.bash_profile" "${ZDOTDIR:-$home}/.zshrc"; do
+			remove_marked_lines "$file"
+		done
+		fish_file="${XDG_CONFIG_HOME:-$home/.config}/fish/conf.d/cluau.fish"
+		if has_our_line "$fish_file" && command -v fish >/dev/null 2>&1; then
+			# Earlier installers added the directory to fish's universal
+			# fish_user_paths, which outlives the file.
+			fish -c 'if set -l i (contains -i -- $argv[1] $fish_user_paths); set -U -e fish_user_paths[$i]; end' "$bin_dir" 2>/dev/null || true
+		fi
+		remove_marked_lines "$fish_file"
+	else
+		say "HOME is not set: a PATH line the installer added to a startup file stays"
 	fi
-	remove_marked_lines "$fish_file"
 	if [ "$removed" = 1 ]; then
 		say "removed cluau from $prefix"
 	else
@@ -225,19 +280,26 @@ esac
 # A download runs in the background and is waited for, so that a signal
 # stops the install at once (a shell runs its traps only between commands,
 # and `wait` is one it interrupts).
+# (fetch_pid is the download running, and nothing once it has ended.)
 fetch_pid=""
+fetched() {
+	fetch_status=0
+	wait "$fetch_pid" || fetch_status=$?
+	fetch_pid=""
+	return "$fetch_status"
+}
 if command -v curl >/dev/null 2>&1; then
 	fetch() {
 		curl -fsSL "$1" -o "$2" &
 		fetch_pid=$!
-		wait "$fetch_pid"
+		fetched
 	}
 	fetch_text() { curl -fsSL "$1"; }
 elif command -v wget >/dev/null 2>&1; then
 	fetch() {
 		wget -q "$1" -O "$2" &
 		fetch_pid=$!
-		wait "$fetch_pid"
+		fetched
 	}
 	fetch_text() { wget -qO- "$1"; }
 else
@@ -260,7 +322,10 @@ get_if_there() {
 	esac
 }
 
+# Named (--version, CLUAU_VERSION), or the latest the server gives.
+named=1
 if [ "$version" = "latest" ]; then
+	named=0
 	[ -z "$download_url" ] || fail "CLUAU_DOWNLOAD_URL needs a version (--version vX.Y.Z)"
 	# GitHub's API, or a Forgejo or Gitea server's (both answer tag_name).
 	case "$server" in
@@ -275,6 +340,7 @@ case "$version" in
 v*) ;;
 *) version="v$version" ;;
 esac
+valid_version "${version#v}" || fail "'$version' is not a release's version (vX.Y.Z): not installing it"
 base="${download_url:-$repository/releases/download/$version}"
 archive="cluau-$version-$platform.tar.gz"
 
@@ -285,12 +351,6 @@ elif command -v shasum >/dev/null 2>&1; then
 else
 	fail "checking the download needs sha256sum or shasum"
 fi
-
-# Whether version $1 (X.Y.Z) comes before version $2.
-version_before() {
-	[ "$(printf '%s\n%s\n' "$1" "$2" | awk -F. '{ printf "%09d%09d%09d\n", $1, $2, $3 }' | sort | head -n 1)" != \
-		"$(printf '%s\n' "$2" | awk -F. '{ printf "%09d%09d%09d\n", $1, $2, $3 }')" ]
-}
 
 # The bytes of standard base64 text (its own command: sizes differ between
 # systems' base64 tools).
@@ -339,19 +399,23 @@ verify_openssl() {
 
 # Checks the release's SHA256SUMS against its SHA256SUMS.minisig, or says
 # why it cannot (and stops when the release should be signed and is not).
+# Only a release named with --version may be one from before releases were
+# signed: the latest must be signed.
 check_signature() {
-	number="${version#v}"
-	signed=1
+	unsigned=0
+	if [ "$named" = 1 ] && version_before "${version#v}" "$signed_since"; then
+		unsigned=1
+	fi
 	if ! get_if_there "SHA256SUMS.minisig" "$work/SHA256SUMS.minisig"; then
-		if version_before "$number" "$signed_since"; then
-			say "cluau $version is from before releases were signed: going by its checksum alone"
+		if [ "$unsigned" = 1 ]; then
+			warn "cluau $version is from before releases were signed ($signed_since): it is installed on its checksum alone, which does not show who made it"
 			return 0
 		fi
 		fail "cluau $version has no SHA256SUMS.minisig, its signature: not installing it"
 	fi
 	if [ -z "$(printf '%s' "$release_keys" | tr -d ' \n\t\r')" ]; then
-		if version_before "$number" "$signed_since"; then
-			say "this installer has no release key to check the signature with: going by the checksum alone"
+		if [ "$unsigned" = 1 ]; then
+			warn "this installer has no release key to check the signature with: cluau $version is installed on its checksum alone"
 			return 0
 		fi
 		fail "this installer carries no release key, so it cannot check cluau $version's signature: use the installer from a release"
@@ -436,9 +500,11 @@ done
 say "installed $installed to $bin_dir/cluau"
 
 case ":$PATH:" in
-*":$bin_dir:"*) say "$bin_dir is on PATH: run \`cluau\` to start" ;;
+*":$bin_dir:"* | *":$bin_dir/:"*) say "$bin_dir is on PATH: run \`cluau\` to start" ;;
 *)
-	if [ "$modify_path" = 1 ]; then
+	if [ "$modify_path" = 1 ] && [ -z "$home" ]; then
+		say "$bin_dir is not on PATH, and HOME is not set (so neither is a startup file): add it to use \`cluau\` by name"
+	elif [ "$modify_path" = 1 ]; then
 		file="$(startup_files)"
 		mkdir -p "$(dirname "$file")"
 		if has_our_line "$file"; then
@@ -447,14 +513,15 @@ case ":$PATH:" in
 			if [ "${file##*.}" = "fish" ]; then
 				# --path: PATH itself, which lasts as long as this file
 				# (not the universal fish_user_paths, which outlives it).
-				printf 'fish_add_path --path "%s" %s\n' "$bin_dir" "$marker" >>"$file"
+				# The directory quoted, so that the shell reads it as it is.
+				printf 'fish_add_path --path "%s" %s\n' "$bin_fish" "$marker" >>"$file"
 			else
-				printf 'export PATH="%s:$PATH" %s\n' "$bin_dir" "$marker" >>"$file"
+				printf 'export PATH="%s:$PATH" %s\n' "$bin_sh" "$marker" >>"$file"
 			fi
-			say "added $bin_dir to PATH in $file: open a new shell (or run: export PATH=\"$bin_dir:\$PATH\") to use \`cluau\`"
+			say "added $bin_dir to PATH in $file: open a new shell (or run: export PATH=\"$bin_sh:\$PATH\") to use \`cluau\`"
 		fi
 	else
-		say "$bin_dir is not on PATH: add it to use \`cluau\` by name (export PATH=\"$bin_dir:\$PATH\")"
+		say "$bin_dir is not on PATH: add it to use \`cluau\` by name (export PATH=\"$bin_sh:\$PATH\")"
 	fi
 	;;
 esac

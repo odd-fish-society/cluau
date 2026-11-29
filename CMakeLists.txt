@@ -474,6 +474,16 @@ if(CLUAU_BUILD_RUNTIME)
                 endif()
             endif()
         endif()
+        # installer/install.sh against releases made here, with each POSIX
+        # shell there is (tests/upgrade/installer.py): Linux and macOS.
+        if(UNIX)
+            find_package(Python3 COMPONENTS Interpreter)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME installer:local
+                    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/upgrade/installer.py $<TARGET_FILE:cluau>)
+                set_tests_properties(installer:local PROPERTIES TIMEOUT 300)
+            endif()
+        endif()
         # The installers trust the release keys `cluau upgrade` does.
         add_test(NAME release-keys
             COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_CURRENT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_release_keys.cmake)
