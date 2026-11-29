@@ -168,3 +168,12 @@ lines:close()
 	staying:close()
 	listening:close()
 }
+
+// A host holding a NUL byte is refused: the system would read it only up to
+// the NUL (127.0.0.1\0.example.com would be 127.0.0.1).
+{
+	const connected, why = pcall(net.connect, "127.0.0.1\0.example.com", 9, { timeout = 2 })
+	print("nul host: connect", connected, string.find(tostring(why), "the host holds a NUL byte", 1, true) != nil)
+	const listened, listenWhy = pcall(net.listen, "127.0.0.1\0x", 0)
+	print("nul host: listen", listened, string.find(tostring(listenWhy), "the host holds a NUL byte", 1, true) != nil)
+}

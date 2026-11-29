@@ -208,6 +208,8 @@ namespace cluau::runtime::detail {
 				request.Method = method;
 			}
 			request.CaFile = StringField(L, index, "caFile", fn);
+			if (request.CaFile.find('\0') != std::string::npos)
+				luaL_error(L, "%s: options.caFile holds a NUL byte", fn);
 			bool contentType = false;
 			lua_getfield(L, index, "headers");
 			if (lua_istable(L, -1))
@@ -607,7 +609,11 @@ namespace cluau::runtime::detail {
 			const char* url = luaL_checklstring(L, 1, &length);
 			CheckUrl(L, url, length, "http.download");
 			request.Url = url;
-			const std::string shown = luaL_checkstring(L, 2);
+			size_t pathLength = 0;
+			const char* pathText = luaL_checklstring(L, 2, &pathLength);
+			const std::string shown(pathText, pathLength);
+			if (shown.find('\0') != std::string::npos)
+				luaL_error(L, "http.download: the path holds a NUL byte");
 			const fs::path path = fs::u8path(shown);
 			ReadOptions(L, 3, "http.download", request);
 			InitCurl();

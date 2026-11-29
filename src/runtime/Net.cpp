@@ -476,6 +476,19 @@ namespace cluau::runtime::detail {
 			return *box->Shared;
 		}
 
+		// The string at `index` as text the system reads (a host, a file's
+		// name): it would stop at a NUL byte, so one holding a NUL is refused.
+		std::string SystemText(lua_State* L, int index, const char* fn, const char* what)
+		{
+			size_t len = 0;
+			const char* s = lua_tolstring(L, index, &len);
+			if (!s)
+				luaL_error(L, "%s: %s is a string", fn, what);
+			if (std::memchr(s, 0, len))
+				luaL_error(L, "%s: %s holds a NUL byte", fn, what);
+			return std::string(s, len);
+		}
+
 		double TimeoutOption(lua_State* L, int index, const char* fn)
 		{
 			if (lua_isnoneornil(L, index))
@@ -665,10 +678,10 @@ namespace cluau::runtime::detail {
 			tls.Verify = lua_isnil(L, -1) || lua_toboolean(L, -1);
 			lua_getfield(L, index, "caFile");
 			if (lua_isstring(L, -1))
-				tls.CaFile = lua_tostring(L, -1);
+				tls.CaFile = SystemText(L, -1, fn, "options.caFile");
 			lua_getfield(L, index, "serverName");
 			if (lua_isstring(L, -1))
-				tls.ServerName = lua_tostring(L, -1);
+				tls.ServerName = SystemText(L, -1, fn, "options.serverName");
 			lua_pop(L, 4);
 #ifndef CLUAU_HAS_MBEDTLS
 			if (tls.Enabled)
@@ -683,7 +696,8 @@ namespace cluau::runtime::detail {
 
 		int NetConnect(lua_State* L)
 		{
-			const std::string host = luaL_checkstring(L, 1);
+			luaL_checkstring(L, 1);
+			const std::string host = SystemText(L, 1, "net.connect", "the host");
 			const int port = (int)luaL_checkinteger(L, 2);
 			if (port <= 0 || port > 65535)
 				luaL_argerror(L, 2, "a port from 1 to 65535");
@@ -789,7 +803,8 @@ namespace cluau::runtime::detail {
 
 		int NetListen(lua_State* L)
 		{
-			const std::string host = luaL_checkstring(L, 1);
+			luaL_checkstring(L, 1);
+			const std::string host = SystemText(L, 1, "net.listen", "the host");
 			const int port = (int)luaL_checkinteger(L, 2);
 			if (port < 0 || port > 65535)
 				luaL_argerror(L, 2, "a port from 0 (any free one) to 65535");
@@ -809,8 +824,8 @@ namespace cluau::runtime::detail {
 					lua_getfield(L, -2, "keyFile");
 					if (!lua_isstring(L, -2) || !lua_isstring(L, -1))
 						luaL_error(L, "net.listen: options.tls is { certFile = <PEM file>, keyFile = <PEM file> }");
-					certFile = lua_tostring(L, -2);
-					keyFile = lua_tostring(L, -1);
+					certFile = SystemText(L, -2, "net.listen", "options.tls.certFile");
+					keyFile = SystemText(L, -1, "net.listen", "options.tls.keyFile");
 					lua_pop(L, 2);
 #ifndef CLUAU_HAS_MBEDTLS
 					luaL_error(L, "net.listen: this cluau is built without TLS");

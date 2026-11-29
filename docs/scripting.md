@@ -1301,8 +1301,8 @@ value sent as JSON, with `Content-Type: application/json`), `timeout`
 instead of the system's). A body goes with its own `Content-Type` header;
 without one, none is sent. A header name or a method that is not an HTTP
 token, a header value with a line break or a NUL, and an address with a NUL
-are errors (they could add headers to the request); a header with an empty
-value is sent empty.
+are errors (they could add headers to the request), as are a download's
+path and a `caFile` with a NUL; a header with an empty value is sent empty.
 
 A redirect is followed as RFC 9110 has it: a 303 with `GET` (a `HEAD`
 stays one), a 301 or 302 after a `POST` with `GET` too, each without the
@@ -1662,7 +1662,9 @@ connection as soon as it arrives, and its handshake is made by the
 connection's first read or write, so a client that is slow to begin holds
 up only its own task; a handshake has the socket's timeout (30 seconds
 without one) in all; a connection whose handshake fails reads as one that
-ended (`nil`), and a write to it is an error.
+ended (`nil`), and a write to it is an error. A host, `caFile`,
+`serverName`, `certFile` or `keyFile` holding a NUL byte is an error (the
+system would read it only up to the NUL).
 
 ```
 const net = require("@std/net")

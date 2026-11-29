@@ -6,4 +6,8 @@ wrong name	false	true
 secure unverified
 mismatched key	false	true
 closed while making the handshake
+nul in a tls option	false	options.caFile holds a NUL byte
+nul in a tls option	false	options.serverName holds a NUL byte
+nul in a tls file	false	options.tls.certFile holds a NUL byte
+nul in a tls file	false	options.tls.keyFile holds a NUL byte
 exit: 0

@@ -32,6 +32,8 @@ refused:	false	http.get: options.headers: the X-A header's value has a line brea
 refused:	false	http.get: options.headers: 'X-B  X-Injected: yes' is not a header name
 refused:	false	http.request: options.method 'GET /evil HTTP/1.1  X-Injected: yes  X:' is not a method name
 refused:	false	http.get: the address has a NUL byte in it
+refused:	false	http.download: the path holds a NUL byte
+refused:	false	http.get: options.caFile holds a NUL byte
 tiny timeout:	false	true	true
 password hidden:	false	true
 download after a redirect:	200	hello

@@ -16,4 +16,6 @@ deadline took about half a second	true
 no deadline	true	0123456789abcdefghijklmnopqrstuvwxyz
 long line	4194304	after
 echo	STILL HERE
+nul host: connect	false	true
+nul host: listen	false	true
 exit: 0

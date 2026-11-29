@@ -76,3 +76,16 @@ for (i = 1, 5) {
 }
 print("closed while making the handshake")
 listening:close()
+
+// File names and a server name holding a NUL byte are refused.
+for (_, options in {
+	{ tls = true, caFile = cert .. "\0.other" },
+	{ tls = true, caFile = cert, serverName = "localhost\0.example.com" },
+}) {
+	const ok, why = pcall(net.connect, "127.0.0.1", server.port, options)
+	print("nul in a tls option", ok, string.match(tostring(why), "options%.%a+ holds a NUL byte"))
+}
+for (_, files in { { certFile = cert .. "\0x", keyFile = key }, { certFile = cert, keyFile = key .. "\0x" } }) {
+	const ok, why = pcall(net.listen, "127.0.0.1", 0, { tls = files })
+	print("nul in a tls file", ok, string.match(tostring(why), "options%.tls%.%a+ holds a NUL byte"))
+}

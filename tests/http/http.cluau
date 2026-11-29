@@ -140,6 +140,8 @@ for (_, attempt in {
 	function() { return http.get(`{base}/seen`, { headers = { ["X-B\r\nX-Injected: yes"] = "1" } }) },
 	function() { return http.request({ url = `{base}/seen`, method = "GET /evil HTTP/1.1\r\nX-Injected: yes\r\nX:" }) },
 	function() { return http.get(`{base}/seen\0/other`) },
+	function() { return http.download(`{base}/hello`, "got\0.png") },
+	function() { return http.get(`{secure}/hello`, { caFile = ca .. "\0.other" }) },
 }) {
 	const done, problem = pcall(attempt)
 	print("refused:", done, (string.gsub(string.match(tostring(problem), "(http%.%a+: .*)$") or tostring(problem), "[\r\n]", " ")))
