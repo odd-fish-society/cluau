@@ -37,6 +37,6 @@ false	random.weighted: weight 2 is -1 (a weight is a finite number, 0 or more)
 false	random.weighted: every weight is 0
 false	random.weighted: the weights add up to more than the largest number
 false	random.weighted: the list is empty
-false	random.seed: the seed is a whole number from -2^63 to 2^63, not 1.5
-false	random.new: the seed is a whole number from -2^63 to 2^63, not 9223372036854776000
+false	random.seed: the seed is a whole number from -2^63 up to, but not including, 2^63 (not 1.5)
+false	random.new: the seed is a whole number from -2^63 up to, but not including, 2^63 (not 9223372036854776000)
 exit: 0

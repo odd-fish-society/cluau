@@ -172,13 +172,13 @@ namespace cluau::runtime::detail {
 			return { *static_cast<Generator*>(luaL_checkudata(L, 1, kRandomMeta)), 2 };
 		}
 
-		// A seed: a whole number from -2^63 to 2^63, negative ones taken as
-		// their 64-bit two's complement.
+		// A seed: a whole number from -2^63 up to, but not including, 2^63;
+		// a negative one is taken as its 64-bit two's complement.
 		uint64_t SeedArgument(lua_State* L, int index, const char* fn)
 		{
 			const double seed = luaL_checknumber(L, index);
 			if (seed != std::floor(seed) || seed < -9223372036854775808.0 || seed >= 9223372036854775808.0)
-				luaL_error(L, "%s: the seed is a whole number from -2^63 to 2^63, not %s", fn, Shown(L, seed).c_str());
+				luaL_error(L, "%s: the seed is a whole number from -2^63 up to, but not including, 2^63 (not %s)", fn, Shown(L, seed).c_str());
 			return (uint64_t)(int64_t)seed;
 		}
 

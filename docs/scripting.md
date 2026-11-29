@@ -2063,8 +2063,8 @@ const order = { "north", "east", "south", "west" }
 rng:shuffle(order)
 ```
 
-- A seed is a whole number from -2^63 to 2^63 (a time such as
-  `time.now()` has a fraction: `math.floor` it). What a seed gives is part
+- A seed is a whole number from -2^63 up to, but not including, 2^63 (a
+  time such as `time.now()` has a fraction: `math.floor` it). What a seed gives is part
   of the cluau version: the same on every platform and every run with that
   version, which is what a test or a saved game relies on; another version
   may change it.
