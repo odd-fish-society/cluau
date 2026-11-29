@@ -1,0 +1,18 @@
+  ok    cycles of different lengths are equal
+  FAIL  cycles that differ somewhere are not
+        test_assertions.cluau:26: expected {s = {s = {<cycle>}, v = 2}, v = 1}, got {s = {<cycle>}, v = 1}
+  ok    a table met twice is compared each time
+  FAIL  infinities
+        test_assertions.cluau:38: expected -inf (within 1e-09), got inf
+  FAIL  a NaN tolerance fails even for infinities
+        test_assertions.cluau:42: expected inf (within nan), got inf
+  FAIL  an async task failing after the case returns
+        test_assertions.cluau:48: the async task failed
+  FAIL  an async function failing after the case returns
+        test_assertions.cluau:55: the async function failed
+  FAIL  an async task that failed before the case returned
+        test_assertions.cluau:62: failed at once
+  ok    an async task's error the case catches
+  ok    an async function that succeeds
+the script ends with no error left over
+exit: 0

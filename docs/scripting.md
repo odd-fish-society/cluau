@@ -225,10 +225,11 @@ tests/shapes_test.cluau
 - A case runs when it is declared. A failed assertion or an error ends
   that case, and the file goes on with the next. An error outside any case
   stops the file, which is reported as not finished.
-- The `@std/task` tasks a case starts are its own: once its function
-  returns, the case waits for them to finish and fails if one of them
-  fails (or can never finish). When the case fails first, its tasks are
-  cancelled.
+- The `@std/task` tasks a case starts (with `spawn`, `delay` or `async`,
+  and an async function's call) are its own: once its function returns,
+  the case waits for them to finish and fails if one of them fails (or can
+  never finish), unless the case joined it and caught its error. When the
+  case fails first, its tasks are cancelled.
 - `process.exit` raises an error while the tests run, so code under test
   that calls it (a `--help` handled by `@std/args`, say) fails its case
   instead of ending the run; outside a case it stops the file.
@@ -1345,11 +1346,11 @@ the case with a message at the assertion's line:
 |---|---|
 | `case(name, fn)` | declares a case and runs it |
 | `skip(name, fn)` | declares a case without running it (reported as skipped) |
-| `equal(actual, expected, message?)` | equal values; tables are equal when they hold the same keys with equal values (keys compare as `==` does, so a table as a key is that very table) |
+| `equal(actual, expected, message?)` | equal values; tables are equal when they hold the same keys with equal values (keys compare as `==` does, so a table as a key is that very table), and tables with cycles are equal when every path through them meets equal values |
 | `notEqual(actual, unexpected, message?)` | anything but `unexpected` |
 | `ok(value, message?)` | a value other than `false` or `nil` |
-| `near(actual, expected, tolerance?, message?)` | numbers (not strings that look like them) within `tolerance` (`1e-9` by default); NaN is near nothing |
-| `raises(fn, text?): string` | `fn` raises an error (containing `text`, when given); its message (an error that is not a string, such as a table, is shown by its contents) |
+| `near(actual, expected, tolerance?, message?)` | numbers (not strings that look like them) within `tolerance` (`1e-9` by default), or the same infinity; NaN is near nothing |
+| `raises(fn, text?): string` | `fn` raises an error (containing `text`, when given); its message (an error that is not a string, such as a table, is shown by its contents, after `an error that is not a string: `, unless it has a `__tostring`) |
 | `fail(message)` | fails the case here |
 
 ### `@std/csv`

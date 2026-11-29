@@ -478,4 +478,6 @@ return {
 	running = running,
 	_run = _run,
 	_failure = failure,
+	// (For @std/test: the async tasks that failed and that nothing joined.)
+	_unjoined = unjoined,
 }

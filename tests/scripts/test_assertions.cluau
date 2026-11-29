@@ -1,0 +1,85 @@
+// @std/test run straight from a script: tables with cycles of different
+// lengths, infinities that are near each other, and the tasks of
+// task.async and async functions belonging to the case that started them.
+const test = require("@std/test")
+const task = require("@std/task")
+
+test.case("cycles of different lengths are equal", function() {
+	const a: { [string]: unknown } = {}
+	a.s = a
+	const b: { [string]: unknown } = {}
+	const c: { [string]: unknown } = {}
+	b.s = c
+	c.s = b
+	test.equal(a, b)
+	test.equal(b, a)
+})
+
+test.case("cycles that differ somewhere are not", function() {
+	const a: { [string]: unknown } = { v = 1 }
+	a.s = a
+	const b: { [string]: unknown } = { v = 1 }
+	const c: { [string]: unknown } = { v = 2 }
+	b.s = c
+	c.s = b
+	test.notEqual(a, b)
+	test.equal(a, b)
+})
+
+test.case("a table met twice is compared each time", function() {
+	const x = { 1 }
+	test.equal({ x, x }, { { 1 }, { 1 } })
+	test.notEqual({ x, x }, { { 1 }, { 2 } })
+})
+
+test.case("infinities", function() {
+	test.near(math.huge, math.huge)
+	test.near(-math.huge, -math.huge)
+	test.near(math.huge, -math.huge)
+})
+
+test.case("a NaN tolerance fails even for infinities", function() {
+	test.near(math.huge, math.huge, 0 / 0)
+})
+
+test.case("an async task failing after the case returns", function() {
+	task.async(function() {
+		task.wait(0.02)
+		error("the async task failed")
+	})
+})
+
+test.case("an async function failing after the case returns", function() {
+	async function Late() {
+		task.wait(0.02)
+		error("the async function failed")
+	}
+	Late()
+})
+
+test.case("an async task that failed before the case returned", function() {
+	task.async(function() {
+		error("failed at once")
+	})
+})
+
+test.case("an async task's error the case catches", function() {
+	const t = task.async(function() {
+		task.wait(0.01)
+		error("caught")
+	})
+	test.raises(function() {
+		task.join(t)
+	}, "caught")
+})
+
+test.case("an async function that succeeds", function() {
+	async function Double(n: number): number {
+		task.wait(0.01)
+		return n * 2
+	}
+	test.equal(await Double(21), 42)
+	Double(1)
+})
+
+print("the script ends with no error left over")

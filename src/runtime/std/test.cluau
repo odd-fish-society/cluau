@@ -86,7 +86,8 @@ function Describe(problem: unknown): string {
 }
 
 // @std/task, loaded for the cases (blocking calls then wait the way they do
-// in any script with tasks); its spawn and delay note the tasks a case starts.
+// in any script with tasks); its spawn, async and delay note the tasks a
+// case starts (an async function's call is task.async's).
 function TaskModule(): TaskModule? {
 	if (tasks.module == nil) {
 		const loaded, module = pcall(function(): TaskModule {
@@ -97,6 +98,7 @@ function TaskModule(): TaskModule? {
 		}
 		tasks.module = module
 		const spawn = module.spawn
+		const async = module.async
 		const delay = module.delay
 		local function Note<T>(started: T): T {
 			if (tasks.started != nil) {
@@ -108,6 +110,9 @@ function TaskModule(): TaskModule? {
 		module.spawn = function(fn, ...: unknown) {
 			return Note(spawn(fn, ...))
 		}
+		module.async = function(fn, ...: unknown) {
+			return Note(async(fn, ...))
+		}
 		module.delay = function(seconds, fn, ...: unknown) {
 			return Note(delay(seconds, fn, ...))
 		}
@@ -117,7 +122,8 @@ function TaskModule(): TaskModule? {
 
 // The tasks a case started (and those they started) run to their end; the
 // first error among them, or nil. After an error the rest are cancelled, and
-// so is a task that can never finish.
+// so is a task that can never finish. An async task that failed and that
+// nothing joined fails the case too (its error is no later case's).
 function Settle(started: { Started }, failed: boolean): unknown? {
 	const module = tasks.module
 	if (module == nil) {
@@ -128,7 +134,15 @@ function Settle(started: { Started }, failed: boolean): unknown? {
 	while (i <= #started) {
 		const each = started[i]
 		i += 1
-		if (!each.done) {
+		if (each.done) {
+			if (table.find(module._unjoined, each) != nil) {
+				// Joining takes its error out of those raised at the end.
+				const _, raised = pcall(module.join, each)
+				if (!failed && problem == nil) {
+					problem = raised
+				}
+			}
+		} else {
 			if (failed || problem != nil) {
 				module.cancel(each)
 			} else {
@@ -147,9 +161,12 @@ function Settle(started: { Started }, failed: boolean): unknown? {
 	return problem
 }
 
-// Deep equality: tables are equal when their keys and values are (cycles
-// compare by position), and NaN equals NaN.
-function Same(a: unknown, b: unknown, seen: { [unknown]: unknown }): boolean {
+// Deep equality: tables are equal when their keys and values are, and NaN
+// equals NaN. A pair of tables met again while they are being compared is
+// taken as equal (`seen` holds, for each table, those it is compared with),
+// so cycles compare without end: equal when every path through them meets
+// equal values.
+function Same(a: unknown, b: unknown, seen: { [unknown]: { [unknown]: boolean } }): boolean {
 	if (a == b) {
 		return true
 	}
@@ -161,10 +178,14 @@ function Same(a: unknown, b: unknown, seen: { [unknown]: unknown }): boolean {
 	}
 	const ta = a :: { [unknown]: unknown }
 	const tb = b :: { [unknown]: unknown }
-	if (seen[ta] == tb) {
+	const with = seen[ta]
+	if (with == nil) {
+		seen[ta] = { [tb] = true }
+	} else if (with[tb]) {
 		return true
+	} else {
+		with[tb] = true
 	}
-	seen[ta] = tb
 	for (key, value in ta) {
 		if (!Same(value, tb[key], seen)) {
 			return false
@@ -240,14 +261,14 @@ function ok(value: unknown, message: string?) {
 	}
 }
 
-// Two numbers within `tolerance` (1e-9 by default) of each other. NaN is
-// near nothing, and a NaN tolerance fails.
+// Two numbers within `tolerance` (1e-9 by default) of each other, or the
+// same infinity. NaN is near nothing, and a NaN tolerance fails.
 function near(actual: number, expected: number, tolerance: number?, message: string?) {
 	if (type(actual) != "number" || type(expected) != "number") {
 		Fail(`{if (message != nil) message .. ": " else ""}expected two numbers, got {Shown(actual)} and {Shown(expected)}`, 2)
 	}
 	const within = tolerance or 1e-9
-	if (!(math.abs(actual - expected) <= within)) {
+	if (!(math.abs(actual - expected) <= within) && !(actual == expected && within == within)) {
 		Fail(`{if (message != nil) message .. ": " else ""}expected {expected} (within {within}), got {actual}`, 2)
 	}
 }
