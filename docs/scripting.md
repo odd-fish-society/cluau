@@ -1999,7 +1999,7 @@ a `buffer`; a digest is lowercase hex, or its bytes (a string) with
 | `hash(algorithm, data, options?): string` | the digest: `"md5"`, `"sha1"`, `"sha224"`, `"sha256"`, `"sha384"` or `"sha512"` |
 | `hmac(algorithm, key, data, options?): string` | the HMAC of `data` with `key` |
 | `hasher(algorithm): Hasher` | a hash fed in parts: `update(data)` (which returns the hasher, to chain), then `digest(options?)` once |
-| `randomBytes(count): string` | `count` random bytes from the operating system (for keys, tokens, salts) |
+| `randomBytes(count): string` | `count` random bytes from the operating system (for keys, tokens, salts), at most 64 MiB |
 | `uuid(): string` | a random (version 4) UUID: `"9f1c...-....-4...-....-............"` (as `uuid.v4()` makes, which [`@std/uuid`](#stduuid) has in every build, with time-ordered ones) |
 | `equal(a, b): boolean` | whether two secrets (strings or buffers) are equal, compared in a time that does not depend on where they differ |
 
@@ -2118,11 +2118,12 @@ has `add(name, data, options?)`, `addFile(name, path, options?)`
 ### `@std/sqlite`
 
 SQLite databases, with the SQLite library built in (version
-`sqlite.version`; full-text search and the math functions included).
+`sqlite.version`; full-text search with FTS5, not FTS3 or FTS4, and the
+math functions included).
 
 | function | is |
 |---|---|
-| `open(path, options?): Database` | the database in the file (made when missing, unless `options.create` is false); `":memory:"` for one in memory; `options.readonly` opens it read-only |
+| `open(path, options?): Database` | the database in the file (made when missing, unless `options.create` is false); `":memory:"` for one in memory; a `file:` URI (`file:app.db?mode=ro`) with SQLite's URI parameters; `options.readonly` opens it read-only |
 
 A `Database` has `path`, and:
 
@@ -2140,7 +2141,8 @@ A `Database` has `path`, and:
 The parameters after the SQL fill its `?`s in order, or one table fills
 named ones (`:name`, `@name`, `$name`: the table's keys are the names; a
 name the table lacks is `NULL`, as a `nil` value is). SQL holding a NUL
-byte is an error. A row is a table of its columns by name: `NULL` is `nil`
+byte is an error, and so is SQL holding more than one statement, except in
+`exec`. A row is a table of its columns by name: `NULL` is `nil`
 (so the column is missing from the table), `INTEGER` and `REAL` are
 numbers, `TEXT` is a string and a `BLOB` a `buffer`; a boolean parameter
 is stored as 1 or 0, and a buffer as a `BLOB`. Two columns of one name
