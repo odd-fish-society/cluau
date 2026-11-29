@@ -46,6 +46,7 @@
 namespace fs = std::filesystem;
 
 LUAU_DYNAMIC_FASTFLAG(LuauGcHeapShrinkFix)
+LUAU_FASTFLAG(LuauCodegenFastcallAnalysisLimit)
 
 namespace cluau::runtime {
 
@@ -1585,10 +1586,16 @@ end
 		// Luau's collector takes the heap's growth between collections as
 		// an unsigned difference, which a heap that shrank meanwhile turns
 		// into a huge number (and an out-of-range conversion); the fix Luau
-		// keeps behind this flag measures it properly. The flag is the
+		// keeps behind this flag measures it properly. The native code
+		// generator's analysis of a fast call near the top of the 256
+		// registers writes past its table of register types, unless the
+		// limit Luau keeps behind the second flag is on. The flags are the
 		// process's: set once, before any runtime (on any thread) runs.
-		static std::once_flag shrinkFix;
-		std::call_once(shrinkFix, [] { DFFlag::LuauGcHeapShrinkFix.value = true; });
+		static std::once_flag luauFixes;
+		std::call_once(luauFixes, [] {
+			DFFlag::LuauGcHeapShrinkFix.value = true;
+			FFlag::LuauCodegenFastcallAnalysisLimit.value = true;
+		});
 		lua_State* L = rt.L = luaL_newstate();
 		rt.Native = rt.Opts.Native && !rt.Opts.Coverage && Luau::CodeGen::isSupported();
 		if (rt.Native)
