@@ -1003,6 +1003,7 @@ standard input. The `Child` it returns:
 | `write(...)`, `closeInput()` | sends text to its standard input; ends it |
 | `wait(): number` | waits for it to end (closing its input first), keeping any output left for `read`; its exit code (each `wait` gets it) |
 | `kill()` | ends it, and anything it started |
+| `id(): number` | its process id |
 
 Tasks may use one `Child` at once: reads share its output out between them
 (each line goes to one reader), and every `wait` gets the exit code. On
@@ -1010,7 +1011,6 @@ Linux and macOS, a child that reads the script's terminal (no `input =
 true`, with the script's standard input a terminal) stays in the terminal's
 process group so that its reads work and Ctrl-C reaches it; `kill()` and a
 `timeout` then end the child itself but not what it started.
-| `id(): number` | its process id |
 
 ```
 const process = require("@std/process")
