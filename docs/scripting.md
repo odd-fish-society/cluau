@@ -1480,9 +1480,8 @@ const collections = require("@std/collections")
 type Person = { name: string, age: number }
 const people: { Person } = { { name = "Ada", age = 36 }, { name = "Bo", age = 25 }, { name = "Cy", age = 36 } }
 
-for (_, p in collections.sortBy(people, function(p: Person): number { return p.age }, { descending = true })) {
-	print(p.name) // Ada, Cy, Bo
-}
+const byAge = collections.sortBy(people, function(p: Person): number { return p.age }, { descending = true })
+print(byAge[1].name, byAge[2].name, byAge[3].name) // Ada   Cy   Bo
 const words = { "b", "a", "b", "c", "a", "b" }
 print(collections.mostCommon(words, 1)[1].item) // b
 print(#collections.chunk(collections.range(10), 3)) // 4
