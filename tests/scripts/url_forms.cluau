@@ -1,0 +1,28 @@
+// @std/url: an IPv6 host in lowercase (its zone as written), an IPvFuture
+// host that keeps its brackets, and paths that format as text that reads
+// back as the same parts.
+const url = require("@std/url")
+
+for (_, text in { "http://[FE80::1]/", "http://[FE80::1%25Eth0]:8/", "http://[V1.FE]/x", "http://[v1.fe:1]:9/" }) {
+	const u = url.parse(text)
+	print(text, u.host, u.port, url.format(u))
+}
+
+// A path without a "/" first, after a host.
+const u = url.parse("http://h")
+u.path = "a"
+u.rawPath = nil
+print(url.format(u))
+print(url.format({ scheme = "http", user = "", password = "", host = "h", path = "a/b", query = "", fragment = "" }))
+
+// Paths that would read as a host, or as a scheme.
+function Again(parts: url.Url) {
+	const text = url.format(parts)
+	const back = url.parse(text)
+	print(text, back.scheme, back.authority, back.host, back.path)
+}
+Again({ scheme = "", user = "", password = "", host = "", path = "//x", query = "", fragment = "" })
+Again({ scheme = "x", user = "", password = "", host = "", path = "//y/z", query = "", fragment = "" })
+Again({ scheme = "", user = "", password = "", host = "", path = "a:b/c:d", query = "", fragment = "" })
+Again({ scheme = "", user = "", password = "", host = "", path = "a/b:c", query = "", fragment = "" })
+Again({ scheme = "mailto", user = "", password = "", host = "", path = "a:b", query = "", fragment = "" })

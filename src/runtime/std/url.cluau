@@ -12,7 +12,7 @@ export type Url = {
 	scheme: string,   // "https" ("" for a relative address)
 	user: string,     // "" when there is none
 	password: string,
-	host: string,     // without the brackets of an IPv6 address
+	host: string,     // without the brackets of an IPv6 address (an IPvFuture one, [v1.x], keeps them)
 	port: number?,    // nil when the address gives none
 	authority: boolean?, // the address has a // part (http:///x has one with no host); nil: one when there is a host
 	path: string,     // decoded
@@ -135,7 +135,16 @@ const Parse = function(text: string): Url {
 			if (after != "" && string.sub(after, 1, 1) != ":") {
 				error(`url.parse: '{text}' has text after its IPv6 address`, 3)
 			}
-			u.host = bracketed
+			if (string.find(bracketed, "^[vV]%x+%.") != nil) {
+				// An IPvFuture address keeps its brackets (v1.x alone would be
+				// a host name).
+				u.host = string.lower(`[{bracketed}]`)
+			} else {
+				// In lowercase, but for an IPv6 zone (fe80::1%25eth0), which
+				// names an interface as the system has it.
+				const address, zone = string.match(bracketed, "^([^%%]*)(.*)$")
+				u.host = string.lower(address :: string) .. (zone :: string)
+			}
 			u.port = Port(string.sub(after, 2), text)
 		} else {
 			const host, port = string.match(where, "^([^:]*):(.*)$")
@@ -192,12 +201,30 @@ const Format = function(u: Url, query: boolean, fragment: boolean): string {
 			}
 			table.insert(parts, "@")
 		}
-		table.insert(parts, if (string.find(u.host, ":", 1, true) != nil) `[{u.host}]` else u.host)
+		const bracket = string.find(u.host, ":", 1, true) != nil && string.sub(u.host, 1, 1) != "["
+		table.insert(parts, if (bracket) `[{u.host}]` else u.host)
 		if (u.port != nil) {
 			table.insert(parts, ":" .. tostring(u.port))
 		}
 	}
-	table.insert(parts, EncodedPath(u))
+	// A path that would read as something else: after a // part, one
+	// without a "/" first (RFC 3986, 3.3) has one put before it; without a
+	// // part, one that starts "//" (an authority) has "/." before it, and
+	// in a relative address a ':' in the first segment (a scheme) is %3A.
+	let path = EncodedPath(u)
+	if (authority) {
+		if (path != "" && string.sub(path, 1, 1) != "/") {
+			path = "/" .. path
+		}
+	} else if (string.sub(path, 1, 2) == "//") {
+		path = "/." .. path
+	} else if (u.scheme == "") {
+		const first = string.match(path, "^[^/]*") :: string
+		if (string.find(first, ":", 1, true) != nil) {
+			path = (string.gsub(first, ":", "%%3A")) .. string.sub(path, #first + 1)
+		}
+	}
+	table.insert(parts, path)
 	if (u.query != "" || query) {
 		table.insert(parts, "?" .. u.query)
 	}

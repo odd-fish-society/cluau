@@ -1,0 +1,12 @@
+http://[FE80::1]/	fe80::1	nil	http://[fe80::1]/
+http://[FE80::1%25Eth0]:8/	fe80::1%25Eth0	8	http://[fe80::1%25Eth0]:8/
+http://[V1.FE]/x	[v1.fe]	nil	http://[v1.fe]/x
+http://[v1.fe:1]:9/	[v1.fe:1]	9	http://[v1.fe:1]:9/
+http://h/a
+http://h/a/b
+/.//x		false		/.//x
+x:/.//y/z	x	false		/.//y/z
+a%3Ab/c:d		false		a:b/c:d
+a/b:c		false		a/b:c
+mailto:a:b	mailto	false		a:b
+exit: 0
