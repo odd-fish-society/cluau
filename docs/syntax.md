@@ -318,7 +318,9 @@ switch (command) {
   `break` in a case is an error (it could only leave the loop around the
   switch). `continue` goes on with the loop around it.
 - When the value is a name, the cases narrow its type, as an `if` on
-  `==` does.
+  `==` does, up to the first case whose values run code (a call, an
+  operator), which could change what the name holds: from there on the
+  cases compare the value the switch read.
 
 ## Generators
 

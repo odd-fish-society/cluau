@@ -1919,6 +1919,25 @@ namespace cluau {
 				m_Switches[brace] = state;
 			}
 
+			// Tokens [from, to) only read values: literals, names and fields
+			// (`"a", Color.Red, -1`), nothing that calls or computes.
+			bool ReadsOnly(size_t from, size_t to) const
+			{
+				bool value = false; // the token before ends a value (so a `(` or a string after it is a call)
+				for (size_t k = from; k < to; k = Sig(k + 1))
+				{
+					const Token& t = m_Toks[k];
+					const bool literal = t.Kind == TokenKind::Number || t.Kind == TokenKind::String || t.Kind == TokenKind::LongString ||
+						t.Kind == TokenKind::Interpolated;
+					const bool name = t.Kind == TokenKind::Name && (!IsExpressionWord(t.Text) || IsFieldName(k));
+					const bool negative = t.Is("-") && m_Toks[Sig(k + 1)].Kind == TokenKind::Number;
+					if (!(literal || name || negative || t.Is(".") || t.Is(",") || t.Is("(") || t.Is(")")) || (value && (literal || t.Is("("))))
+						return false;
+					value = literal || name || t.Is(")");
+				}
+				return true;
+			}
+
 			void Case(size_t i)
 			{
 				SwitchState& state = m_Switches[m_Stack.back().Token];
@@ -1947,6 +1966,11 @@ namespace cluau {
 					Error(m_Toks[i], "a case is values and a colon: case 1, 2: (a method call in one is parenthesised)");
 					return;
 				}
+				// A value that runs code (a call, an operator) could change what
+				// the name holds: from it on, the cases compare the value as the
+				// switch read it.
+				if (!ReadsOnly(Sig(i + 1), colon))
+					state.Subject = state.Name;
 				const std::string compare = state.Subject + " == (";
 				Generate(i, (state.Clauses == 0 ? "if " : "elseif ") + compare);
 				for (size_t comma : commas)

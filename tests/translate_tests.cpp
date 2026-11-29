@@ -1150,7 +1150,7 @@ TEST("classes: a method's function-typed parameter keeps the parameters after it
 TEST("switch: a case's colon ends an optional chain")
 {
 	CHECK_EQ(Luau("switch (v) { case a?.b: print(\"x\") }"),
-		std::string("do local __cluau_switch0 = (v)  if v == ( (if a == nil then nil else a.b)) then print(\"x\") end end"));
+		std::string("do local __cluau_switch0 = (v)  if __cluau_switch0 == ( (if a == nil then nil else a.b)) then print(\"x\") end end"));
 	CHECK(Luau("switch (v) { case 1: a?:m() }").find("if v == ( 1) then if a ~= nil then a:m() end end end") != std::string::npos);
 }
 
@@ -1184,7 +1184,7 @@ TEST("if-expressions: after yield, await and case")
 	script.Script = true;
 	CHECK(Luau("function* g(): number { yield if (c) 1 else 2 }").find("__cluau_yield( if (c) then 1 else 2)") != std::string::npos);
 	CHECK_EQ(Luau("let v = await if (c) a() else b()", script), std::string("local __cluau_task = require(\"@std/task\"); local v = __cluau_task.join( if (c) then a() else b())"));
-	CHECK(Luau("switch (x) { case if (c) 1 else 2: f() }").find("if x == ( if (c) then 1 else 2) then f() end end") != std::string::npos);
+	CHECK(Luau("switch (x) { case if (c) 1 else 2: f() }").find("if __cluau_switch0 == ( if (c) then 1 else 2) then f() end end") != std::string::npos);
 }
 
 TEST("explicit type arguments: the call takes a spread and starts an optional chain")
@@ -1210,4 +1210,13 @@ TEST("const: a const function's name is the const")
 	CHECK_EQ(r.Luau, std::string("local function f()  end"));
 	CHECK_EQ(r.ConstNames.size(), (size_t)1);
 	CHECK_EQ(r.ConstNames[0].Begin.Col, 15);
+}
+
+TEST("switch: after a case that runs code, a name's value is the one the switch read")
+{
+	CHECK(Luau("switch (x) { case g(): a()\ncase 2: b() }").find("if __cluau_switch0 == ( g()) then a()\nelseif __cluau_switch0 == ( 2) then b()") !=
+		std::string::npos);
+	CHECK(Luau("switch (x) { case 1, E.A: a()\ncase g(): b() }").find("if x == ( 1) or x == ( E.A) then a()\nelseif __cluau_switch0 == ( g())") !=
+		std::string::npos);
+	CHECK(Luau("switch (x) { case f \"s\": a() }").find("if __cluau_switch0 == ( f \"s\")") != std::string::npos);
 }

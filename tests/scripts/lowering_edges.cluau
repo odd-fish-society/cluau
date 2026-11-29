@@ -125,3 +125,15 @@ async function later<T>(v: T): T {
 	return v
 }
 print("await", await later<<string>>("done"))
+
+// A switch reads its value once, even when a case's value changes the name.
+let subject = 1
+local function changes(): number {
+	subject = 2
+	return 0
+}
+switch (subject) {
+	case changes(): print("zero")
+	case 2: print("two")
+	case 1: print("one")
+}
