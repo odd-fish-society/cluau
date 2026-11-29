@@ -17,7 +17,8 @@ Each release's notes. A release's tag message is its section here.
   the running `cluau.exe` steps aside for the new one. A cluau that
   Homebrew, winget or the system's package manager installed is left to
   it. `CLUAU_REPOSITORY` and `CLUAU_DOWNLOAD_URL` work as for the
-  installers, and `CLUAU_RELEASE_KEYS` names other keys to trust.
+  installers, and `CLUAU_RELEASE_KEYS` names the keys to trust in place
+  of the release keys cluau carries.
 - The installers check the signature too: with `minisign` when it is
   installed, or else with OpenSSL 3 (Linux and macOS). A release from
   0.34.0 on whose signature is missing or does not check out is not
@@ -48,7 +49,7 @@ unchanged.
   extension was not published there, because it named a publisher the
   Marketplace does not have; its `.vsix` on the release page still
   installs by hand.
-- `cluau --profile` no longer shows @std/task's own functions when the
+- `cluau profile` no longer shows @std/task's own functions when the
   script's end waits for its tasks; that wait counts in the total time
   but in no function, as the scripting guide now says.
 
