@@ -2,6 +2,136 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## 0.35.0: fixes across the language, the checker and the standard library
+
+A release of fixes: no new modules, but many corrections to how cluau
+translates, checks and runs code, and to the standard library, the tools
+and the installers. Some of them refuse what was accepted before; those
+come first.
+
+What may need a change in a script or a project:
+- A bare `require("name")` looks only in the nearest `cluau_modules`
+  folder, and passes over one that another user owns or anyone may write
+  to; a project inside another no longer sees the outer one's packages.
+- Strict checking reports `any` in return types, in `...` and in class
+  fields and signals, and asks for a parameter's type when only the body
+  gives it one. A function assigned to an untyped name needs its return
+  type. An enum indexed with a plain `string` is now a type error.
+- `cluau fmt` formats only the `.cluau` files it is named on (another file
+  is an error, exit status 2), and `--check` works on standard input.
+- Package commands refuse arguments they do not take, names that differ
+  only in case, and a second dependency of the same name from elsewhere.
+- @std/http's `get` and `download` refuse a method other than GET, a
+  redirect from HTTPS to HTTP is not followed, and a connection must be
+  made within 30 seconds unless `options.timeout` says otherwise.
+- @std/server answers at most 512 connections at once
+  (`options.maxConnections`) and gives a request 300 seconds in all
+  (`options.requestTimeout`); chunked bodies must end their lines with
+  CRLF.
+- Decoding is as strict as encoding: JSON with invalid UTF-8 or numbers
+  too large for a double, and base64 with surplus padding, are errors.
+  Zip names with a `:` or a Windows device name (`CON`, `NUL`, `COM1`)
+  are refused on every system.
+- An `args` option no longer takes the next argument as its value when
+  that argument looks like an option (`--name=-x` still gives one).
+
+The language and the translator:
+- `f() ?? {…}`, `a()?.b` and `await` inside a destructuring, a `throw`, a
+  `yield`, a spread, a try's `return` or a class field default translate
+  to Luau that compiles.
+- A local named `table` or `pcall` no longer breaks `try`, spreads or
+  patterns, and fields named `type`, `class`, `let`, `const` or `export`
+  are ordinary fields (`node.type ?? "x"`).
+- Parameter and pattern defaults are translated where they stand: `super`
+  works in them, and mistakes in them are reported at the default. A
+  parameter whose default is not a literal is optional to callers.
+- `switch` cases on a literal narrow the value's type, a case that runs
+  code no longer changes the value later cases compare, and an optional
+  chain may be a case.
+- Generators take `...`, give their defaults at the call, and return
+  `nil` to every call after they finish. `for (const i = …)` works, an
+  if-expression may follow `yield`, `await` or `case`, and `f<<T>>(…)` is
+  a call. A do-while's whole condition is negated.
+- A class field's default is checked against the field's type, and an
+  instance's type holds only what the class declares. Assigning to an
+  enum member, `??=` on a const and assigning a const function are
+  reported.
+- `x++` out of place, a Luau `--` comment, a byte order mark anywhere but
+  the start, and an ambiguous `(` before an optional chain are reported
+  as cluau errors. A carriage return no longer ends a `//` comment early.
+- Long `?.` and `??` chains translate in proportion to their length, and
+  `cluau fmt` takes linear time on long lines; it also indents optional
+  chains and type unions that continue a line.
+
+The checker, the language server and the debugger:
+- The language server answers nothing, instead of failing, for a file
+  that is neither open nor on disk, and a member belongs to its
+  receiver's class (rename no longer edits another class's method).
+  Completion works after `?.` and `?:`, signature help skips strings, and
+  documents that are not files keep their own URI.
+- A require that does not resolve no longer makes everything taken from
+  it an error. The standard library's types take numbers where the
+  modules do (a socket's `write`, a command list).
+- The debugger no longer stops in, steps into or lists the translation's
+  own functions, a generator's frames carry its name, and log messages
+  take whole expressions.
+- The VS Code extension resolves a relative `program` against the folder,
+  highlights patterns, labels, contextual words and type brackets
+  correctly, and indents the line after a `case`.
+
+The standard library:
+- @std/sqlite: closing a statement or database while its named
+  parameters are read is an error; it was a use of freed memory.
+- @std/task: a cancelled task stops; a NaN time and a bare
+  `coroutine.yield()` in a task are errors.
+- @std/test: a case owns its async tasks, `equal` compares cycles of
+  different lengths, and `near` takes an infinity as near itself.
+- @std/yaml follows YAML 1.2's indentation and key rules, and writes
+  U+FFFE and U+FFFF as escapes. @std/csv passes over blank lines before
+  the header and writes only what reads back. @std/tar's writer refuses
+  the names zip's refuses, and extraction checks every name first.
+- @std/url, @std/semver and @std/args: IPv6 hosts in lowercase and paths
+  that read back; range bounds past 2^53 - 1; `tryParse` says when
+  `--help` was given, and a number option's default may be a number.
+- Files: `fs.copy` copies symbolic links as links, a file opened to write
+  cannot be read (and the reverse), `seek(nil, "end")` moves to the end,
+  and rename and copy errors name both paths.
+- `http.download` and zip writing report a disk that could not take the
+  whole file, and leave nothing half written. Names holding a NUL byte
+  are refused by @std/net, @std/http, `require` and `worker.start`.
+  `compress.inflate` refuses bytes after its stream.
+- `time.format` keeps output of any length, and `time.parse` keeps a long
+  fraction inside its second.
+
+The runtime:
+- Reading the environment is safe while another worker changes it; it
+  could crash.
+- A terminated worker's pending work goes with it, so a later worker no
+  longer hangs waiting for it, and finished threads are reused.
+- Two tasks requiring the same module wait for one load instead of
+  reporting a cycle; the main script counts as loading, so a module that
+  requires it back gets the cycle error.
+- Only a real Ctrl-C ends a run with status 130, and `cluau profile` lists
+  functions whose time is all in what they call.
+- Native code generation no longer writes past a table for a call at the
+  top of a function's registers.
+
+Installers, `cluau upgrade` and releases:
+- The installers refuse a version that is not `vX.Y.Z`, install an
+  unsigned release only when it is named with `--version`, and quote the
+  prefix they write into a shell's startup file. `install.sh` works
+  without `HOME` when given `--prefix`; `install.ps1` leaves nothing set
+  in the session that ran it.
+- `cluau upgrade`, the installers and the release workflow refuse
+  signatures of minisign's legacy kind. `cluau upgrade` takes a `file://`
+  download address and fails in one line.
+- Package commands no longer let a caller's `GIT_DIR` or `GIT_INDEX_FILE`
+  reach git (a hook running `cluau install` could damage the project's
+  own repository), and local paths stay relative in `cluau.toml` and
+  `cluau.lock`, including a package's own dependencies.
+- Signing a release now waits for a maintainer's approval, and only
+  admins may create, move or delete release tags.
+
 ## 0.34.0: signed releases and `cluau upgrade`
 
 - Releases are signed. A release's `SHA256SUMS` comes with
