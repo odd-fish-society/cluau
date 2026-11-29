@@ -1220,3 +1220,10 @@ TEST("switch: after a case that runs code, a name's value is the one the switch 
 		std::string::npos);
 	CHECK(Luau("switch (x) { case f \"s\": a() }").find("if __cluau_switch0 == ( f \"s\")") != std::string::npos);
 }
+
+TEST("do-while: the whole condition is negated")
+{
+	CHECK_EQ(Luau("do { n++ } while (a) || (b)"), std::string("repeat  n += 1 until not ( (a)  or  (b))"));
+	CHECK_EQ(Luau("do { n++ } while (a) || (b);"), std::string("repeat  n += 1 until not ( (a)  or  (b));"));
+	CHECK_EQ(Luau("do { n++ } while (a || b)"), std::string("repeat  n += 1 until not (a  or  b)"));
+}

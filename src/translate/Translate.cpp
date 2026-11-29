@@ -734,6 +734,12 @@ namespace cluau {
 						m_Repl[i] = "not";
 						if (!m_Toks[Sig(i + 1)].Is("("))
 							Error(t, "do { } while needs a parenthesised condition: } while (...);");
+						else if (const size_t last = ExpressionEnd(i); last != npos && last != MatchClose(Sig(i + 1)))
+						{
+							// `} while (a) || (b)`: all of it is negated.
+							m_Repl[i] = "not (";
+							AddAfter(last, ")", i);
+						}
 						return;
 					}
 					if (m_Options.Manifest)

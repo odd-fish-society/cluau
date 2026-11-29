@@ -137,3 +137,10 @@ switch (subject) {
 	case 2: print("two")
 	case 1: print("one")
 }
+
+// do-while negates its whole condition.
+let laps = 0
+do {
+	laps++
+} while (false) || (laps < 3)
+print("laps", laps)
