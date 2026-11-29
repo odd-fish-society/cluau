@@ -397,12 +397,22 @@ namespace cluau {
 				m_Repl[i] = std::move(text);
 			}
 
-			// Generated text after token `i` (on its line).
-			void AddAfter(size_t i, const std::string& text)
+			// Generated text after token `i` (on its line), closing what was
+			// opened at token `start` (`i` itself when omitted). Of the texts
+			// after one token, the one closing what opened later (an inner
+			// expression) comes first, whichever pass adds it first.
+			void AddAfter(size_t i, const std::string& text, size_t start = npos)
 			{
 				if (!m_Repl[i])
 					m_Repl[i] = std::string(m_Toks[i].Text);
-				m_After[i] += text;
+				if (start == npos)
+					start = i;
+				std::vector<std::pair<size_t, size_t>>& order = m_AfterOrder[i]; // (start, length), in their order
+				size_t at = 0, offset = 0;
+				while (at < order.size() && order[at].first >= start)
+					offset += order[at++].second;
+				order.insert(order.begin() + (std::ptrdiff_t)at, { start, text.size() });
+				m_After[i].insert(offset, text);
 			}
 
 			// Generated text before token `i`, before any already there: what
@@ -808,7 +818,7 @@ namespace cluau {
 						continue;
 					m_Helpers |= kHelperTask;
 					Generate(i, "__cluau_task.join(");
-					AddAfter(AwaitOperandEnd(i), ")");
+					AddAfter(AwaitOperandEnd(i), ")", i);
 				}
 			}
 
@@ -838,7 +848,7 @@ namespace cluau {
 					return;
 				}
 				Generate(i, Raise() + "(");
-				AddAfter(last, m_Options.Script ? ")" : ", 0)");
+				AddAfter(last, m_Options.Script ? ")" : ", 0)", i);
 				m_ThrowAt[i] = 1;
 			}
 
@@ -1177,7 +1187,7 @@ namespace cluau {
 				else
 				{
 					Generate(i, "return 1, table.pack(");
-					AddAfter(last, ")");
+					AddAfter(last, ")", i);
 				}
 			}
 
@@ -1784,7 +1794,7 @@ namespace cluau {
 						body += (n ? ", " : "") + std::string(m_Toks[leaves[n].Name].Text);
 				}
 				Generate(eq, "= (function(__cluau_t: typeof(" + TypeValue(first, last + 1) + "))" + body + " end)(");
-				AddAfter(last, ")");
+				AddAfter(last, ")", eq);
 			}
 
 			// The switch block the statement is directly in, if any.
@@ -2085,7 +2095,7 @@ namespace cluau {
 					return;
 				}
 				Generate(i, "__cluau_yield(");
-				AddAfter(last, ")");
+				AddAfter(last, ")", i);
 			}
 
 			void Function(size_t i)
@@ -3037,7 +3047,7 @@ namespace cluau {
 							if (!m_Toks[k].IsComment() && k < span.ValueBegin)
 								Blank(k);
 						}
-						AddAfter(PrevSig(span.ValueEnd), after);
+						AddAfter(PrevSig(span.ValueEnd), after, i);
 						m_ValueEnd = span.ValueEnd;
 						m_PrevSig = PrevSig(span.ValueBegin);
 						return;
@@ -3159,7 +3169,7 @@ namespace cluau {
 						return;
 					}
 				Generate(i, "table.unpack(");
-				AddAfter(PrevSig(close), ")");
+				AddAfter(PrevSig(close), ")", i);
 			}
 
 			// A table literal with spreads, `{ first, ...items, size = 2 }`:
@@ -3204,6 +3214,7 @@ namespace cluau {
 						Blank(k);
 						m_Before[k].clear();
 						m_After[k].clear();
+						m_AfterOrder.erase(k);
 					}
 					Generate(open, "((nil :: any) :: " + type + ")");
 					return;
@@ -3235,7 +3246,7 @@ namespace cluau {
 				const std::string target = CodeText(start, i);
 				AddBefore(start, "if ");
 				Generate(i, " == nil then " + target + " =");
-				AddAfter(last, " end");
+				AddAfter(last, " end", start);
 			}
 
 			bool IsStatementStart(size_t i) const
@@ -3755,13 +3766,13 @@ namespace cluau {
 						{
 							AddBefore(Sig(start), "if ");
 							Generate(q, " ~= nil then " + receiver);
-							AddAfter(last, " end");
+							AddAfter(last, " end", Sig(start));
 						}
 						else
 						{
 							AddBefore(Sig(start), "(if ");
 							Generate(q, " == nil then nil else " + receiver);
-							AddAfter(last, ")");
+							AddAfter(last, ")", Sig(start));
 						}
 						continue;
 					}
@@ -3775,7 +3786,7 @@ namespace cluau {
 						// For a typeof: the steps read from the value without nil.
 						AddBefore(Sig(start), "((nil :: any) :: typeof(assert(");
 						Generate(q, ")");
-						AddAfter(last, ")?)");
+						AddAfter(last, ")?)", Sig(start));
 						continue;
 					}
 					// The function's parameter has the value's type without nil
@@ -3783,7 +3794,7 @@ namespace cluau {
 					m_Helpers |= kHelperChain;
 					AddBefore(Sig(start), "__cluau_chain(");
 					Generate(q, ", function(__cluau_v: typeof(assert(" + TypeValue(start, q) + "))) return __cluau_v");
-					AddAfter(last, " end)");
+					AddAfter(last, " end)", Sig(start));
 				}
 			}
 
@@ -3897,7 +3908,7 @@ namespace cluau {
 					{
 						AddBefore(Sig(start), "(if ");
 						Generate(op, " ~= nil then " + CodeText(start, op) + " else ");
-						AddAfter(last, ")");
+						AddAfter(last, ")", Sig(start));
 						continue;
 					}
 					if (m_TypeOnly)
@@ -3905,7 +3916,7 @@ namespace cluau {
 						// For a typeof: either side's type, each written once.
 						AddBefore(Sig(start), "(if false then assert(");
 						Generate(op, ") else ");
-						AddAfter(last, ")");
+						AddAfter(last, ")", Sig(start));
 						continue;
 					}
 					// A literal or a name is read at once, costing nothing; anything
@@ -3922,7 +3933,7 @@ namespace cluau {
 						m_Helpers |= kHelperOr;
 						AddBefore(Sig(start), "(__cluau_or(");
 						Generate(op, ", ");
-						AddAfter(last, type);
+						AddAfter(last, type, Sig(start));
 						continue;
 					}
 					if (HasVarargs(op, last))
@@ -3933,7 +3944,7 @@ namespace cluau {
 					m_Helpers |= kHelperNil;
 					AddBefore(Sig(start), "(__cluau_nil(");
 					Generate(op, ", function() return ");
-					AddAfter(last, " end" + type);
+					AddAfter(last, " end" + type, Sig(start));
 				}
 			}
 
@@ -4051,6 +4062,7 @@ namespace cluau {
 			std::vector<Token> m_Toks;
 			std::vector<std::optional<std::string>> m_Repl;
 			std::vector<std::string> m_After; // generated text after a token (its replacement)
+			std::map<size_t, std::vector<std::pair<size_t, size_t>>> m_AfterOrder; // a token -> its texts after it: (where each one's expression starts, its length)
 			std::vector<std::string> m_Before; // generated text before a token (its replacement)
 			std::vector<uint8_t> m_StatementStart; // the token starts a statement
 			std::set<size_t> m_CaseColon;          // a switch case's `:`

@@ -1,0 +1,56 @@
+// What the translation adds around an expression nests the way the
+// expression does: a pattern's value, a try's return, a throw, a yield, a
+// spread, an await and a class field's default around a ?? or a ?. chain.
+
+type Box = { a: number?, v: number?, x: { number }?, q: number?, b: string? }
+
+local function none(): Box? {
+	return nil
+}
+
+const { a } = none() ?? { a = 1 }
+print("pattern", a)
+
+type Options = { port: number? }
+local function options(): Options? {
+	return nil
+}
+const { port = 8080 } = options() ?? {} :: Options
+print("default", port)
+
+function fromTry(): Box {
+	try {
+		return none() ?? { v = 2 }
+	} catch (e) {
+	}
+	return {}
+}
+print("try return", fromTry().v)
+
+try {
+	throw none()?.b
+} catch (e) {
+	print("thrown", e)
+}
+
+function* values(): Box {
+	yield none() ?? { v = 3 }
+}
+for (box in values()) {
+	print("yield", box.v)
+}
+
+print("spread", ...none()?.x ?? { 4 })
+
+async function later(): number {
+	return 5
+}
+let awaited = none()?.v ?? await later()
+print("await", awaited)
+
+class Holder {
+	X: Box = none() ?? { v = 6 }
+	Y: number? = none()?.q
+}
+const holder = Holder()
+print("field", holder.X.v, holder.Y)

@@ -1103,3 +1103,16 @@ TEST("switch: an if chain over the value, which a name is compared as")
 	CHECK_EQ(Luau("local case, default = 1, 2"), std::string("local case, default = 1, 2"));
 	CHECK_EQ(Formatted("switch (x) {\ncase 1:\nf()\ndefault:\ng()\n}\n"), std::string("switch (x) {\n\tcase 1:\n\t\tf()\n\tdefault:\n\t\tg()\n}\n"));
 }
+
+TEST("generated text: what closes an inner expression comes before what closes the one around it")
+{
+	// A host's throw of an optional chain: the chain's `end)` before the throw's `, 0)`.
+	CHECK(Luau("throw a()?.b").find("return __cluau_v.b end), 0)") != std::string::npos);
+	// A pattern's value: the ?? before the pattern's call.
+	CHECK(Luau("const { a } = f() ?? { a = 1 }").find("function() return  { a = 1 } end) :: typeof(assert(f())) | typeof({ a = 1 })))") !=
+		std::string::npos);
+	cluau::TranslateOptions script;
+	script.Script = true;
+	CHECK(Luau("let y = f() ?? await t()", script).find("__cluau_task.join( t()) end)") != std::string::npos);
+	CHECK(Luau("print(...a()?.x ?? { 7 })", script).find("function() return  { 7 } end) :: ") != std::string::npos);
+}
