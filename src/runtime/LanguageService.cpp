@@ -114,11 +114,14 @@ namespace cluau::runtime::detail {
 			return word == "then" || word == "end" || word == "elseif" || word == "repeat" || word == "until" || word == "local";
 		}
 
+		// The words a name cannot be renamed to: the keywords, and `throw`
+		// and `await`, which a call of a function so named would become
+		// (`throw(x)` at a statement's start, `await(x)` in a script).
 		bool IsKeyword(const std::string& word)
 		{
 			static const std::set<std::string> kKeywords = { "and", "break", "class", "const", "continue", "do", "else", "enum", "extends",
 				"false", "for", "function", "if", "in", "let", "nil", "not", "or", "return", "static", "true", "while", "abstract", "local",
-				"then", "end", "elseif", "repeat", "until", "export", "type", "typeof" };
+				"then", "end", "elseif", "repeat", "until", "export", "type", "typeof", "throw", "await" };
 			return kKeywords.count(word) > 0;
 		}
 
@@ -180,6 +183,149 @@ namespace cluau::runtime::detail {
 			for (auto it = lines.rbegin(); it != lines.rend(); ++it)
 				doc += (doc.empty() ? "" : "\n") + *it;
 			return doc;
+		}
+
+		// `[[`, `[=[` at `at`: the long bracket's level (its `=`s), or -1.
+		int LongBracketAt(std::string_view text, size_t at)
+		{
+			if (at >= text.size() || text[at] != '[')
+				return -1;
+			size_t end = at + 1;
+			while (end < text.size() && text[end] == '=')
+				end++;
+			return end < text.size() && text[end] == '[' ? (int)(end - at - 1) : -1;
+		}
+
+		// The innermost bracket open at (line, col) when it is a call's `(`:
+		// where it is, and the commas at its top level since. The text is
+		// read forward from a few lines up, past strings and comments (a
+		// `,` or `)` in a string is not the call's).
+		bool OpenCallAt(const SourceText& text, bool cluau, int line, int col, int& openLine, int& openCol, int& commas)
+		{
+			struct Open
+			{
+				char Bracket; // ( [ {, or '`' for an interpolated string's {expression}
+				int Line, Col, Commas;
+			};
+			std::vector<Open> open;
+			enum class In { Code, Quoted, Backtick, Long, LineComment, BlockComment } in = In::Code;
+			char quote = 0;
+			int level = 0;          // a long string's or comment's `=`s
+			bool longComment = false; // a block comment that ends with `]]` (Luau's), not `*/`
+			auto closesLong = [&](std::string_view t, size_t c) {
+				if (t[c] != ']' || c + (size_t)level + 1 >= t.size() || t[c + (size_t)level + 1] != ']')
+					return false;
+				for (size_t i = 1; i <= (size_t)level; i++)
+					if (t[c + i] != '=')
+						return false;
+				return true;
+			};
+			for (int l = std::max(0, line - 23); l <= line; l++)
+			{
+				const std::string_view t = text.Line(l);
+				const size_t stop = l == line ? std::min((size_t)std::max(col, 0), t.size()) : t.size();
+				// A quoted string or a line comment ends with its line.
+				if (in == In::LineComment || in == In::Quoted)
+					in = In::Code;
+				for (size_t c = 0; c < stop && in != In::LineComment; c++)
+				{
+					const char ch = t[c];
+					const char next = c + 1 < t.size() ? t[c + 1] : '\0';
+					switch (in)
+					{
+					case In::Quoted:
+					case In::Backtick:
+						if (ch == '\\')
+							c++;
+						else if (ch == (in == In::Quoted ? quote : '`'))
+							in = In::Code;
+						else if (in == In::Backtick && ch == '{')
+						{
+							open.push_back({ '`', l, (int)c, 0 });
+							in = In::Code;
+						}
+						break;
+					case In::Long:
+					case In::BlockComment:
+						if (in == In::BlockComment && !longComment)
+						{
+							if (ch == '*' && next == '/')
+								in = In::Code, c++;
+						}
+						else if (closesLong(t, c))
+							in = In::Code, c += (size_t)level + 1;
+						break;
+					case In::Code:
+						if (ch == '"' || ch == '\'')
+							in = In::Quoted, quote = ch;
+						else if (ch == '`')
+							in = In::Backtick;
+						else if (cluau && ch == '/' && next == '/')
+							in = In::LineComment;
+						else if (cluau && ch == '/' && next == '*')
+							in = In::BlockComment, longComment = false, c++;
+						else if (!cluau && ch == '-' && next == '-')
+						{
+							level = LongBracketAt(t, c + 2);
+							if (level >= 0)
+								in = In::BlockComment, longComment = true, c += (size_t)level + 3;
+							else
+								in = In::LineComment;
+						}
+						else if (ch == '[' && (level = LongBracketAt(t, c)) >= 0)
+							in = In::Long, c += (size_t)level + 1;
+						else if (ch == '(' || ch == '[' || ch == '{')
+							open.push_back({ ch, l, (int)c, 0 });
+						else if ((ch == ')' || ch == ']' || ch == '}') && !open.empty())
+						{
+							const bool interpolation = open.back().Bracket == '`';
+							open.pop_back();
+							if (interpolation)
+								in = In::Backtick;
+						}
+						else if (ch == ',' && !open.empty())
+							open.back().Commas++;
+						break;
+					case In::LineComment: break;
+					}
+				}
+			}
+			// In a comment, no call; in a string being typed, its call.
+			if (in == In::LineComment || in == In::BlockComment || open.empty() || open.back().Bracket != '(')
+				return false;
+			openLine = open.back().Line;
+			openCol = open.back().Col;
+			commas = open.back().Commas;
+			return true;
+		}
+
+		struct ClassDeclaration
+		{
+			const ClassInfo* Class = nullptr;
+			Range At; // the class's name, or the member's
+		};
+
+		// Where a translation's classes declare `symbol` (a class, or one of
+		// a class's members): in the class whose lines hold `line` when one
+		// does (two classes can declare members of the same name), else in
+		// the first that does.
+		std::optional<ClassDeclaration> ClassDeclaring(const TranslateResult& t, const std::string& symbol, int line)
+		{
+			for (const bool inside : { true, false })
+				for (const ClassInfo& c : t.Classes)
+				{
+					if (inside && (line < c.At.Begin.Line || line > c.BodyEndLine))
+						continue;
+					if (c.Name == symbol)
+						return ClassDeclaration{ &c, c.At };
+					for (const ClassMethod& m : c.Methods)
+						if (m.Name == symbol)
+							return ClassDeclaration{ &c, m.At };
+					for (const ClassField& f : c.Fields)
+						if (f.Name == symbol)
+							return ClassDeclaration{ &c, f.At };
+				}
+			return std::nullopt;
 		}
 
 		// A table type's property: its type, and the module and place it
@@ -353,6 +499,10 @@ namespace cluau::runtime::detail {
 	// inferred, as Luau's autocomplete check does.
 	bool LanguageService::Prepare(const std::string& name)
 	{
+		// A file neither open nor on disk has nothing to check (Luau's
+		// frontend cannot check a module it cannot read).
+		if (!SourceOf(name))
+			return false;
 		Luau::FrontendOptions options = m_Analysis.Frontend().options;
 		options.forAutocomplete = true;
 		m_Analysis.Frontend().check(name, options);
@@ -413,10 +563,36 @@ namespace cluau::runtime::detail {
 			return list;
 		}
 
-		Luau::AutocompleteResult result = Luau::autocomplete(m_Analysis.Frontend(), name, In(name, line, col),
-			[](std::string, std::optional<const Luau::ExternType*>, std::optional<std::string>) -> std::optional<Luau::AutocompleteEntryMap> {
-				return std::nullopt;
-			});
+		auto complete = [&] {
+			return Luau::autocomplete(m_Analysis.Frontend(), name, In(name, line, col),
+				[](std::string, std::optional<const Luau::ExternType*>, std::optional<std::string>) -> std::optional<Luau::AutocompleteEntryMap> {
+					return std::nullopt;
+				});
+		};
+		// After `?.` or `?:`: the chain cannot be translated while its
+		// member is still being typed, so the text is read as `a .` (the
+		// same columns) meanwhile. After `?:`, the methods: Luau's `:` would
+		// take none, its receiver being optional.
+		const bool optionalChain = cluau && start >= 2 && (lineText[(size_t)start - 1] == '.' || lineText[(size_t)start - 1] == ':') &&
+			lineText[(size_t)start - 2] == '?' && (size_t)line < text->Starts.size();
+		const bool methodsOnly = optionalChain && lineText[(size_t)start - 1] == ':';
+		std::optional<Luau::AutocompleteResult> chained;
+		if (optionalChain)
+		{
+			std::string read = text->Text;
+			const size_t at = text->Starts[(size_t)line] + (size_t)start - 2;
+			read[at] = ' ';
+			read[at + 1] = '.';
+			const std::optional<std::string> buffer = m_Open.count(name) ? std::optional<std::string>(text->Text) : std::nullopt;
+			m_Analysis.SetBuffer(name, std::move(read));
+			if (Prepare(name))
+				chained = complete();
+			m_Analysis.SetBuffer(name, buffer);
+			ForgetTexts();
+			if (!chained)
+				return list;
+		}
+		Luau::AutocompleteResult result = chained ? std::move(*chained) : complete();
 
 		std::vector<std::pair<int, CompletionItem>> ranked;
 		std::set<std::string> seen;
@@ -430,6 +606,8 @@ namespace cluau::runtime::detail {
 			item.Label = label;
 			item.Deprecated = entry.deprecated;
 			const bool isFunction = entry.type && Luau::get<Luau::FunctionType>(Luau::follow(*entry.type));
+			if (methodsOnly && !isFunction)
+				continue;
 			switch (entry.kind)
 			{
 			case Luau::AutocompleteEntryKind::Property: item.Kind = isFunction ? CompletionKind::Method : CompletionKind::Property; break;
@@ -493,16 +671,19 @@ namespace cluau::runtime::detail {
 			return TypeString(type);
 		};
 		// A class, or one of its methods, as the class declares it.
+		auto classLabel = [](const ClassInfo& c, const std::string& symbol) -> std::optional<std::string> {
+			if (c.Name == symbol)
+				return std::string(c.Abstract ? "abstract class " : "class ") + c.Name + (c.Base.empty() ? "" : " extends " + c.Base);
+			for (const ClassMethod& m : c.Methods)
+				if (m.Name == symbol)
+					return c.Name + ":" + m.Name + "(" + m.Params + ")" + (m.ReturnType.empty() ? "" : ": " + m.ReturnType);
+			return std::nullopt;
+		};
 		auto classText = [&](const std::string& moduleName, const std::string& symbol) -> std::optional<std::string> {
 			if (const TranslateResult* t = m_Analysis.Translation(moduleName))
 				for (const ClassInfo& c : t->Classes)
-				{
-					if (c.Name == symbol)
-						return std::string(c.Abstract ? "abstract class " : "class ") + c.Name + (c.Base.empty() ? "" : " extends " + c.Base);
-					for (const ClassMethod& m : c.Methods)
-						if (m.Name == symbol)
-							return c.Name + ":" + m.Name + "(" + m.Params + ")" + (m.ReturnType.empty() ? "" : ": " + m.ReturnType);
-				}
+					if (std::optional<std::string> label = classLabel(c, symbol))
+						return label;
 			return std::nullopt;
 		};
 
@@ -634,33 +815,30 @@ namespace cluau::runtime::detail {
 				info.At = Out(name, index->indexLocation);
 				// A member declared in a module: as its class says it, with
 				// the comment above it there.
+				// The receiver's type says which class's member it is.
 				if (const Luau::TypeId* base = module->astTypes.find(index->expr))
 					if (Member m = FindMember(*base, member); m.Prop && !m.Module.empty())
 					{
-						if (std::optional<std::string> cls = classText(m.Module, member))
-							info.Text = *cls;
-						std::optional<Luau::Location> at = m.Prop->location ? m.Prop->location : m.Prop->typeLocation;
-						std::shared_ptr<const SourceText> declared = SourceOf(m.Module);
-						if (at && declared)
+						int declLine = -1;
+						if (const std::optional<Location> declaration = MemberDeclaration(name, index))
+							declLine = declaration->At.Begin.Line;
+						else if (std::optional<Luau::Location> at = m.Prop->location ? m.Prop->location : m.Prop->typeLocation)
 						{
 							Position p{ (int)at->begin.line, (int)at->begin.column };
 							if (const TranslateResult* t = m_Analysis.Translation(m.Module))
-							{
 								p = t->Map.FromLuau(p);
-								for (const ClassInfo& c : t->Classes)
-								{
-									for (const ClassMethod& cm : c.Methods)
-										if (cm.Name == member)
-											p = cm.At.Begin;
-									for (const ClassField& f : c.Fields)
-										if (f.Name == member)
-											p = f.At.Begin;
-									if (c.Name == member)
-										p = c.At.Begin;
-								}
-							}
-							info.Documentation = DocAbove(*declared, p.Line);
+							declLine = p.Line;
 						}
+						if (const TranslateResult* t = m_Analysis.Translation(m.Module))
+							if (std::optional<ClassDeclaration> owner = ClassDeclaring(*t, member, declLine))
+							{
+								if (std::optional<std::string> label = classLabel(*owner->Class, member))
+									info.Text = *label;
+								declLine = owner->At.Begin.Line;
+							}
+						std::shared_ptr<const SourceText> declared = SourceOf(m.Module);
+						if (declared && declLine >= 0)
+							info.Documentation = DocAbove(*declared, declLine);
 					}
 			}
 			else if (Luau::AstExprConstantString* key = expr->as<Luau::AstExprConstantString>())
@@ -701,37 +879,8 @@ namespace cluau::runtime::detail {
 			return std::nullopt;
 
 		// The unmatched '(' before the caret, and the top-level commas since.
-		int openLine = -1, openCol = -1, commas = 0, depth = 0;
-		for (int l = line; l >= 0 && l > line - 24 && openLine < 0; l--)
-		{
-			const std::string lineText = LineOf(*text, l);
-			int c = l == line ? std::min(col, (int)lineText.size()) : (int)lineText.size();
-			for (c = c - 1; c >= 0; c--)
-			{
-				const char ch = lineText[(size_t)c];
-				if (ch == ')' || ch == '}' || ch == ']')
-					depth++;
-				else if (ch == '{' || ch == '[')
-				{
-					if (depth == 0)
-						return std::nullopt;
-					depth--;
-				}
-				else if (ch == '(')
-				{
-					if (depth == 0)
-					{
-						openLine = l;
-						openCol = c;
-						break;
-					}
-					depth--;
-				}
-				else if (ch == ',' && depth == 0)
-					commas++;
-			}
-		}
-		if (openLine < 0)
+		int openLine = -1, openCol = -1, commas = 0;
+		if (!OpenCallAt(*text, IsCluauPath(name), line, col, openLine, openCol, commas))
 			return std::nullopt;
 
 		// The call whose argument list opens there.
@@ -830,17 +979,8 @@ namespace cluau::runtime::detail {
 		// A class member: where the class declares it (its generated line
 		// does not hold the name).
 		if (const TranslateResult* t = m_Analysis.Translation(moduleName))
-			for (const ClassInfo& c : t->Classes)
-			{
-				if (c.Name == symbol)
-					return Location{ moduleName, c.At };
-				for (const ClassMethod& m : c.Methods)
-					if (m.Name == symbol)
-						return Location{ moduleName, m.At };
-				for (const ClassField& f : c.Fields)
-					if (f.Name == symbol)
-						return Location{ moduleName, f.At };
-			}
+			if (std::optional<ClassDeclaration> declaration = ClassDeclaring(*t, symbol, r.Begin.Line))
+				return Location{ moduleName, declaration->At };
 		return std::nullopt;
 	}
 
@@ -1196,6 +1336,8 @@ namespace cluau::runtime::detail {
 	{
 		std::vector<DocumentSymbol> out;
 		const std::string name = Name(path);
+		if (!SourceOf(name))
+			return out;
 		m_Analysis.Frontend().check(name);
 		const Luau::SourceModule* source = m_Analysis.Frontend().getSourceModule(name);
 		const std::shared_ptr<const SourceText> text = SourceOf(name);

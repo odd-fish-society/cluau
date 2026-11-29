@@ -1692,6 +1692,133 @@ TEST("lsp: the lifecycle's errors; a network share's URI; a script named by its 
 	std::fclose(written);
 }
 
+TEST("lsp: a file neither open nor on disk has no answers; a document that is not a file keeps its URI")
+{
+	Project project;
+	Session s;
+	s.Request("initialize", Json::Object());
+	const std::string gone = LspServer::UriFromPath((project.Dir / "nowhere" / "x.cluau").generic_u8string());
+	for (const char* method : { "textDocument/hover", "textDocument/completion", "textDocument/signatureHelp", "textDocument/definition",
+			 "textDocument/references", "textDocument/documentSymbol", "textDocument/semanticTokens/full", "textDocument/inlayHint",
+			 "textDocument/prepareCallHierarchy" })
+	{
+		const Json answer = s.Request(method, At(gone, 0, 0));
+		CHECK(!answer.Has("error"));
+		CHECK(answer.Has("result"));
+	}
+	CHECK(s.Request("textDocument/hover", Json::Object())["result"].IsNull());
+	// Opened, closed, and never saved.
+	const std::string unsaved = LspServer::UriFromPath((project.Dir / "unsaved.cluau").generic_u8string());
+	s.Notify("textDocument/didOpen", OpenedDocument(unsaved, "let a = 1\nprint(a)\n"));
+	CHECK(!s.Request("textDocument/hover", At(unsaved, 1, 6))["result"].IsNull());
+	s.Notify("textDocument/didClose", Json::Object().Set("textDocument", Json::Object().Set("uri", unsaved)));
+	CHECK(s.Request("textDocument/hover", At(unsaved, 1, 6))["result"].IsNull());
+	CHECK(s.Request("textDocument/documentSymbol", Json::Object().Set("textDocument", Json::Object().Set("uri", unsaved)))["result"].Size() == 0);
+
+	// An editor's new buffer: its diagnostics are published under its own URI.
+	const std::string untitled = "untitled:Untitled-1";
+	s.Notify("textDocument/didOpen", OpenedDocument(untitled, "let n: number = \"x\"\n"));
+	CHECK(s.Diagnostics(untitled).Size() > 0);
+	s.Notify("textDocument/didClose", Json::Object().Set("textDocument", Json::Object().Set("uri", untitled)));
+	CHECK(s.Diagnostics(untitled).IsArray() && s.Diagnostics(untitled).Size() == 0);
+}
+
+TEST("lsp: two classes with a member of the same name: each use is its receiver's class's")
+{
+	Project project;
+	Session s;
+	s.Request("initialize", Json::Object());
+	const std::string uri = LspServer::UriFromPath((project.Dir / "two.cluau").generic_u8string());
+	s.Notify("textDocument/didOpen", OpenedDocument(uri, "class A {\n"
+														 "\tSize: number = 1\n"
+														 "\t// A draws.\n"
+														 "\tfunction Draw(): number { return 1 }\n"
+														 "}\n"
+														 "class B {\n"
+														 "\tSize: number = 2\n"
+														 "\t// B draws.\n"
+														 "\tfunction Draw(): number { return 2 }\n"
+														 "}\n"
+														 "const a = A()\n"
+														 "const b = B()\n"
+														 "print(a:Draw(), b:Draw(), a.Size, b.Size)\n"));
+	CHECK_EQ(s.Diagnostics(uri).Size(), size_t(0));
+	const std::string hoverA = s.Request("textDocument/hover", At(uri, 12, 9))["result"]["contents"]["value"].String();
+	const std::string hoverB = s.Request("textDocument/hover", At(uri, 12, 19))["result"]["contents"]["value"].String();
+	CHECK(hoverA.find("A:Draw") != std::string::npos && hoverA.find("A draws.") != std::string::npos);
+	CHECK(hoverB.find("B:Draw") != std::string::npos && hoverB.find("B draws.") != std::string::npos);
+	CHECK_EQ(s.Request("textDocument/definition", At(uri, 12, 19))["result"]["range"]["start"]["line"].Int(), 8);
+	CHECK_EQ(s.Request("textDocument/definition", At(uri, 12, 9))["result"]["range"]["start"]["line"].Int(), 3);
+	CHECK_EQ(s.Request("textDocument/definition", At(uri, 12, 36))["result"]["range"]["start"]["line"].Int(), 6);
+	const Json refs =
+		s.Request("textDocument/references", At(uri, 12, 19).Set("context", Json::Object().Set("includeDeclaration", true)))["result"];
+	CHECK_EQ(refs.Size(), size_t(2));
+	// Renaming B's Draw leaves A's alone.
+	const Json changes = s.Request("textDocument/rename", At(uri, 12, 19).Set("newName", "Paint"))["result"]["changes"][uri];
+	CHECK_EQ(changes.Size(), size_t(2));
+	for (const Json& edit : changes.Items())
+		CHECK(edit["range"]["start"]["line"].Int() == 8 || (edit["range"]["start"]["line"].Int() == 12 && edit["range"]["start"]["character"].Int() == 18));
+}
+
+TEST("lsp: members after ?. and ?:; signature help past strings and comments; names a rename refuses")
+{
+	Project project;
+	Session s;
+	s.Request("initialize", Json::Object());
+	auto labels = [](const Json& items) {
+		std::set<std::string> out;
+		for (const Json& item : items.Items())
+			out.insert(item["label"].String());
+		return out;
+	};
+	const std::string uri = LspServer::UriFromPath((project.Dir / "chain.cluau").generic_u8string());
+	const std::string text = "class P {\n"
+							 "\tfunction Go(): number { return 1 }\n"
+							 "}\n"
+							 "let t: { alpha: number }? = { alpha = 1 }\n"
+							 "let p: P? = P()\n"
+							 "let a = t?.\n"
+							 "let b = t?.al\n"
+							 "p?:\n";
+	s.Notify("textDocument/didOpen", OpenedDocument(uri, text));
+	for (const auto& [line, col] : std::vector<std::pair<int, int>>{ { 5, 11 }, { 6, 13 } })
+	{
+		const std::set<std::string> members = labels(s.Request("textDocument/completion", At(uri, line, col))["result"]);
+		CHECK(members.count("alpha") == 1);
+		CHECK(members.count("print") == 0);
+	}
+	CHECK(labels(s.Request("textDocument/completion", At(uri, 7, 3))["result"]).count("Go") == 1);
+	// The buffer is the editor's text again: its problems are those it has.
+	s.Notify("textDocument/didChange", Json::Object()
+										   .Set("textDocument", Json::Object().Set("uri", uri))
+										   .Set("contentChanges", Json::Array().Push(Json::Object().Set("text", text + "let n: number = \"x\"\n"))));
+	CHECK(s.Diagnostics(uri).Size() > 0);
+
+	const std::string calls = LspServer::UriFromPath((project.Dir / "calls.cluau").generic_u8string());
+	s.Notify("textDocument/didOpen", OpenedDocument(calls, "function f(a: string, b: number, c: number) {}\n"
+														   "f(\"x,y\", 1)\n"
+														   "f(\")\", 1)\n"
+														   "f(`{g(1, 2)}`, 1)\n"
+														   "f(\"a\", /* ) */ 1)\n"
+														   "function g(n: number, m: number): number { return n + m }\n"));
+	auto active = [&](int line, int col) {
+		const Json help = s.Request("textDocument/signatureHelp", At(calls, line, col))["result"];
+		return help.IsNull() ? -1 : help["activeParameter"].Int();
+	};
+	CHECK_EQ(active(1, 9), 1);  // f("x,y", 1|)
+	CHECK_EQ(active(2, 7), 1);  // f(")", 1|)
+	CHECK_EQ(active(3, 15), 1); // f(`{g(1, 2)}`, 1|)
+	CHECK_EQ(active(4, 16), 1); // f("a", /* ) */ 1|)
+	CHECK_EQ(active(1, 5), 0);  // f("x,|y", 1): in the string, the call's first argument
+
+	for (const char* word : { "throw", "await" })
+	{
+		const Json answer = s.Request("textDocument/rename", At(calls, 1, 0).Set("newName", word));
+		CHECK(answer.Has("error"));
+	}
+	CHECK(!s.Request("textDocument/rename", At(calls, 1, 0).Set("newName", "h")).Has("error"));
+}
+
 // ---- The debugger ------------------------------------------------------------
 
 namespace {

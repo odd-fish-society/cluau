@@ -82,6 +82,13 @@ namespace cluau::runtime::detail {
 		return ext == ".cluau" || ext == ".luau" || ext == ".lua" || m_Cluau.count(path) > 0;
 	}
 
+	std::string LspServer::UriOf(const std::string& path) const
+	{
+		if (auto it = m_Uris.find(path); it != m_Uris.end())
+			return it->second;
+		return UriFromPath(path);
+	}
+
 	LspServer::LspServer(const CheckOptions& options)
 		: m_Service(options)
 	{
@@ -171,7 +178,7 @@ namespace cluau::runtime::detail {
 		for (const std::string& path : m_Published)
 			if (!all.count(path))
 			{
-				Json params = Json::Object().Set("uri", UriFromPath(path)).Set("diagnostics", Json::Array());
+				Json params = Json::Object().Set("uri", UriOf(path)).Set("diagnostics", Json::Array());
 				out.push_back(
 					Json::Object().Set("jsonrpc", "2.0").Set("method", "textDocument/publishDiagnostics").Set("params", std::move(params)).Dump());
 			}
@@ -199,7 +206,7 @@ namespace cluau::runtime::detail {
 						.Set("source", "cluau")
 						.Set("message", f.Message));
 			}
-			Json params = Json::Object().Set("uri", UriFromPath(path)).Set("diagnostics", std::move(list));
+			Json params = Json::Object().Set("uri", UriOf(path)).Set("diagnostics", std::move(list));
 			out.push_back(Json::Object().Set("jsonrpc", "2.0").Set("method", "textDocument/publishDiagnostics").Set("params", std::move(params)).Dump());
 		}
 	}
@@ -211,7 +218,7 @@ namespace cluau::runtime::detail {
 			.Set("name", item.Name)
 			.Set("kind", SymbolKindOf(item.Kind))
 			.Set("detail", item.Detail)
-			.Set("uri", UriFromPath(item.At.Path))
+			.Set("uri", UriOf(item.At.Path))
 			.Set("range", range)
 			.Set("selectionRange", range)
 			.Set("data", Json::Object()
@@ -272,7 +279,12 @@ namespace cluau::runtime::detail {
 		Json result;
 		std::string error;
 		int errorCode = 0;
-		const std::string path = PathFromUri(params["textDocument"]["uri"].String());
+		const std::string uri = params["textDocument"]["uri"].String();
+		const std::string path = PathFromUri(uri);
+		// A document that is not a file (an unsaved buffer, `untitled:`)
+		// is answered under its own URI.
+		if (!uri.empty() && uri.rfind("file:", 0) != 0)
+			m_Uris[path] = uri;
 		// The request's position, in the service's bytes.
 		const int line = params["position"]["line"].Int();
 		const int col = Utf16ToByte(LineAt(path, line), params["position"]["character"].Int());
@@ -405,7 +417,7 @@ namespace cluau::runtime::detail {
 		else if (method == "textDocument/definition")
 		{
 			if (std::optional<Location> location = m_Service.Definition(path, line, col))
-				result = Json::Object().Set("uri", UriFromPath(location->Path)).Set("range", RangeOf(location->Path, location->At));
+				result = Json::Object().Set("uri", UriOf(location->Path)).Set("range", RangeOf(location->Path, location->At));
 		}
 		else if (method == "textDocument/references" || method == "textDocument/documentHighlight")
 		{
@@ -422,7 +434,7 @@ namespace cluau::runtime::detail {
 				if (highlight)
 					result.Push(Json::Object().Set("range", RangeOf(path, uses[i].At)));
 				else
-					result.Push(Json::Object().Set("uri", UriFromPath(uses[i].Path)).Set("range", RangeOf(uses[i].Path, uses[i].At)));
+					result.Push(Json::Object().Set("uri", UriOf(uses[i].Path)).Set("range", RangeOf(uses[i].Path, uses[i].At)));
 			}
 		}
 		else if (method == "textDocument/rename")
@@ -442,7 +454,7 @@ namespace cluau::runtime::detail {
 					Json items = Json::Array();
 					for (const TextEdit& edit : list)
 						items.Push(Json::Object().Set("range", RangeOf(file, edit.At)).Set("newText", edit.NewText));
-					changes.Set(UriFromPath(file), std::move(items));
+					changes.Set(UriOf(file), std::move(items));
 				}
 				result = Json::Object().Set("changes", std::move(changes));
 			}
@@ -472,7 +484,7 @@ namespace cluau::runtime::detail {
 				Json entry = Json::Object().Set("name", symbol.Name).Set("kind", SymbolKindOf(symbol.Kind));
 				if (!symbol.Container.empty())
 					entry.Set("containerName", symbol.Container);
-				entry.Set("location", Json::Object().Set("uri", UriFromPath(symbol.At.Path)).Set("range", RangeOf(symbol.At.Path, symbol.At.At)));
+				entry.Set("location", Json::Object().Set("uri", UriOf(symbol.At.Path)).Set("range", RangeOf(symbol.At.Path, symbol.At.At)));
 				result.Push(std::move(entry));
 			}
 		}
@@ -507,7 +519,7 @@ namespace cluau::runtime::detail {
 					Json list = Json::Array();
 					for (const TextEdit& edit : edits)
 						list.Push(Json::Object().Set("range", RangeOf(file, edit.At)).Set("newText", edit.NewText));
-					changes.Set(UriFromPath(file), std::move(list));
+					changes.Set(UriOf(file), std::move(list));
 				}
 				Json entry = Json::Object().Set("title", action.Title).Set("kind", "quickfix").Set("edit", Json::Object().Set("changes", std::move(changes)));
 				if (action.Preferred)
