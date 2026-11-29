@@ -1186,3 +1186,11 @@ TEST("if-expressions: after yield, await and case")
 	CHECK_EQ(Luau("let v = await if (c) a() else b()", script), std::string("local __cluau_task = require(\"@std/task\"); local v = __cluau_task.join( if (c) then a() else b())"));
 	CHECK(Luau("switch (x) { case if (c) 1 else 2: f() }").find("if x == ( if (c) then 1 else 2) then f() end end") != std::string::npos);
 }
+
+TEST("explicit type arguments: the call takes a spread and starts an optional chain")
+{
+	CHECK_EQ(Luau("pick<<number>>(...xs)"), std::string("local __cluau_table = table; pick<<number>>(__cluau_table.unpack(xs))"));
+	CHECK(Luau("local v = id<<typeof(t)>>(t)?.y").find("__cluau_chain(id<<typeof(t)>>(t), function(__cluau_v: typeof(assert(id<<typeof(t)>>(t)))) return __cluau_v.y end)") !=
+		std::string::npos);
+	CHECK_EQ(Luau("local v = a?.f<<T>>(x)"), std::string("local v = (if a == nil then nil else a.f<<T>>(x))"));
+}

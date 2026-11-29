@@ -855,6 +855,8 @@ namespace cluau {
 						last = Sig(n + 1);
 					else if (s.Is("["))
 						last = MatchClose(n);
+					else if (const size_t types = TypeArgsEnd(n); types != npos && m_Toks[Sig(types + 1)].Is("(") && s.Line == m_Toks[last].EndLine)
+						last = MatchClose(Sig(types + 1)); // `await f<<T>>(x)`
 					else if (s.Is("(") && s.Line == m_Toks[last].EndLine)
 						last = MatchClose(n);
 					else if ((s.Kind == TokenKind::String || s.Kind == TokenKind::LongString || s.Kind == TokenKind::Interpolated) &&
@@ -3259,7 +3261,7 @@ namespace cluau {
 				if (frame.Kind != Frame::Paren)
 					return;
 				const size_t open = frame.Token;
-				const size_t before = PrevSig(open);
+				const size_t before = CallBefore(open);
 				// (Other parentheses hold a type's `...T`: `(...number) -> ()`.)
 				if (before == open || !EndsValue(before) || m_Toks[before].EndLine != m_Toks[open].Line)
 					return;
@@ -3666,6 +3668,55 @@ namespace cluau {
 				return npos;
 			}
 
+			// Explicit type arguments, `f<<T>>(...)`: the last `>` of those
+			// whose `<<` is at k (npos when k starts none).
+			size_t TypeArgsEnd(size_t k) const
+			{
+				if (!m_Toks[k].Is("<") || k + 1 >= m_Toks.size() || !m_Toks[k + 1].Is("<") || m_Toks[k + 1].Begin != m_Toks[k].End)
+					return npos;
+				int depth = 0;
+				for (size_t j = k; j < m_Toks.size() && m_Toks[j].Kind != TokenKind::Eof; j++)
+				{
+					if (m_Toks[j].Is("<"))
+						depth++;
+					else if (m_Toks[j].Is(">") && --depth == 0)
+						return j > k + 2 && m_Toks[j - 1].Is(">") && m_Toks[j - 1].End == m_Toks[j].Begin ? j : npos;
+				}
+				return npos;
+			}
+
+			// The first `<` of the explicit type arguments whose last `>` is
+			// at k, after the value they apply to; npos when there are none.
+			size_t TypeArgsStart(size_t k) const
+			{
+				if (!m_Toks[k].Is(">") || k < 3 || !m_Toks[k - 1].Is(">") || m_Toks[k - 1].End != m_Toks[k].Begin)
+					return npos;
+				int depth = 0;
+				for (size_t j = k + 1; j-- > 0;)
+				{
+					if (m_Toks[j].Is(">"))
+						depth++;
+					else if (m_Toks[j].Is("<") && --depth == 0)
+					{
+						if (j + 1 >= k || !m_Toks[j + 1].Is("<") || m_Toks[j + 1].Begin != m_Toks[j].End)
+							return npos;
+						const size_t before = PrevSig(j);
+						return before != j && EndsValue(before) && m_Toks[before].EndLine == m_Toks[j].Line ? j : npos;
+					}
+				}
+				return npos;
+			}
+
+			// What a call's `(` at `open` follows: the value called, past
+			// explicit type arguments (`f<<T>>(`); `open` itself when none.
+			size_t CallBefore(size_t open) const
+			{
+				size_t before = PrevSig(open);
+				if (const size_t types = TypeArgsStart(before); types != npos && m_Toks[before].EndLine == m_Toks[open].Line)
+					before = PrevSig(types);
+				return before;
+			}
+
 			// `?` before `.name`, `[` or `:name` with nothing between: an
 			// optional chain's step.
 			bool IsChainStep(size_t q) const
@@ -3750,6 +3801,11 @@ namespace cluau {
 								k = before;
 								continue;
 							}
+							if (const size_t callee = CallBefore(open); m_Toks[open].Is("(") && callee != before)
+							{
+								k = callee; // `f<<T>>(x)?.y`
+								continue;
+							}
 							if (t.Is("]"))
 								return npos;
 						}
@@ -3817,6 +3873,11 @@ namespace cluau {
 					{
 						last = MatchClose(k);
 						k = Sig(last + 1);
+						continue;
+					}
+					if (const size_t types = last != q ? TypeArgsEnd(k) : npos; types != npos && m_Toks[Sig(types + 1)].Is("("))
+					{
+						k = Sig(types + 1); // `a?.f<<T>>(x)`: its call follows
 						continue;
 					}
 					if (t.Is("(") && last != q && t.Line == m_Toks[last].EndLine)

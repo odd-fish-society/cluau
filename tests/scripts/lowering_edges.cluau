@@ -105,3 +105,23 @@ switch (1) {
 	case if (true) 1 else 2: print("case matched")
 	default: print("no match")
 }
+
+// A call with explicit type arguments takes a spread, starts a chain, is a
+// chain's step and is awaited.
+function pick<T>(...: T): T {
+	return (select(2, ...))
+}
+const xs = { 1, 2, 3 }
+print("pick", pick<<number>>(...xs))
+type Wrapped = { y: number? }
+function id<T>(v: T): T {
+	return v
+}
+const t: Wrapped? = { y = 4 }
+print("chain", id<<typeof(t)>>(t)?.y)
+const holder = { id = id }
+print("step", holder?.id<<number>>(5))
+async function later<T>(v: T): T {
+	return v
+}
+print("await", await later<<string>>("done"))

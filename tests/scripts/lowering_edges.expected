@@ -20,4 +20,8 @@ yield	1
 yield	3
 await	2
 case matched
+pick	2
+chain	4
+step	5
+await	done
 exit: 0
