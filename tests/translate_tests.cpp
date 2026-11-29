@@ -1146,3 +1146,10 @@ TEST("classes: a method's function-typed parameter keeps the parameters after it
 	CHECK(luau.find("Init: (self: C, cb: () -> (), y: any) -> ()") != std::string::npos);
 	CHECK(luau.find("Run: (self: C, f: (number) -> string, ...number) -> ()") != std::string::npos);
 }
+
+TEST("switch: a case's colon ends an optional chain")
+{
+	CHECK_EQ(Luau("switch (v) { case a?.b: print(\"x\") }"),
+		std::string("do local __cluau_switch0 = (v)  if v == ( (if a == nil then nil else a.b)) then print(\"x\") end end"));
+	CHECK(Luau("switch (v) { case 1: a?:m() }").find("if v == ( 1) then if a ~= nil then a:m() end end end") != std::string::npos);
+}

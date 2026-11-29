@@ -16,3 +16,16 @@ const callbacks = Callbacks(function() {
 print(callbacks:Run(function(n: number): string {
 	return tostring(n * 2)
 }, 21))
+
+// An optional chain as a case's value, and one starting a case's statements.
+type Point = { x: number?, show: (Point) -> () }
+local point: Point? = {
+	x = 1,
+	show = function(self: Point) {
+		print("show", self.x)
+	},
+}
+switch (1) {
+	case point?.x: point?:show()
+	default: print("no match")
+}

@@ -813,7 +813,7 @@ namespace cluau {
 					if (IsChainStep(n))
 						n++;
 					const Token& s = m_Toks[n];
-					if ((s.Is(".") || s.Is(":")) && m_Toks[Sig(n + 1)].Kind == TokenKind::Name)
+					if ((s.Is(".") || (s.Is(":") && !m_CaseColon.count(n))) && m_Toks[Sig(n + 1)].Kind == TokenKind::Name)
 						last = Sig(n + 1);
 					else if (s.Is("["))
 						last = MatchClose(n);
@@ -3614,7 +3614,7 @@ namespace cluau {
 					return false;
 				if (next.Is("["))
 					return true;
-				return (next.Is(".") || next.Is(":")) && m_Toks[Sig(q + 2)].Kind == TokenKind::Name;
+				return (next.Is(".") || (next.Is(":") && !m_CaseColon.count(q + 1))) && m_Toks[Sig(q + 2)].Kind == TokenKind::Name;
 			}
 
 			// Tokens [from, to) are a name or names joined by dots: what can be
@@ -3709,7 +3709,7 @@ namespace cluau {
 						return npos;
 					// A field or method before it: `a.b`, `a:b`.
 					const size_t before = PrevSig(start);
-					if (before != start && (m_Toks[before].Is(".") || m_Toks[before].Is(":")) && m_Toks[start].Kind == TokenKind::Name)
+					if (before != start && (m_Toks[before].Is(".") || (m_Toks[before].Is(":") && !m_CaseColon.count(before))) && m_Toks[start].Kind == TokenKind::Name)
 					{
 						size_t owner = PrevSig(before);
 						if (owner == before)
@@ -3741,7 +3741,7 @@ namespace cluau {
 				for (;;)
 				{
 					const Token& t = m_Toks[k];
-					if (t.Is(".") || t.Is(":"))
+					if (t.Is(".") || (t.Is(":") && !m_CaseColon.count(k)))
 					{
 						const size_t name = Sig(k + 1);
 						if (m_Toks[name].Kind != TokenKind::Name)
