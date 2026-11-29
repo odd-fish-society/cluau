@@ -145,7 +145,10 @@ function Load(file: string): Config? {
 - `try`, `catch`, `finally` and `throw` are keywords only where they start
   those statements; elsewhere they are ordinary names.
 
-It lowers to `pcall`, every line on its line.
+It lowers to `pcall`, every line on its line. The file takes Luau's `pcall`
+and `table` on its first line, so a local or parameter named `pcall` or
+`table` does not change what a `try`, a spread, a pattern's rest or an enum
+does.
 
 ## Enums
 

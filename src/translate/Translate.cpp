@@ -32,7 +32,9 @@ namespace cluau {
 		// `a?.b` where `a` is not a name (it is evaluated once; `b`, unless
 		// it is a literal or a name, only when needed), and a generator's
 		// body, a coroutine that is handed its typed yield; @std/task for
-		// async functions and await, and a table literal's spreads.
+		// async functions and await, and a table literal's spreads. And
+		// Luau's `pcall` and `table`, which a try, a spread or a pattern's
+		// rest calls, taken before a local by either name can hide them.
 		enum Helper : uint8_t
 		{
 			kHelperNil = 1,
@@ -41,6 +43,8 @@ namespace cluau {
 			kHelperOr = 8,
 			kHelperTask = 16,
 			kHelperSpread = 32,
+			kHelperPcall = 64,
+			kHelperTable = 128,
 		};
 		constexpr std::string_view kHelperText[] = {
 			"local function __cluau_nil(value: any, fallback: () -> any): any if value ~= nil then return value end return fallback() end; ",
@@ -52,6 +56,8 @@ namespace cluau {
 			"if type(part) ~= \"table\" then error(\"cannot spread \" .. typeof(part) .. \" (a table is spread: { ...items })\", 2) end "
 			"local n, len = #out, #part table.move(part, 1, len, n + 1, out) for k, v in next, part do "
 			"if type(k) ~= \"number\" or k < 1 or k > len or k % 1 ~= 0 then out[k] = v end end end return out end; ",
+			"local __cluau_pcall = pcall; ",
+			"local __cluau_table = table; ",
 		};
 
 		// The expressions translated on their own during one translation (a
@@ -864,6 +870,20 @@ namespace cluau {
 				return "__cluau_error";
 			}
 
+			// Luau's `pcall` and `table.<name>`, as the chunk took them on its
+			// first line.
+			std::string Pcall() const
+			{
+				m_Helpers |= kHelperPcall;
+				return "__cluau_pcall";
+			}
+
+			std::string TableFunction(const char* name) const
+			{
+				m_Helpers |= kHelperTable;
+				return std::string("__cluau_table.") + name;
+			}
+
 			std::string RaiseCall(const std::string& value) const
 			{
 				return m_Options.Script ? "__cluau_throw(" + value + ")" : Raise() + "(" + value + ", 0)";
@@ -966,7 +986,7 @@ namespace cluau {
 				if (type.empty())
 					type = "never";
 				Generate(i, m_Options.Repl ? "" : "local");
-				Generate(nameTok, name + " = table.freeze(");
+				Generate(nameTok, name + " = " + TableFunction("freeze") + "(");
 				m_Skip[nameTok] = 1;
 				m_Skip[brace] = 1;
 				m_Skip[close] = 1;
@@ -1062,7 +1082,7 @@ namespace cluau {
 				// them and pcall passes them (CloseBrace).
 				m_Tries.back().TryVarargs = UsesVarargs(brace, MatchClose(brace));
 				Generate(i, "do local " + TryName(t, "ok") + ": boolean, " + TryName(t, "sig") + ": any, " + TryName(t, "val") +
-					": any = pcall(function(" + (t.TryVarargs ? "...: " + VarargType() : std::string()) + "): ...any");
+					": any = " + Pcall() + "(function(" + (t.TryVarargs ? "...: " + VarargType() : std::string()) + "): ...any");
 				MarkBlock(brace, BlockKind::Try, "");
 				m_TryOf[brace] = m_Tries.size() - 1;
 			}
@@ -1074,7 +1094,7 @@ namespace cluau {
 				t.HasCatch = true;
 				t.CatchAt = i;
 				Generate(i, " if not " + TryName(t, "ok") + " then " + TryName(t, "ok") + ", " + TryName(t, "sig") + ", " + TryName(t, "val") +
-					" = pcall(function");
+					" = " + Pcall() + "(function");
 				const size_t open = Sig(i + 1);
 				const size_t name = Sig(open + 1);
 				if (!m_Toks[open].Is("(") || m_Toks[name].Kind != TokenKind::Name)
@@ -1183,10 +1203,10 @@ namespace cluau {
 				m_Tries[(size_t)index].ReturnAt = std::min(m_Tries[(size_t)index].ReturnAt, i);
 				const size_t last = ExpressionEnd(i, true);
 				if (last == npos)
-					Generate(i, "return 1, table.pack()");
+					Generate(i, "return 1, " + TableFunction("pack") + "()");
 				else
 				{
-					Generate(i, "return 1, table.pack(");
+					Generate(i, "return 1, " + TableFunction("pack") + "(");
 					AddAfter(last, ")", i);
 				}
 			}
@@ -1274,9 +1294,9 @@ namespace cluau {
 				out += " if " + sig + " == 1 then return 1, " + val + " end";
 			}
 			else if (last)
-				out += " return table.unpack(" + val + " or {}, 1, if " + sig + " == 1 then " + val + ".n else 0)";
+				out += " return " + TableFunction("unpack") + "(" + val + " or {}, 1, if " + sig + " == 1 then " + val + ".n else 0)";
 			else
-				out += " if " + sig + " == 1 then return table.unpack(" + val + ", 1, " + val + ".n) end";
+				out += " if " + sig + " == 1 then return " + TableFunction("unpack") + "(" + val + ", 1, " + val + ".n) end";
 		}
 		return out + " end";
 	}
@@ -1703,7 +1723,7 @@ namespace cluau {
 					const std::string name(m_Toks[leaf.Name].Text);
 					const std::string read = base + leaf.Read;
 					if (leaf.RestFrom)
-						out += " local " + name + " = table.move(" + read + ", " + std::to_string(leaf.RestFrom) + ", #" + read + ", 1, {});";
+						out += " local " + name + " = " + TableFunction("move") + "(" + read + ", " + std::to_string(leaf.RestFrom) + ", #" + read + ", 1, {});";
 					else if (leaf.Default != npos)
 					{
 						const std::string value = "__cluau_d" + std::to_string(n + 1);
@@ -3168,7 +3188,7 @@ namespace cluau {
 						Error(t, "a spread argument goes last: f(a, ...rest)");
 						return;
 					}
-				Generate(i, "table.unpack(");
+				Generate(i, TableFunction("unpack") + "(");
 				AddAfter(PrevSig(close), ")", i);
 			}
 

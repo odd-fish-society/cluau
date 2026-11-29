@@ -490,9 +490,9 @@ TEST("language: try / catch / finally keep every line on its line")
 	CHECK_EQ(Lines(r.Luau), Lines(source));
 	CHECK(r.Luau.find("pcall(function(): ...any") != std::string::npos);
 	CHECK(r.Luau.find("pcall(function (error: unknown): ...any") != std::string::npos);
-	CHECK(r.Luau.find("return 1, table.pack( 1)") != std::string::npos);
+	CHECK(r.Luau.find("return 1, __cluau_table.pack( 1)") != std::string::npos);
 	// The try ends its function: its return is unconditional.
-	CHECK(r.Luau.find(" return table.unpack(__try1val or {}, 1,") != std::string::npos);
+	CHECK(r.Luau.find(" return __cluau_table.unpack(__try1val or {}, 1,") != std::string::npos);
 	// A catch's annotation is kept.
 	CHECK(ScriptTranslation("try {\n} catch (error: string) {\n}\n").Luau.find("(error: string): ...any") != std::string::npos);
 }
@@ -546,7 +546,7 @@ TEST("language: enums are frozen tables with a type")
 	const cluau::TranslateResult r = ScriptTranslation("enum Color { Red, Green = \"green\" }\nenum Code {\n\tOk = 200\n\tGone = -1\n}\n");
 	CHECK(!r.HasErrors());
 	CHECK_EQ(Lines(r.Luau), 5);
-	CHECK(r.Luau.find("local Color = table.freeze( { Red = \"Red\" :: \"Red\", Green = \"green\" :: \"green\" }); export type Color = \"Red\" | \"green\"") !=
+	CHECK(r.Luau.find("local Color = __cluau_table.freeze( { Red = \"Red\" :: \"Red\", Green = \"green\" :: \"green\" }); export type Color = \"Red\" | \"green\"") !=
 		std::string::npos);
 	CHECK(r.Luau.find("Ok = 200,") != std::string::npos); // a comma where a line break separated members
 	CHECK(r.Luau.find("export type Code = number") != std::string::npos);
@@ -663,7 +663,7 @@ TEST("language: a try's return and throw take the whole expression")
 	const cluau::TranslateResult r = ScriptTranslation(
 		"function F(): number {\n\ttry {\n\t\treturn 1\n\t\t\t+ 2\n\t} catch (e) { }\n\treturn 0\n}\n");
 	CHECK(!r.HasErrors());
-	CHECK(r.Luau.find("return 1, table.pack( 1\n\t\t\t+ 2)") != std::string::npos);
+	CHECK(r.Luau.find("return 1, __cluau_table.pack( 1\n\t\t\t+ 2)") != std::string::npos);
 	CHECK(ScriptTranslation("function G(): number {\n\ttry {\n\t\treturn 1\n\t\t\t- 2\n\t} catch (e) { }\n\treturn 0\n}\n")
 			  .Luau.find("table.pack( 1\n\t\t\t- 2)") != std::string::npos);
 	const cluau::TranslateResult i = ScriptTranslation(
@@ -685,7 +685,7 @@ TEST("language: try and catch blocks see their function's varargs")
 	CHECK(r.Luau.find("pcall(function(...: number): ...any \n\t\tprint(...)\n\tend, ...)") != std::string::npos);
 	CHECK(r.Luau.find("pcall(function (e: unknown, ...: number): ...any \n\t\tprint(e, ...)\n\tend, __try1sig, ...) end") != std::string::npos);
 	// Varargs only a nested function uses, or a type pack, are not the block's.
-	CHECK(r.Luau.find("__try2val: any = pcall(function(): ...any") != std::string::npos);
+	CHECK(r.Luau.find("__try2val: any = __cluau_pcall(function(): ...any") != std::string::npos);
 	CHECK(ScriptTranslation("function G() {\n\ttry {\n\t\tlet t: (...number) -> () = print\n\t} finally { }\n}\n")
 			  .Luau.find("pcall(function(): ...any") != std::string::npos);
 }
@@ -867,8 +867,8 @@ TEST("interpolation: a try passes on the `...` a segment uses")
 TEST("try: a return's value on the next line is the return's, as Luau reads it")
 {
 	const std::string luau = Luau("function f(): number {\n\ttry {\n\t\treturn\n\t\t\t42\n\t} catch (e) {\n\t\treturn 0\n\t}\n}\n");
-	CHECK(luau.find("return 1, table.pack(\n\t\t\t42)") != std::string::npos);
-	CHECK(Luau("function g() {\n\ttry {\n\t\treturn\n\t} catch (e) {\n\t}\n}\n").find("return 1, table.pack()\n") != std::string::npos);
+	CHECK(luau.find("return 1, __cluau_table.pack(\n\t\t\t42)") != std::string::npos);
+	CHECK(Luau("function g() {\n\ttry {\n\t\treturn\n\t} catch (e) {\n\t}\n}\n").find("return 1, __cluau_table.pack()\n") != std::string::npos);
 }
 
 TEST("scripts: REPL declarations whose type does not end are left for Luau")
@@ -991,7 +991,7 @@ TEST("destructuring patterns: renames, nesting, defaults and a list's rest")
 		std::string("local  a, b    = (function(__cluau_t: typeof(t)) local a = __cluau_t.a; local __cluau_d2 = __cluau_t.b; local b = if "
 					"__cluau_d2 ~= nil then __cluau_d2 else 2; return a, b end)( t)"));
 	CHECK_EQ(Luau("const [first, ...rest] = list"),
-		std::string("local first, rest = (function(__cluau_t: typeof(list)) local first = __cluau_t[1]; local rest = table.move(__cluau_t, 2, "
+		std::string("local __cluau_table = table; local first, rest = (function(__cluau_t: typeof(list)) local first = __cluau_t[1]; local rest = __cluau_table.move(__cluau_t, 2, "
 					"#__cluau_t, 1, {}); return first, rest end)( list)"));
 	// A default may use the names before it, and a trailing comma goes.
 	CHECK(Luau("let [a, b = a,] = t").find("local b = if __cluau_d2 ~= nil then __cluau_d2 else a;") != std::string::npos);
@@ -1027,8 +1027,8 @@ TEST("rest parameters and spreads: ...items in a signature, a call and a table")
 	CHECK_EQ(Luau("function f(a, ...rest: number) { }"), std::string("function f(a, ...: number)  local rest: { number } = { ... }; end"));
 	CHECK_EQ(Luau("function f(...rest) { }"), std::string("function f(...)  local rest = { ... }; end"));
 	CHECK(HasError(cluau::Translate("function f(...rest, a) { }"), "a rest parameter is the last"));
-	CHECK_EQ(Luau("f(a, ...items)"), std::string("f(a, table.unpack(items))"));
-	CHECK_EQ(Luau("o:m(...items.list)"), std::string("o:m(table.unpack(items.list))"));
+	CHECK_EQ(Luau("f(a, ...items)"), std::string("local __cluau_table = table; f(a, __cluau_table.unpack(items))"));
+	CHECK_EQ(Luau("o:m(...items.list)"), std::string("local __cluau_table = table; o:m(__cluau_table.unpack(items.list))"));
 	CHECK(HasError(cluau::Translate("f(...items, a)"), "a spread argument goes last"));
 	CHECK(Luau("local t = { 1, ...a, x = 2 }").find("(__cluau_spread({ 1, }, a, { x = 2 }) :: typeof(a) & typeof({ 1, x = 2 }))") != std::string::npos);
 	CHECK(Luau("local t = { ...a }").find("(__cluau_spread({ }, a ) :: typeof(a))") != std::string::npos);
@@ -1115,4 +1115,16 @@ TEST("generated text: what closes an inner expression comes before what closes t
 	script.Script = true;
 	CHECK(Luau("let y = f() ?? await t()", script).find("__cluau_task.join( t()) end)") != std::string::npos);
 	CHECK(Luau("print(...a()?.x ?? { 7 })", script).find("function() return  { 7 } end) :: ") != std::string::npos);
+}
+
+TEST("generated text: a try, a spread and a pattern's rest use Luau's pcall and table, whatever a local hides")
+{
+	const std::string luau = Luau("function f(table: string, pcall: number) {\n\ttry {\n\t\treturn table\n\t} catch (e) {\n\t}\n}\n");
+	CHECK(luau.rfind("local __cluau_error = error; local __cluau_pcall = pcall; local __cluau_table = table; function f(", 0) == 0);
+	CHECK(luau.find("= __cluau_pcall(function(): ...any") != std::string::npos);
+	CHECK(luau.find("return 1, __cluau_table.pack( table)") != std::string::npos);
+	CHECK_EQ(Lines(luau), 6);
+	CHECK(Luau("enum E { A }").find("local E = __cluau_table.freeze(") != std::string::npos);
+	// Without a try, a spread, a rest or an enum, neither is taken.
+	CHECK_EQ(Luau("local table = 1"), std::string("local table = 1"));
 }

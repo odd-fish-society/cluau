@@ -1,0 +1,32 @@
+// A local or parameter named like a function the translation calls
+// (`pcall`, `table`) does not change what a try, a spread, a pattern's rest
+// or an enum does.
+
+function query(table: string): string {
+	try {
+		return "query " .. table
+	} catch (e) {
+	}
+	return ""
+}
+print(query("users"))
+
+function next(pcall: number): number {
+	try {
+		return pcall + 1
+	} catch (e) {
+	}
+	return 0
+}
+print(next(41))
+
+function largest(table: string, list: { number }): number {
+	const [first, ...rest] = list
+	print(table, first, #rest)
+	return math.max(...rest)
+}
+print(largest("scores", { 1, 5, 3 }))
+
+local table = "shadowed"
+enum Color { Red, Green }
+print(Color.Red, table)
