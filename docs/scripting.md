@@ -41,10 +41,13 @@ print(repr(counter.Counts))
 | `cluau test [-k text] [path...]` | runs the test cases in `*_test.cluau` files (see [Testing](#testing)) |
 | `cluau fmt [--check] [path...]` | formats `.cluau` files (see [Formatting](#formatting)) |
 | `cluau profile script.cluau [args...]` | runs a script and reports where its time went (see [Profiling](#profiling)) |
-| `cluau lsp` | the language server, for editors (see [Editors](#editors)) |
-| `cluau debug` | the debugger, for editors (see [Debugging](#debugging)) |
+| `cluau lsp [--module name=file]... [--stdio]` | the language server, for editors, on standard input and output (see [Editors](#editors)); `--stdio`, which some editors pass, changes nothing |
+| `cluau debug [--stdio]` | the debugger, for editors, on standard input and output (see [Debugging](#debugging)); `--stdio` as for `lsp` |
+| `cluau translate [--manifest\|--script] file.cluau` | prints the file's Luau translation on standard output, and its errors and warnings on standard error (exit status 1 after an error): as a host's file (one class at most, as its last statement; see [the syntax guide](syntax.md#classes)), `--script` as `cluau` runs a script, `--manifest` in [manifest mode](syntax.md#manifest-mode) |
 | `cluau --sandbox script.cluau` | a script without file, network or process access (see [The sandbox](#the-sandbox)) |
 | `cluau upgrade [--version vX.Y.Z] [--check]` | replaces this cluau with the latest release, or the one named (see Installing in the README) |
+| `cluau --version`, `cluau -v` | prints the version |
+| `cluau --help`, `cluau -h` | prints the usage, and the standard modules this build has |
 
 The arguments after the script are `process.args`. A script's first line
 may be `#!/usr/bin/env cluau`, so a script marked executable runs by itself

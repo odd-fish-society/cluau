@@ -28,7 +28,10 @@ files:
   and expressions evaluated in them; F5 debugs the current file (a
   `*_test.cluau` file's test cases);
 - **cluau: Run File**, which runs the file in a terminal of its own (in the
-  file's directory), and **cluau: Debug File**.
+  file's directory), and **cluau: Debug File**;
+- **cluau: Restart Language Server**, which stops `cluau lsp` and starts it
+  again (after installing a new `cluau`, say; changing `cluau.path` or
+  `cluau.modules` restarts it by itself).
 
 ## Requirements
 
