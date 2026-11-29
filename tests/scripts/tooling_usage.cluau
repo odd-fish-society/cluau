@@ -81,9 +81,8 @@ for (_, text in { "the nearest cluau_modules", "@std/watch, @std/worker", "init 
 }
 const upgradeHelp, upgradeCode = Run({ "upgrade", "--help" })
 print("upgrade listed where it is built", (string.find(help, "cluau upgrade", 1, true) != nil) == (upgradeCode == 0))
-if (upgradeCode != 0) {
-	print(upgradeHelp)
-}
+// (A build without it says so, rather than look for a script by that name.)
+print("upgrade or why not", upgradeCode == 0 || (upgradeCode == 2 && string.find(upgradeHelp, "built without upgrade", 1, true) != nil))
 
 // The sandbox does not run the package commands or upgrade.
 Show({ "--sandbox", "list" })

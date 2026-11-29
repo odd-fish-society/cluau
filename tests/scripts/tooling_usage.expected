@@ -42,6 +42,7 @@ the nearest cluau_modules	true
 init [name]	true
 [--name <name>]	true
 upgrade listed where it is built	true
+upgrade or why not	true
 cluau: cluau list works with files and runs git, which the sandbox (--sandbox) does not allow
 [exit 2]
 cluau: cluau install works with files and runs git, which the sandbox (--sandbox) does not allow
