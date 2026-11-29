@@ -37,15 +37,17 @@ namespace cluau {
 		}
 
 		// Starts a line that continues the one before: a member access, a
-		// method call, or a binary operator (not one that can begin an
-		// expression, such as `-` or `!`; Luau has no unary `+`).
+		// method call, an optional chain's step (`?.`, `?[`), a binary
+		// operator (not one that can begin an expression, such as `-` or
+		// `!`; Luau has no unary `+`), or a type's `|` or `&`.
 		bool ContinuesLine(const Token& t)
 		{
 			if (t.Kind == TokenKind::Name)
 				return t.Is("and") || t.Is("or");
 			if (t.Kind != TokenKind::Op)
 				return false;
-			static constexpr const char* kOps[] = { ".", ":", "..", "+", "*", "/", "%", "^", "==", "!=", "~=", "<=", ">=", "&&", "||", "~/", "??" };
+			static constexpr const char* kOps[] = { ".", ":", "..", "+", "*", "/", "%", "^", "==", "!=", "~=", "<=", ">=", "&&", "||", "~/", "??",
+				"?", "|", "&" };
 			for (const char* op : kOps)
 				if (t.Text == op)
 					return true;
@@ -109,6 +111,7 @@ namespace cluau {
 		const size_t n = lines.size();
 		std::vector<std::vector<const Token*>> onLine(n);
 		std::vector<uint8_t> insideAtStart(n, 0), insideAtEnd(n, 0);
+		std::vector<size_t> spanStart(n, 0); // for a line insideAtStart: the line its token starts on
 		for (const Token& t : tokens)
 		{
 			if (t.Kind == TokenKind::Eof)
@@ -119,7 +122,10 @@ namespace cluau {
 			{
 				insideAtEnd[l] = 1;
 				if ((size_t)l + 1 < n)
+				{
 					insideAtStart[l + 1] = 1;
+					spanStart[l + 1] = (size_t)t.Line;
+				}
 			}
 		}
 
@@ -169,6 +175,7 @@ namespace cluau {
 		size_t previousLine = 0;
 		std::vector<std::string> out;
 		out.reserve(n);
+		std::vector<int> lineLevels(n, 0); // each line's level, for the brackets it opens
 		for (size_t l = 0; l < n; l++)
 		{
 			const std::string_view text = lines[l];
@@ -218,8 +225,13 @@ namespace cluau {
 					out.push_back(std::move(line));
 				}
 			}
-			// The brackets this line opens and closes, at this line's level.
+			// The brackets this line opens and closes, at this line's level (a
+			// line that ends a long string or comment: the level of the line
+			// it began on, not the indentation inside it).
 			int lineLevel = 0;
+			if (insideAtStart[l])
+				lineLevel = lineLevels[spanStart[l]];
+			else
 			{
 				const std::string& done = out.back();
 				size_t i = 0;
@@ -229,6 +241,7 @@ namespace cluau {
 					lineLevel++;
 				}
 			}
+			lineLevels[l] = lineLevel;
 			// A `{` ending a line that starts with `switch`.
 			const Token* first = nullptr;
 			const Token* last = nullptr;
@@ -238,14 +251,22 @@ namespace cluau {
 					first = first ? first : c;
 					last = c;
 				}
+			// A bracket opened after this line closes one an earlier line
+			// opened is at that line's level: the `{` ending a condition
+			// that took several lines is the statement's.
+			int level = lineLevel;
 			for (const Token* t : toks)
 			{
 				if (t->IsComment())
 					continue;
 				if (IsOpener(*t))
-					stack.push_back({ lineLevel, l, t->Is("{") && first->Is("switch") && t == last, false });
+					stack.push_back({ level, l, t->Is("{") && first->Is("switch") && t == last, false });
 				else if (IsCloser(*t) && !stack.empty())
+				{
+					if (stack.back().Line < l)
+						level = std::min(level, stack.back().LineLevel);
 					stack.pop_back();
+				}
 				previousLast = t;
 				previousLine = l;
 			}

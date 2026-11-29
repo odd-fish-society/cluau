@@ -580,8 +580,8 @@ const upgrade = function(request: Request, run: (ws: websocket.WebSocket) -> ())
 	const key = request.headers["sec-websocket-key"] or ""
 	if (request.method != "GET" || request.version != "1.1" || !Tokens(request.headers["upgrade"])["websocket"] ||
 		!Tokens(request.headers["connection"])["upgrade"] || #key != 24 || string.find(key, "^[%w+/]+==$") == nil) {
-			return { status = 400, body = "a WebSocket request (GET, HTTP/1.1, Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key)" }
-		}
+		return { status = 400, body = "a WebSocket request (GET, HTTP/1.1, Upgrade: websocket, Connection: Upgrade, Sec-WebSocket-Key)" }
+	}
 	if (request.headers["sec-websocket-version"] != "13") {
 		return { status = 426, headers = { ["Sec-WebSocket-Version"] = "13" }, body = "WebSocket version 13" }
 	}

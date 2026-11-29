@@ -406,6 +406,20 @@ TEST("format: a continued statement is one level in, once")
 	// A line starting with `-` may start an expression: not a continuation.
 	CHECK_EQ(Formatted("x = 1\n-y()\n"), std::string("x = 1\n-y()\n"));
 	CHECK_EQ(Formatted("return 1\n+ 2\n"), std::string("return 1\n\t+ 2\n"));
+	// An optional chain's steps, and a type's `|` and `&`.
+	CHECK_EQ(Formatted("const n = a\n?.b\n?[1]\n"), std::string("const n = a\n\t?.b\n\t?[1]\n"));
+	CHECK_EQ(Formatted("type U =\n| \"a\"\n| \"b\"\ntype I = A\n& B\n"), std::string("type U =\n\t| \"a\"\n\t| \"b\"\ntype I = A\n\t& B\n"));
+}
+
+TEST("format: a block after a condition of several lines is the statement's")
+{
+	const std::string once = Formatted("if (a &&\nb) {\nx()\n}\nwhile (a\n&& b) {\ny()\n}\n");
+	CHECK_EQ(once, std::string("if (a &&\n\tb) {\n\tx()\n}\nwhile (a\n\t&& b) {\n\ty()\n}\n"));
+	CHECK_EQ(Formatted(once), once);
+	// A line that ends a long string: the level of the line the string began on.
+	const std::string text = Formatted("if (a) {\nconst s = [[\n\t\t\tinner\n\t\t\t]] .. f({\n1,\n})\n}\n");
+	CHECK_EQ(text, std::string("if (a) {\n\tconst s = [[\n\t\t\tinner\n\t\t\t]] .. f({\n\t\t1,\n\t})\n}\n"));
+	CHECK_EQ(Formatted(text), text);
 }
 
 TEST("format: many brackets on one line take linear time")
