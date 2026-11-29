@@ -10,6 +10,7 @@ leaving the installed command as it was.
 import hashlib
 import io
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -150,6 +151,31 @@ try:
     legacy = make_release("legacy", prehashed=False)
     out = run([installed, "upgrade", "--version", tag], {"CLUAU_DOWNLOAD_URL": legacy, "CLUAU_RELEASE_KEYS": f"{other.public} {key.public}"})
     check("a legacy signature, among two keys", out.returncode == 0, out.stdout + out.stderr)
+
+    # A file:// address, as the installers take (a space in it too).
+    spaced = os.path.join(root, "releases", "with space")
+    shutil.copytree(good, spaced)
+    installed, _ = install(os.path.join(root, "by-file-url"))
+    out = run([installed, "upgrade", "--version", tag], {"CLUAU_DOWNLOAD_URL": pathlib.Path(spaced).as_uri(), "CLUAU_RELEASE_KEYS": key.public})
+    check("a file:// download address", out.returncode == 0 and f"to {tag}" in out.stdout, out.stdout + out.stderr)
+
+    # --check on a release older than this one.
+    out = run([cluau, "upgrade", "--check", "--version", "v0.1.0"])
+    check("--check: an older, unsigned release", out.returncode == 0 and "v0.1.0 is older than this one" in out.stdout
+          and "would refuse it" in out.stdout, out.stdout + out.stderr)
+    out = run([cluau, "upgrade", "--check", "--version", tag])
+    check("--check: this release", out.returncode == 0 and f"this is cluau {tag}" in out.stdout, out.stdout + out.stderr)
+
+    # A failure it did not foresee (a file it cannot read) is one line, not
+    # a backtrace. (Not where permissions do not hold, as for root.)
+    if not windows and os.geteuid() != 0:
+        unreadable = os.path.join(root, "releases", "unreadable")
+        shutil.copytree(good, unreadable)
+        os.chmod(os.path.join(unreadable, "SHA256SUMS"), 0)
+        out = run([cluau, "upgrade", "--version", tag], {"CLUAU_DOWNLOAD_URL": unreadable, "CLUAU_RELEASE_KEYS": key.public})
+        check("a file it cannot read", out.returncode == 1 and "cluau: cannot read" in out.stderr
+              and "backtrace" not in out.stderr, out.stderr)
+        os.chmod(os.path.join(unreadable, "SHA256SUMS"), 0o644)
 
     # Releases that are refused, each leaving the command as it was.
     # (Refused before the command is unpacked: a small one stands in.)

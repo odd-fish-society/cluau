@@ -118,7 +118,9 @@ directory. Neither needs administrator rights.
   `CLUAU_VERSION` and `CLUAU_PREFIX` for `install.sh`'s options).
 
 To update, run `cluau upgrade` (`--check` only says whether there is a
-newer release; `--version vX.Y.Z` installs that one, an earlier one too),
+newer release; `--version vX.Y.Z` installs that one, an earlier signed one
+too; `CLUAU_DOWNLOAD_URL`, a URL including `file://` or a directory, takes
+a release from elsewhere),
 or run an installer again. Either way, a new release whose `cluau --version`
 does not run on the system leaves the installed one as it was. A cluau the
 Debian or RPM package installed is updated with apt or dnf instead.

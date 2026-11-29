@@ -25,10 +25,15 @@ const kUsage = [[usage: cluau upgrade [--version vX.Y.Z] [--check]
 CLUAU_REPOSITORY names the repository the releases come from (its web address;
 https://github.com/odd-fish-society/cluau unless it names another, such as a
 Forgejo or Gitea server's), and CLUAU_DOWNLOAD_URL replaces a release's download
-address (a URL, or a local directory holding the release's files).
+address (an http://, https:// or file:// URL, or a local directory holding
+the release's files).
 CLUAU_RELEASE_KEYS, minisign public keys separated by spaces, are trusted in
 place of the release keys this cluau carries.
 ]]
+
+// The first release that is signed: `cluau upgrade` installs only signed
+// releases, so none before it.
+const kSignedSince = "0.34.0"
 
 // The guides and licences a release holds, beside the command.
 const kDocs = { "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "syntax.md", "scripting.md" }
@@ -100,6 +105,29 @@ function Latest(api: string): string {
 	return tag :: string
 }
 
+// The local directory a file:// address names (file:///srv/release,
+// file://localhost/srv/release, file:///C:/release), or nil for another
+// kind of address.
+function LocalDirectory(base: string): string? {
+	if (string.lower(string.sub(base, 1, 7)) != "file://") {
+		return nil
+	}
+	let rest = string.sub(base, 8)
+	if (string.lower(string.sub(rest, 1, 10)) == "localhost/") {
+		rest = string.sub(rest, 10)
+	}
+	if (string.sub(rest, 1, 1) != "/") {
+		Fail(`CLUAU_DOWNLOAD_URL {base}: a file:// address names a file on this machine (file:///path)`)
+	}
+	const decoded = string.gsub(rest, "%%(%x%x)", function(hex: string): string {
+		return string.char(tonumber(hex, 16) :: number)
+	})
+	if (Windows() && string.find(decoded, "^/%a:[/\\]") != nil) {
+		return string.sub(decoded, 2)
+	}
+	return decoded
+}
+
 // A release's file, from its download address or a local directory, as
 // text (nil when it is not there).
 function Fetch(base: string, name: string): string? {
@@ -168,7 +196,7 @@ function Free(stem: string, suffix: string): string {
 	return candidate
 }
 
-function main(args: { string }) {
+function Upgrade(args: { string }) {
 	let wanted: string? = nil
 	let check = false
 	let i = 2 // args[1] is "upgrade"
@@ -227,6 +255,10 @@ function main(args: { string }) {
 	if (check) {
 		if (order == 0) {
 			Say(`this is cluau {current}`)
+		} else if (order < 0 && semver.compare(string.sub(tag, 2), kSignedSince) < 0) {
+			Say(`cluau {tag} is older than this one ({current}), from before releases were signed: \`cluau upgrade\` would refuse it (the installer installs it, going by its checksum alone)`)
+		} else if (order < 0) {
+			Say(`cluau {tag} is older than this one ({current}): \`cluau upgrade --version {tag}\` goes back to it`)
 		} else {
 			Say(`cluau {tag} is available (this is {current}): \`cluau upgrade{if (wanted == nil) "" else ` --version {tag}`}\` installs it`)
 		}
@@ -234,10 +266,10 @@ function main(args: { string }) {
 	}
 
 	let keys: { string } = release.keys
-	const given = process.env("CLUAU_RELEASE_KEYS")
-	if (given != nil) {
+	const trusted = process.env("CLUAU_RELEASE_KEYS")
+	if (trusted != nil) {
 		keys = {}
-		for (key in string.gmatch(given, "%S+")) {
+		for (key in string.gmatch(trusted, "%S+")) {
 			table.insert(keys, key)
 		}
 	}
@@ -245,7 +277,8 @@ function main(args: { string }) {
 		Fail("this cluau carries no release key to check a release with: install the release with the installer instead")
 	}
 
-	const base = download ?? `{repository}/releases/download/{tag}`
+	const given = download ?? `{repository}/releases/download/{tag}`
+	const base = LocalDirectory(given) ?? given
 	Say(`downloading cluau {tag} ({platform})`)
 	const sums = Fetch(base, "SHA256SUMS")
 	if (sums == nil) {
@@ -384,6 +417,16 @@ function main(args: { string }) {
 		}
 	}
 	Say(`upgraded {exe} from cluau {current} to {tag}`)
+}
+
+function main(args: { string }) {
+	// A failure it did not foresee (a file it cannot read): one line, not a
+	// backtrace, and the exit status 1.
+	const ok, problem = pcall(Upgrade :: ({ string }) -> ...unknown, args)
+	if (!ok) {
+		const text = tostring(problem)
+		Fail(string.match(text, "^[^\n]-:%d+: fs%.%a+: (.*)$") or string.match(text, "^fs%.%a+: (.*)$") or text)
+	}
 }
 
 return { main = main }
