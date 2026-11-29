@@ -91,6 +91,15 @@ namespace {
 				d.Warning ? "warning: " : "", d.Message.c_str());
 	}
 
+#ifdef CLUAU_HAS_UPGRADE
+#define CLUAU_USAGE_UPGRADE                                                                                 \
+	"       cluau upgrade [--version vX.Y.Z] [--check]\n"                                                  \
+	"                                           replace this cluau with the latest release (or the one named),\n" \
+	"                                           once its signature and checksum check out\n"
+#else
+#define CLUAU_USAGE_UPGRADE ""
+#endif
+
 	const char* kUsage =
 		"usage: cluau [--sandbox] [--no-native] <script.cluau> [args...]\n"
 		"                                           run a script (also: cluau run <script> [args...])\n"
@@ -102,11 +111,9 @@ namespace {
 		"                                           --coverage reports the lines the tests did not run\n"
 		"       cluau profile [--top <n>] [--folded <file>] <script.cluau> [args...]\n"
 		"                                           run a script and report where its time went\n"
-		"       cluau init | add <repository>[@ref] | remove <name> | install | update [name...] | list\n"
-		"                                           packages from Git repositories (cluau.toml, cluau.lock, cluau_modules/)\n"
-		"       cluau upgrade [--version vX.Y.Z] [--check]\n"
-		"                                           replace this cluau with the latest release (or the one named),\n"
-		"                                           once its signature and checksum check out\n"
+		"       cluau init [name] | add <repository>[@ref] [--name <name>] | remove <name>\n"
+		"       cluau install | update [name...] | list\n"
+		"                                           packages from Git repositories (cluau.toml, cluau.lock, cluau_modules/)\n" CLUAU_USAGE_UPGRADE
 		"       cluau check [--loose] [--lint] [--module <@alias/name>=<file>]... <script.cluau>...\n"
 		"                                           type-check scripts (and the modules they require) without running them\n"
 		"       cluau lsp [--module <@alias/name>=<file>]...\n"
@@ -115,18 +122,21 @@ namespace {
 		"                                           input and output)\n"
 		"       cluau translate [--manifest|--script] <file.cluau>\n"
 		"       cluau convert [--verify] <file.luau>\n"
-		"       cluau fmt [--check] [--indent <text>] [path...]   format .cluau files (every one under a directory; no path: .)\n"
+		"       cluau fmt [--check] [--indent <spaces|tabs|n>] [path...]\n"
+		"                                           format .cluau files (those named, and every one under a directory named;\n"
+		"                                           no path: .); - formats standard input to standard output\n"
 		"       cluau --version\n"
 		"\n"
 		"`cluau check` is Luau's type checker in strict mode plus cluau's strict rules (exit status 1 on an error);\n"
 		"--loose leaves out cluau's strict rules, --lint adds Luau's lint warnings, --module types a host's module\n"
 		"(a .luau file returning a value of its type, or the module's .cluau source).\n"
 		"--sandbox runs without file, network or process access (no @std/fs, @std/http, @std/net, @std/sqlite,\n"
-		"@std/zip, @std/tar or what is built on them, and no programs run);\n"
+		"@std/zip, @std/tar, @std/watch, @std/worker or what is built on them, and no programs run);\n"
 		"--no-native interprets the bytecode instead of compiling it to native code. Either goes before the\n"
 		"command (cluau --sandbox -e '...', cluau --sandbox test).\n"
-		"Scripts `require` .cluau / .luau files (\"./name\" from the requiring file, a bare name from the\n"
-		"script's directory and then CLUAU_PATH) and the standard modules (@std/<name>).\n";
+		"Scripts `require` .cluau / .luau files (\"./name\" from the requiring file; a bare name from the\n"
+		"script's directory, then the nearest cluau_modules up from the requiring file, then CLUAU_PATH) and\n"
+		"the standard modules (@std/<name>).\n";
 
 	bool g_Sandbox = false; // --sandbox
 	bool g_Native = true;   // --no-native turns it off
@@ -192,7 +202,26 @@ namespace {
 			{
 				if (++i >= argc)
 					return Usage();
-				options.Indent = argv[i];
+				// Spaces and tabs as they are, or a number of spaces.
+				const std::string indent = argv[i];
+				if (!indent.empty() && indent.find_first_not_of("0123456789") == std::string::npos)
+				{
+					const int count = indent.size() <= 2 ? std::atoi(indent.c_str()) : 0;
+					if (count < 1 || count > 16)
+					{
+						std::fprintf(stderr, "cluau fmt: --indent %s: a number of spaces is 1 to 16\n", indent.c_str());
+						return 2;
+					}
+					options.Indent = std::string((size_t)count, ' ');
+				}
+				else if (indent.empty() || indent.find_first_not_of(" \t") != std::string::npos)
+				{
+					std::fprintf(stderr, "cluau fmt: --indent '%s': an indent is spaces or tabs (\"    \", \"\\t\"), or a number of spaces\n",
+						indent.c_str());
+					return 2;
+				}
+				else
+					options.Indent = indent;
 			}
 			else if (arg.rfind("--", 0) == 0)
 				return Usage();
@@ -205,11 +234,37 @@ namespace {
 			buffer << std::cin.rdbuf();
 			const cluau::FormatResult result = cluau::Format(buffer.str(), options);
 			Report("stdin", result.Diagnostics);
+			// --check: only reported, as for a file.
+			if (check)
+			{
+				if (result.Changed && !result.HasErrors())
+					std::printf("stdin needs formatting\n");
+				return result.Changed || result.HasErrors() ? 1 : 0;
+			}
 			std::cout << result.Text;
 			return result.HasErrors() ? 1 : 0;
 		}
 		if (paths.empty())
 			paths.push_back(".");
+
+		// A file named is formatted only when it is a .cluau file (`cluau fmt
+		// *` must not rewrite a Makefile): anything else is refused, and
+		// nothing is formatted.
+		bool refused = false;
+		for (const std::string& path : paths)
+		{
+			std::error_code ec;
+			if (!fs::is_directory(fs::u8path(path), ec) && !cluau::IsCluauPath(path))
+			{
+				std::fprintf(stderr, "cluau fmt: '%s' is not a .cluau file\n", path.c_str());
+				refused = true;
+			}
+		}
+		if (refused)
+		{
+			std::fprintf(stderr, "cluau fmt: nothing was formatted (it formats .cluau files, and every one under a directory)\n");
+			return 2;
+		}
 
 		// The files: those named, and every .cluau under a directory named
 		// (hidden directories left out), in order.
@@ -691,16 +746,24 @@ namespace {
 			rows.push_back(std::move(row));
 		}
 		std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.Shown < b.Shown; });
+		// Columns line up by characters, not bytes (a path may be UTF-8).
+		auto characters = [](const std::string& text) {
+			size_t n = 0;
+			for (unsigned char c : text)
+				n += (c & 0xC0) != 0x80;
+			return n;
+		};
 		size_t width = 5;
 		for (const Row& row : rows)
-			width = std::max(width, row.Shown.size());
+			width = std::max(width, characters(row.Shown));
 		int run = 0, total = 0;
 		std::printf("\ncoverage (lines run):\n");
 		for (const Row& row : rows)
 		{
 			run += row.Run;
 			total += row.Total;
-			std::printf("  %-*s  %5d/%-5d %3d%%%s%s\n", (int)width, row.Shown.c_str(), row.Run, row.Total, row.Total ? 100 * row.Run / row.Total : 100,
+			const std::string padded = row.Shown + std::string(width - characters(row.Shown), ' ');
+			std::printf("  %s  %5d/%-5d %3d%%%s%s\n", padded.c_str(), row.Run, row.Total, row.Total ? 100 * row.Run / row.Total : 100,
 				row.Missed.empty() ? "" : "   not run: ", row.Missed.c_str());
 		}
 		std::printf("  %-*s  %5d/%-5d %3d%%\n", (int)width, "total", run, total, total ? 100 * run / total : 100);
@@ -732,7 +795,15 @@ namespace {
 		{
 			const std::string arg = argv[at];
 			if (arg == "--top" && at + 1 < argc)
-				top = std::max(1, std::atoi(argv[++at]));
+			{
+				const std::string n = argv[++at];
+				if (n.empty() || n.size() > 6 || n.find_first_not_of("0123456789") != std::string::npos || std::atoi(n.c_str()) < 1)
+				{
+					std::fprintf(stderr, "cluau profile: --top %s: the number of functions to show is a whole number from 1\n", n.c_str());
+					return 2;
+				}
+				top = std::atoi(n.c_str());
+			}
 			else if (arg == "--folded" && at + 1 < argc)
 				folded = argv[++at];
 			else if (arg.rfind("-", 0) == 0)
@@ -742,16 +813,38 @@ namespace {
 		}
 		if (at >= argc)
 			return Usage();
+		namespace fs = std::filesystem;
+		// A script that cannot be read is reported as running one would,
+		// with no profile and the folded file left alone.
+		{
+			std::error_code ec;
+			std::ifstream script(fs::u8path(argv[at]), std::ios::binary);
+			if (fs::is_directory(fs::u8path(argv[at]), ec) || !script)
+			{
+				std::fprintf(stderr, "cluau: cannot open '%s'\n", argv[at]);
+				return 2;
+			}
+		}
 		cluau::runtime::Options options = RunOptions(argc, argv, at + 1);
 		options.Profile = true;
 		options.ProfileTop = top;
 		options.ProfileFolded = folded;
 		// The file is written at the end: one that cannot be is found now,
-		// before the script runs.
-		if (!folded.empty() && !std::ofstream(std::filesystem::u8path(folded), std::ios::binary))
+		// before the script runs, without changing it (it is opened to add
+		// to, and one this made is removed again).
+		if (!folded.empty())
 		{
-			std::fprintf(stderr, "cluau: cannot write '%s'\n", folded.c_str());
-			return 2;
+			std::error_code ec;
+			const fs::path file = fs::u8path(folded);
+			const bool existed = fs::exists(file, ec);
+			const bool writable = !fs::is_directory(file, ec) && (bool)std::ofstream(file, std::ios::binary | std::ios::app);
+			if (!existed)
+				fs::remove(file, ec);
+			if (!writable)
+			{
+				std::fprintf(stderr, "cluau: cannot write '%s'\n", folded.c_str());
+				return 2;
+			}
 		}
 		cluau::runtime::Runtime runtime(options);
 		return runtime.RunFile(argv[at]);
@@ -928,17 +1021,31 @@ static int Main(int argc, char** argv)
 	if (first == "init" || first == "add" || first == "remove" || first == "install" || first == "update" || first == "list")
 	{
 		// The package commands are written in cluau (src/runtime/std/_packages.cluau).
+		if (g_Sandbox)
+		{
+			std::fprintf(stderr, "cluau: cluau %s works with files and runs git, which the sandbox (--sandbox) does not allow\n", first.c_str());
+			return 2;
+		}
 		cluau::runtime::Runtime runtime(RunOptions(argc, argv, 1));
 		return runtime.RunSource("require(\"@std/_packages\").main(require(\"@std/process\").args)", "cluau");
 	}
-#ifdef CLUAU_HAS_UPGRADE
 	if (first == "upgrade")
 	{
+#ifdef CLUAU_HAS_UPGRADE
 		// Written in cluau (src/runtime/std/_upgrade.cluau).
+		if (g_Sandbox)
+		{
+			std::fprintf(stderr, "cluau: cluau upgrade downloads and replaces files, which the sandbox (--sandbox) does not allow\n");
+			return 2;
+		}
 		cluau::runtime::Runtime runtime(RunOptions(argc, argv, 1));
 		return runtime.RunSource("require(\"@std/_upgrade\").main(require(\"@std/process\").args)", "cluau");
-	}
+#else
+		// (`cluau run upgrade` runs a script of that name.)
+		std::fprintf(stderr, "cluau: this cluau was built without upgrade: install a release with the installer (see the README)\n");
+		return 2;
 #endif
+	}
 	if (first.empty() || first == "-i")
 	{
 		if (first.empty() && !CLUAU_ISATTY(0))

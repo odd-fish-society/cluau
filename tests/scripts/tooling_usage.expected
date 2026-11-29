@@ -1,0 +1,50 @@
+cluau fmt: 'Makefile' is not a .cluau file
+cluau fmt: 'notes.md' is not a .cluau file
+cluau fmt: nothing was formatted (it formats .cluau files, and every one under a directory)
+[exit 2]
+true	true
+formatted a.cluau
+[exit 0]
+"  indented   \n"
+stdin needs formatting
+[exit 1]
+[exit 0]
+if (x) {
+	return 1
+}
+[exit 0]
+cluau fmt: --indent 'x': an indent is spaces or tabs ("    ", "\t"), or a number of spaces
+[exit 2]
+cluau fmt: --indent 0: a number of spaces is 1 to 16
+[exit 2]
+if (x) {
+  return 1
+}
+[exit 0]
+if (x) {
+   return 1
+}
+[exit 0]
+cluau profile: --top abc: the number of functions to show is a whole number from 1
+[exit 2]
+cluau profile: --top 0: the number of functions to show is a whole number from 1
+[exit 2]
+cluau: cannot open 'missing.cluau'
+[exit 2]
+kept
+	false
+cluau: cannot open 'missing.cluau'
+[exit 2]
+false
+3	true
+the nearest cluau_modules	true
+@std/watch, @std/worker	true
+init [name]	true
+[--name <name>]	true
+upgrade listed where it is built	true
+cluau: cluau list works with files and runs git, which the sandbox (--sandbox) does not allow
+[exit 2]
+cluau: cluau install works with files and runs git, which the sandbox (--sandbox) does not allow
+[exit 2]
+2	true
+exit: 0

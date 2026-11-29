@@ -1,0 +1,94 @@
+// The command line's own checks: cluau fmt formats only .cluau files it is
+// named on, --check on standard input, --indent's forms; profile's --top and
+// --folded; the coverage table's columns with a path that is not ASCII; what
+// --help says; and the commands the sandbox does not run.
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
+
+const cluau = process.executable
+const dir = fs.tempFile("cluau-tooling-usage")
+fs.remove(dir)
+fs.mkdir(dir)
+
+function Run(args: { string }, input: string?): (string, number) {
+	const command: { string } = { cluau }
+	for (_, arg in args) {
+		table.insert(command, arg)
+	}
+	const r = process.run(command, { cwd = dir, stderr = "merge", input = input ?? "" })
+	return (string.gsub(r.output, "\r", "")), r.code
+}
+
+function Show(args: { string }, input: string?) {
+	const output, code = Run(args, input)
+	print(`{output}[exit {code}]`)
+}
+
+const messy = "if (x) {\nreturn 1\n}\n"
+fs.write(path.join(dir, "a.cluau"), messy)
+fs.write(path.join(dir, "Makefile"), "all:\n\techo  hi   \n")
+fs.write(path.join(dir, "notes.md"), "  indented   \n")
+
+// Named files that are not .cluau are refused, and nothing is formatted.
+Show({ "fmt", "a.cluau", "Makefile", "notes.md" })
+print(fs.read(path.join(dir, "a.cluau")) == messy, fs.read(path.join(dir, "Makefile")) == "all:\n\techo  hi   \n")
+Show({ "fmt", "." })
+print(repr(fs.read(path.join(dir, "notes.md"))))
+
+// Standard input: --check reports and writes nothing.
+Show({ "fmt", "--check", "-" }, messy)
+Show({ "fmt", "--check", "-" }, "if (x) {\n\treturn 1\n}\n")
+Show({ "fmt", "-" }, messy)
+
+// --indent: spaces or tabs, or a number of spaces.
+Show({ "fmt", "--indent", "x", "-" }, messy)
+Show({ "fmt", "--indent", "0", "-" }, messy)
+Show({ "fmt", "--indent", "2", "-" }, messy)
+Show({ "fmt", "--indent", "   ", "-" }, messy)
+
+// profile: --top takes a number; --folded is left alone when the script
+// cannot be opened (and no profile is printed).
+fs.write(path.join(dir, "keep.folded"), "kept\n")
+Show({ "profile", "--top", "abc", "a.cluau" })
+Show({ "profile", "--top", "0", "a.cluau" })
+Show({ "profile", "--folded", "keep.folded", "missing.cluau" })
+print(fs.read(path.join(dir, "keep.folded")), fs.exists(path.join(dir, "new.folded")))
+Show({ "profile", "--folded", "new.folded", "missing.cluau" })
+print(fs.exists(path.join(dir, "new.folded")))
+
+// Coverage: the columns line up by characters.
+fs.mkdir(path.join(dir, "cov"))
+fs.write(path.join(dir, "cov", "überprüfung.cluau"), "function F(): number {\n\treturn 1\n}\nreturn { F = F }\n")
+fs.write(path.join(dir, "cov", "plain.cluau"), "function G(): number {\n\treturn 2\n}\nreturn { G = G }\n")
+fs.write(path.join(dir, "cov", "cov_test.cluau"),
+	'const test = require("@std/test")\ntest.case("f", function() { test.equal(require("./überprüfung").F() + require("./plain").G(), 3) })\n')
+const covered = Run({ "test", "--coverage", "cov" })
+const columns: { number } = {}
+for (line in string.gmatch(covered, "[^\n]+")) {
+	const before = string.match(line, "^(  .-)%d+/%d")
+	if (before != nil) {
+		table.insert(columns, utf8.len(before) or -1)
+	}
+}
+print(#columns, columns[1] == columns[2] && columns[2] == columns[3])
+
+// --help: bare require's search, the sandbox's modules, the package
+// commands' options, and upgrade only in a build that has it.
+const help = Run({ "--help" })
+for (_, text in { "the nearest cluau_modules", "@std/watch, @std/worker", "init [name]", "[--name <name>]" }) {
+	print(text, string.find(help, text, 1, true) != nil)
+}
+const upgradeHelp, upgradeCode = Run({ "upgrade", "--help" })
+print("upgrade listed where it is built", (string.find(help, "cluau upgrade", 1, true) != nil) == (upgradeCode == 0))
+if (upgradeCode != 0) {
+	print(upgradeHelp)
+}
+
+// The sandbox does not run the package commands or upgrade.
+Show({ "--sandbox", "list" })
+Show({ "--sandbox", "install" })
+const sandboxed, sandboxCode = Run({ "--sandbox", "upgrade" })
+print(sandboxCode, string.find(sandboxed, "stack backtrace", 1, true) == nil)
+
+fs.remove(dir, true)

@@ -306,11 +306,14 @@ another line, so error positions and line-based tools still match:
   exactly as written.
 
 `cluau fmt` formats every `.cluau` under the current directory (or the
-files and directories named) in place; `--check` changes nothing and exits
-with status 1 when a file would change, for CI; `--indent "    "` indents
-with spaces instead of a tab; `cluau fmt -` formats standard input to
-standard output. A file that does not lex (an unterminated string) is
-reported and left alone.
+files and directories named) in place. A file named must be a `.cluau`
+file: anything else (`cluau fmt *` naming a `Makefile`) is refused with
+status 2, and nothing is formatted. `--check` changes nothing and exits
+with status 1 when a file would change, for CI; `--indent "    "` (spaces
+or tabs, or a number of spaces: `--indent 4`) indents with that instead of
+a tab; `cluau fmt -` formats standard input to standard output (with
+`--check`, it only says whether standard input needs formatting). A file
+that does not lex (an unterminated string) is reported and left alone.
 
 ## Editors
 
