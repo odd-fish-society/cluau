@@ -1,0 +1,5 @@
+// A module whose top level waits, then fails.
+const task = require("@std/task")
+
+task.wait(0.05)
+error("failing does not load", 0)

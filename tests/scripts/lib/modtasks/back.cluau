@@ -1,0 +1,2 @@
+// A module that requires the main script back.
+return require("../../modules_tasks")

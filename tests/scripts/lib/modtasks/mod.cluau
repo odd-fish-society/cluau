@@ -1,0 +1,2 @@
+// A module beside the worker script asyncrequire.cluau.
+return "the module beside the worker"

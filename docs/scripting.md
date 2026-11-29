@@ -679,7 +679,17 @@ passed over: a directory of packages planted in a shared directory such as
 `/tmp` above a script is not loaded. A module reached through a
 symbolic link resolves its own requires from the directory of the file it
 links to (as `cluau check` does). A module that requires itself,
-directly or through others, is an error (`require cycle`).
+directly or through others, is an error (`require cycle`), and so is a
+module that requires the main script back. A name holding a NUL byte is
+an error.
+
+A module's top level can wait (`task.wait`, a blocking call): other tasks
+run meanwhile, and one that requires the same module waits for it to
+finish loading and gets its value (or, when it failed, loads it again
+itself). A module whose top level waits for such a task, which waits for
+the module in turn, is a require cycle too. A relative require made with
+no file of the script's on the stack (`task.async(require, "./x")`,
+`coroutine.wrap(require)("./x")`) starts from the main script's directory.
 
 ```
 // lib/greet.cluau
@@ -2424,7 +2434,7 @@ return count
 
 - `path` is relative to the calling script's directory, as
   `require("./path")` takes it (the `.cluau` or `.luau` may be left off),
-  or absolute. The worker's runtime has the standard modules, the script's
+  or absolute; a path holding a NUL byte is an error. The worker's runtime has the standard modules, the script's
   arguments (`process.args`) and its search path; `process.script` is the
   worker's file. A host's own modules (`Runtime::AddModule`) are not in
   it, since they may hold the host's state.

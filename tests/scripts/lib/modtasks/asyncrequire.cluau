@@ -1,0 +1,7 @@
+// A worker (its main script is here, the working directory two levels up)
+// whose relative requires run with no file of their own on the stack.
+const task = require("@std/task")
+
+const fromTask = task.join(task.async(require, "./mod"))
+const fromCoroutine = coroutine.wrap(require)("./mod")
+return fromTask, fromCoroutine

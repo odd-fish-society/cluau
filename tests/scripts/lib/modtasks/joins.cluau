@@ -1,0 +1,9 @@
+// A module whose top level waits for a task that requires the module:
+// neither can go on, a require cycle.
+const task = require("@std/task")
+
+const t = task.async(function(): unknown {
+	return require("./joins")
+})
+const ok, err = pcall(task.join, t)
+return { joined = ok, error = err }

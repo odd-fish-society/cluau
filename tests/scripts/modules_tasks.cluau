@@ -1,0 +1,43 @@
+// require from tasks: a module whose top level waits is loaded once, and
+// the tasks that require it meanwhile wait for it; a cycle is still one.
+const task = require("@std/task")
+const worker = require("@std/worker")
+
+print("main's top level runs")
+
+// Two tasks, the second requiring the module while the first loads it.
+const first = task.spawn(function(): number {
+	return require("./lib/modtasks/slow").value
+})
+const second = task.spawn(function(): number {
+	return require("./lib/modtasks/slow").value
+})
+print(task.join(first), task.join(second))
+
+// A module that fails fails for each task that waited for it.
+const a = task.async(function(): unknown {
+	return require("./lib/modtasks/failing")
+})
+const b = task.async(function(): unknown {
+	return require("./lib/modtasks/failing")
+})
+print(pcall(task.join, a))
+print(pcall(task.join, b))
+
+// A module whose top level joins a task requiring it, or requires itself
+// from a coroutine: cycles.
+const joins = require("./lib/modtasks/joins") :: { joined: boolean, error: string } // allow-any: it requires itself, a cycle the checker cannot type
+print(joins.joined, joins.error)
+const wraps = require("./lib/modtasks/wraps") :: { required: boolean, error: string } // allow-any: it requires itself, a cycle the checker cannot type
+print(wraps.required, wraps.error)
+
+// A module requiring the main script back: it is still loading.
+print(pcall(require, "./lib/modtasks/back"))
+
+// A relative require with no file on the stack starts from the main
+// script's directory.
+print(worker.start("lib/modtasks/asyncrequire"):join())
+
+// A name with a NUL byte names no file.
+print(pcall(require, "./lib/greet\0.txt"))
+print(pcall(worker.start, "lib/worker/echo\0.txt"))

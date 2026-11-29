@@ -1011,7 +1011,11 @@ namespace cluau::runtime::detail {
 		// `...` (copied) its worker.args.
 		int Start(lua_State* L)
 		{
-			const std::string path = luaL_checkstring(L, 1);
+			size_t length = 0;
+			const char* given = luaL_checklstring(L, 1, &length);
+			const std::string path(given, length);
+			if (path.find('\0') != std::string::npos)
+				luaL_argerror(L, 1, "the path holds a NUL byte");
 			const int n = lua_gettop(L) - 1;
 			std::string args;
 			PutSize(args, (uint64_t)n);

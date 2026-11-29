@@ -84,6 +84,10 @@ namespace cluau::runtime::detail {
 			if (!c && source[0] == '=')
 				continue;
 			const std::string chunk = source[0] == '@' ? source + 1 : source;
+			// require runs a module's chunk from a C function of its own,
+			// also named require: one frame.
+			if (c && ar.name && std::strcmp(ar.name, "require") == 0 && !raw.empty() && raw.back().C && raw.back().Name == "require")
+				continue;
 			const bool std = !c && chunk.rfind("@std/", 0) == 0;
 			script = script || (!c && !std);
 			raw.push_back({ c, std, ar.name && *ar.name ? ar.name : "", chunk, ar.linedefined, ar.currentline });

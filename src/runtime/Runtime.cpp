@@ -258,7 +258,16 @@ __cluau_meta = {
 		lua_State* L = nullptr;
 		fs::path StartDir; // the working directory at start (relative chunk names resolve from it)
 		fs::path MainDir;  // the main script's directory (bare requires search it first)
-		std::set<std::string> Loading; // modules whose chunk is running (a require cycle)
+		// The modules whose chunk is running, by key: the thread running it
+		// (requiring it again there is a cycle), the main script's own
+		// (always a cycle), and the held jobs of the tasks waiting for it.
+		struct Loader
+		{
+			lua_State* Thread = nullptr;
+			bool Main = false;
+			std::vector<int> Waiting;
+		};
+		std::map<std::string, Loader> Loading;
 		std::map<std::string, std::string> Sources; // each chunk's source, by the name errors give it
 		// A file's chunk name -> the directory its relative requires start
 		// from: the real file's (through any symbolic link), as the
@@ -427,6 +436,7 @@ __cluau_meta = {
 		std::string Backtrace(const std::string& trace) const
 		{
 			std::string out;
+			std::string last;
 			size_t at = 0;
 			while (at < trace.size())
 			{
@@ -435,9 +445,12 @@ __cluau_meta = {
 					end = trace.size();
 				const std::string frame = trace.substr(at, end - at);
 				at = end + 1;
-				// The runtime's own code (a class's constructor) is not the script's.
-				if (frame.empty() || StartsWith(frame, "prelude:"))
+				// The runtime's own code (a class's constructor) is not the
+				// script's, nor is the C function require runs a module's
+				// chunk with (RunModuleChunk, under require itself).
+				if (frame.empty() || StartsWith(frame, "prelude:") || (frame == "[C] function require" && last == frame))
 					continue;
+				last = frame;
 				out += frame + "\n";
 				const size_t fn = frame.find(" function ");
 				const std::string where = frame.substr(0, fn);
@@ -853,18 +866,41 @@ __cluau_meta = {
 				StopIfCatching(L);
 		}
 
+		// The module's chunk (its only argument) run; its first value.
+		int RunModuleChunk(lua_State* L)
+		{
+			lua_settop(L, 1);
+			lua_call(L, 0, 1);
+			return 1;
+		}
+
 		// Runs the module chunk on top of L's stack and keeps its value (true
 		// for none) under `key`, the module's identity; returns the value.
 		int CallModule(lua_State* L, Runtime::Impl& rt, const std::string& key)
 		{
+			// Done (or failed): the tasks waiting for it go on, and require it
+			// again (a failed module is loaded again, by the first of them).
 			struct Guard
 			{
-				std::set<std::string>& Set;
+				std::map<std::string, Runtime::Impl::Loader>& Loading;
 				std::string Key;
-				~Guard() { Set.erase(Key); }
+				~Guard()
+				{
+					auto it = Loading.find(Key);
+					if (it == Loading.end())
+						return;
+					for (int id : it->second.Waiting)
+						detail::Release(id);
+					Loading.erase(it);
+				}
 			} guard{ rt.Loading, key };
-			rt.Loading.insert(key);
-			lua_call(L, 0, 1);
+			rt.Loading[key].Thread = L;
+			// Called from a C function of its own: one with a continuation
+			// (require's) could yield across the call, and a module's top
+			// level runs to its end before require returns.
+			lua_pushcfunction(L, RunModuleChunk, "require");
+			lua_insert(L, -2);
+			lua_call(L, 1, 1);
 			if (lua_isnil(L, -1))
 			{
 				lua_pop(L, 1);
@@ -916,9 +952,31 @@ __cluau_meta = {
 			return 3;
 		}
 
+		// The module `key` is still loading. In another task (the one loading
+		// it waits in the module's top level, and this one runs meanwhile)
+		// the require waits for it to load; in the same thread (or the main
+		// script, or a call that cannot wait) it is a cycle. A task that
+		// waits for it while the loading one waits for that task is in a
+		// cycle too: it gets the error once nothing else can run.
+		int WaitForModule(lua_State* L, Runtime::Impl& rt, const std::string& key, const std::string& shown)
+		{
+			Runtime::Impl::Loader& loader = rt.Loading[key];
+			const std::string cycle = "require cycle: '" + shown + "' is still loading (it requires itself through the modules it requires)";
+			if (loader.Main || loader.Thread == L || !detail::CanHold(L))
+				luaL_error(L, "%s", cycle.c_str());
+			const int id = detail::Hold(L, [cycle](lua_State* L) -> int {
+				luaL_error(L, "%s", cycle.c_str());
+				return 0;
+			});
+			loader.Waiting.push_back(id);
+			return detail::AwaitHeld(L, id);
+		}
+
 		// The calling chunk's directory (past C functions such as pcall:
 		// `pcall(require, "./x")` is the caller's), where relative requires
-		// start.
+		// start. A thread with no chunk of its own on its stack
+		// (`task.async(require, "./x")`, `coroutine.wrap(require)`) starts
+		// from the main script's directory.
 		fs::path CallerDir(lua_State* L, const Runtime::Impl& rt)
 		{
 			lua_Debug ar;
@@ -933,13 +991,17 @@ __cluau_meta = {
 				}
 				break;
 			}
-			return rt.StartDir;
+			return rt.MainDir;
 		}
 
 		int RequireWith(lua_State* L, bool deferred)
 		{
 			Runtime::Impl& rt = Runtime::Impl::Get(L);
-			const std::string name = luaL_checkstring(L, 1);
+			size_t length = 0;
+			const char* given = luaL_checklstring(L, 1, &length);
+			const std::string name(given, length);
+			if (name.find('\0') != std::string::npos)
+				luaL_argerror(L, 1, "the module name holds a NUL byte");
 			if (StartsWith(name, "@std/"))
 			{
 				if (rt.Opts.Sandbox && detail::SandboxLeavesOut(name.substr(5)))
@@ -971,8 +1033,10 @@ __cluau_meta = {
 				if (!lua_isnil(L, -1))
 					return 1;
 				lua_pop(L, 2);
-				if (rt.Loading.count(name) || (deferred && LoadingOnStack(L, name)))
+				if (deferred && LoadingOnStack(L, name))
 					luaL_error(L, "require cycle: '%s' is still loading (it requires itself through the modules it requires)", name.c_str());
+				if (rt.Loading.count(name))
+					return WaitForModule(L, rt, name, name);
 				if (host->second.Open)
 					lua_pushcfunction(L, host->second.Open, name.c_str());
 				else
@@ -1014,8 +1078,10 @@ __cluau_meta = {
 			if (!lua_isnil(L, -1))
 				return 1;
 			lua_pop(L, 2);
-			if (rt.Loading.count(key) || (deferred && LoadingOnStack(L, key)))
+			if (deferred && LoadingOnStack(L, key))
 				luaL_error(L, "require cycle: '%s' is still loading (it requires itself through the modules it requires)", rt.Display(found).c_str());
+			if (rt.Loading.count(key))
+				return WaitForModule(L, rt, key, rt.Display(found));
 
 			std::string text;
 			if (!ReadFile(found, text))
@@ -1034,11 +1100,19 @@ __cluau_meta = {
 		int Require(lua_State* L) { return RequireWith(L, false); }
 		int RequireDeferred(lua_State* L) { return RequireWith(L, true); }
 
+		// A task's require resumed once the module it waited for has loaded
+		// (or failed): it looks again.
+		int RequireContinue(lua_State* L, int status)
+		{
+			detail::AwaitContinue(L, status); // the cycle's error, if it was one
+			lua_settop(L, 1);
+			return Require(L);
+		}
+
 		// The deferred require's second half: the module ran; its value (true
 		// for none) is kept under its key and returned.
 		int RequireFinish(lua_State* L)
 		{
-			Runtime::Impl& rt = Runtime::Impl::Get(L);
 			const std::string key = luaL_checkstring(L, 1);
 			lua_settop(L, 2);
 			if (lua_isnil(L, 2))
@@ -1526,7 +1600,7 @@ end
 		lua_newtable(L);
 		lua_setfield(L, LUA_REGISTRYINDEX, kModulesRegistry);
 
-		lua_pushcfunction(L, Require, "require");
+		lua_pushcclosurek(L, Require, "require", 0, RequireContinue);
 		lua_setglobal(L, "require");
 		lua_pushcfunction(L, ReprGlobal, "repr");
 		lua_setglobal(L, "repr");
@@ -1645,7 +1719,14 @@ end
 		rt.MainDir = (ec ? (rt.StartDir / file).lexically_normal() : real).parent_path();
 		rt.ChunkDirs[path] = rt.MainDir;
 		rt.SetScript(path);
-		return rt.RunChunk(text, path, detail::IsLuauFile(file));
+		// The script is loading while it runs: a module requiring it back
+		// is a cycle, not a second run of its top level.
+		const std::string key = detail::ModuleKey(rt.StartDir / file);
+		const bool loading = rt.Loading.emplace(key, Impl::Loader{ rt.L, true, {} }).second;
+		const int status = rt.RunChunk(text, path, detail::IsLuauFile(file));
+		if (loading)
+			rt.Loading.erase(key);
+		return status;
 	}
 
 	bool Runtime::RunTest(const std::string& path, const std::string& filter, TestCounts& counts)
@@ -1815,7 +1896,7 @@ end
 		rt.Debug = hooks;
 		if (!hooks)
 		{
-			lua_pushcfunction(L, Require, "require");
+			lua_pushcclosurek(L, Require, "require", 0, RequireContinue);
 			lua_setglobal(L, "require");
 			return;
 		}

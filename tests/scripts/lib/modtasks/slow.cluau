@@ -1,0 +1,6 @@
+// A module whose top level waits, so other tasks run while it loads.
+const task = require("@std/task")
+
+print("slow loads")
+task.wait(0.05)
+return { value = 42 }

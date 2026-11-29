@@ -1,0 +1,12 @@
+main's top level runs
+slow loads
+42	42
+false	failing does not load
+false	failing does not load
+false	lib/modtasks/joins.cluau:6: require cycle: 'lib/modtasks/joins.cluau' is still loading (it requires itself through the modules it requires)
+false	lib/modtasks/wraps.cluau:3: require cycle: 'lib/modtasks/wraps.cluau' is still loading (it requires itself through the modules it requires)
+false	lib/modtasks/back.cluau:2: require cycle: 'modules_tasks.cluau' is still loading (it requires itself through the modules it requires)
+the module beside the worker	the module beside the worker
+false	invalid argument #1 to 'require' (the module name holds a NUL byte)
+false	invalid argument #1 to 'start' (the path holds a NUL byte)
+exit: 0
