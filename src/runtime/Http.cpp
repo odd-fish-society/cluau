@@ -67,7 +67,10 @@ namespace cluau::runtime::detail {
 			FILE* File = nullptr; // download: the body goes here
 			std::map<std::string, std::string> Headers;
 			bool WriteFailed = false;
-			bool Follow = false; // redirects are followed
+			double MaxBody = 0;    // the most a body may have (0: no limit)
+			size_t Received = 0;   // what this one had so far
+			bool TooLarge = false; // and it had more
+			bool Follow = false;   // redirects are followed
 			long Status = 0;     // the status line's, as it arrives
 			bool Skip = false;   // the body of a redirect that is followed
 		};
@@ -78,6 +81,12 @@ namespace cluau::runtime::detail {
 			const size_t n = size * count;
 			if (t.Skip)
 				return n;
+			if (t.MaxBody > 0 && (double)t.Received + (double)n > t.MaxBody)
+			{
+				t.TooLarge = true;
+				return 0;
+			}
+			t.Received += n;
 			if (t.File)
 			{
 				if (std::fwrite(data, 1, n, t.File) != n)
@@ -141,6 +150,7 @@ namespace cluau::runtime::detail {
 			std::vector<std::pair<std::string, std::string>> Headers; // the script's, and Content-Type for json
 			std::optional<std::string> Body;
 			double Timeout = 0;
+			double MaxBody = 0; // 0: no limit
 			bool FollowRedirects = true;
 			std::string CaFile;
 		};
@@ -268,6 +278,14 @@ namespace cluau::runtime::detail {
 				request.Timeout = lua_tonumber(L, -1);
 			}
 			lua_pop(L, 1);
+			lua_getfield(L, index, "maxBody");
+			if (!lua_isnil(L, -1))
+			{
+				if (!lua_isnumber(L, -1) || !(lua_tonumber(L, -1) >= 0))
+					luaL_error(L, "%s: options.maxBody is a number of bytes", fn);
+				request.MaxBody = lua_tonumber(L, -1);
+			}
+			lua_pop(L, 1);
 			lua_getfield(L, index, "followRedirects");
 			if (!lua_isnil(L, -1))
 				request.FollowRedirects = lua_toboolean(L, -1);
@@ -307,6 +325,20 @@ namespace cluau::runtime::detail {
 			}
 			curl_url_cleanup(parsed);
 			return origin;
+		}
+
+		// A URL's scheme, in lowercase ("" when it does not parse).
+		std::string Scheme(const std::string& url)
+		{
+			std::string scheme;
+			CURLU* parsed = curl_url();
+			char* text = nullptr;
+			if (parsed && curl_url_set(parsed, CURLUPART_URL, url.c_str(), 0) == CURLUE_OK &&
+				curl_url_get(parsed, CURLUPART_SCHEME, &text, 0) == CURLUE_OK && text)
+				scheme = Lower(text);
+			curl_free(text);
+			curl_url_cleanup(parsed);
+			return scheme;
 		}
 
 		// A URL without its user name and password.
@@ -379,8 +411,11 @@ namespace cluau::runtime::detail {
 			curl_easy_reset(curl);
 			curl_slist* headers = nullptr;
 			for (const auto& [name, value] : request.Headers)
-				// "Name;" is curl's way to send a header with an empty value.
-				headers = curl_slist_append(headers, (value.empty() ? name + ";" : name + ": " + value).c_str());
+				// "Name;" is curl's way to send a header with an empty value;
+				// curl would leave out "Name:" with only white space after it,
+				// which HTTP reads as an empty value too (RFC 9110 5.5).
+				headers = curl_slist_append(headers,
+					(value.find_first_not_of(" \t") == std::string::npos ? name + ";" : name + ": " + value).c_str());
 
 			static const std::string agent = std::string("cluau/") + Version();
 			curl_easy_setopt(curl, CURLOPT_URL, request.Url.c_str());
@@ -438,6 +473,10 @@ namespace cluau::runtime::detail {
 			return headers;
 		}
 
+		// How long a connection may take to be made when the request has no
+		// time limit of its own (curl's default is five minutes).
+		constexpr long kConnectTimeout = 30;
+
 		// Runs a request (on a job's thread: no Lua state), following its
 		// redirects. `file` receives the body (a download), else the outcome
 		// holds it.
@@ -452,6 +491,7 @@ namespace cluau::runtime::detail {
 			}
 			Transfer& transfer = outcome->Transfer;
 			transfer.File = file;
+			transfer.MaxBody = first.MaxBody;
 			transfer.Follow = first.FollowRedirects;
 			char errorText[CURL_ERROR_SIZE] = {};
 			curl_blob pem{};
@@ -463,6 +503,7 @@ namespace cluau::runtime::detail {
 			{
 				transfer.Headers.clear();
 				transfer.Body.clear();
+				transfer.Received = 0;
 				transfer.Status = 0;
 				transfer.Skip = false;
 				errorText[0] = 0;
@@ -473,6 +514,10 @@ namespace cluau::runtime::detail {
 					const double ms = (std::min)(std::ceil((std::max)(left, 0.0) * 1000), (double)INT_MAX);
 					curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, (std::max)(1L, (long)ms));
 				}
+				else
+					// Without a time limit, a connection still has to be made
+					// within kConnectTimeout (the transfer after it has none).
+					curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, kConnectTimeout);
 				outcome->Code = curl_easy_perform(curl);
 				curl_slist_free_all(headers);
 				outcome->Status = 0;
@@ -489,6 +534,14 @@ namespace cluau::runtime::detail {
 				{
 					outcome->Code = CURLE_TOO_MANY_REDIRECTS;
 					outcome->ErrorText = "more than 10 redirects";
+					break;
+				}
+				// From HTTPS to plain HTTP, the request's headers and body
+				// (a 307's, a 308's) would go out unencrypted.
+				if (Scheme(request.Url) == "https" && Scheme(next) != "https")
+				{
+					outcome->Code = CURLE_UNSUPPORTED_PROTOCOL;
+					outcome->ErrorText = "a redirect from HTTPS to " + Shown(WithoutCredentials(next)) + " is not followed (it is not encrypted)";
 					break;
 				}
 				Redirect(request, outcome->Status, next);
@@ -512,8 +565,12 @@ namespace cluau::runtime::detail {
 				std::string why = !outcome.ErrorText.empty() ? outcome.ErrorText : curl_easy_strerror(code);
 				while (!why.empty() && (why.back() == '\n' || why.back() == '.'))
 					why.pop_back();
-				if (code == CURLE_OPERATION_TIMEDOUT)
+				if (code == CURLE_OPERATION_TIMEDOUT && request.Timeout > 0)
 					why = "no answer within " + std::to_string(request.Timeout).substr(0, 6) + " seconds (" + why + ")";
+				else if (code == CURLE_OPERATION_TIMEDOUT)
+					why = "no connection within " + std::to_string(kConnectTimeout) + " seconds (" + why + ")";
+				else if (outcome.Transfer.TooLarge)
+					why = "the body is larger than options.maxBody (" + std::to_string((long long)request.MaxBody) + " bytes)";
 				else if (code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT_BADFILE)
 					why += system.Where.empty() && request.CaFile.empty()
 						? " (no trusted certificates were found on this system: set SSL_CERT_FILE to a CA bundle)"
@@ -576,6 +633,8 @@ namespace cluau::runtime::detail {
 			CheckUrl(L, url, length, "http.get");
 			request.Url = url;
 			ReadOptions(L, 2, "http.get", request);
+			if (request.Method != "GET")
+				luaL_error(L, "http.get: the method is GET (http.request takes any)");
 			return Perform(L, "http.get", std::move(request));
 		}
 
@@ -616,6 +675,8 @@ namespace cluau::runtime::detail {
 				luaL_error(L, "http.download: the path holds a NUL byte");
 			const fs::path path = fs::u8path(shown);
 			ReadOptions(L, 3, "http.download", request);
+			if (request.Method != "GET")
+				luaL_error(L, "http.download: the method is GET (http.request takes any)");
 			InitCurl();
 			SystemCertificates();
 			return Await(L, [request = std::move(request), path, shown]() -> JobResult {

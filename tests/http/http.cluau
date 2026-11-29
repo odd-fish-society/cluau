@@ -147,6 +147,41 @@ for (_, attempt in {
 	print("refused:", done, (string.gsub(string.match(tostring(problem), "(http%.%a+: .*)$") or tostring(problem), "[\r\n]", " ")))
 }
 
+// get and download are GETs: another method is http.request's.
+for (_, attempt in {
+	function() { return http.get(`{base}/echo`, { method = "PUT" }) },
+	function() { return http.download(`{base}/echo`, "never.txt", { method = "POST" }) },
+}) {
+	const done, problem = pcall(attempt)
+	print("not a GET:", done, string.match(tostring(problem), "(http%.%a+: .*)$"))
+}
+print("get with method GET:", http.get(`{base}/hello`, { method = "get" }).body)
+
+// A header of only white space is sent, empty (as HTTP reads it).
+print("blank header:", ShowSeen(http.get(`{base}/seen`, { headers = { ["X-Empty"] = " \t " } })))
+
+// A redirect from HTTPS to plain HTTP is not followed: the request's
+// headers and body would go out unencrypted.
+const plain = string.gsub(`{base}/echo`, ":", "%%3A")
+const downgraded, downgradeWhy = pcall(http.request, {
+	url = `{secure}/go?status=307&to={plain}`,
+	method = "PUT",
+	body = "secret",
+	headers = { ["Content-Type"] = "text/plain" },
+	caFile = ca,
+})
+print("https to http:", downgraded, string.find(tostring(downgradeWhy), "is not followed (it is not encrypted)", 1, true) != nil)
+print("https to https:", http.get(`{secure}/go?status=302&to=/hello`, { caFile = ca }).body)
+
+// options.maxBody: a larger body is an error, in memory or downloaded.
+const capped, cappedWhy = pcall(http.get, `{base}/big`, { maxBody = 1000 })
+print("maxBody:", capped, string.find(tostring(cappedWhy), "larger than options.maxBody (1000 bytes)", 1, true) != nil)
+print("maxBody enough:", #http.get(`{base}/big`, { maxBody = 1048576 }).body)
+const cappedFile = path.join(fs.tempDir(), `cluau-http-capped-{math.floor(os.clock() * 1e6)}.bin`)
+const cappedDownload, cappedDownloadWhy = pcall(http.download, `{base}/big`, cappedFile, { maxBody = 1000 })
+print("maxBody download:", cappedDownload, string.find(tostring(cappedDownloadWhy), "larger than options.maxBody", 1, true) != nil, fs.exists(cappedFile),
+	fs.exists(cappedFile .. ".download"))
+
 // A time limit under a millisecond is still a limit; an error does not show
 // the address's password.
 const started2 = time.monotonic()

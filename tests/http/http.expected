@@ -34,6 +34,15 @@ refused:	false	http.request: options.method 'GET /evil HTTP/1.1  X-Injected: yes
 refused:	false	http.get: the address has a NUL byte in it
 refused:	false	http.download: the path holds a NUL byte
 refused:	false	http.get: options.caFile holds a NUL byte
+not a GET:	false	http.get: the method is GET (http.request takes any)
+not a GET:	false	http.download: the method is GET (http.request takes any)
+get with method GET:	hello
+blank header:	GET 127.0.0.1 Accept=*/* X-Empty=
+https to http:	false	true
+https to https:	hello
+maxBody:	false	true
+maxBody enough:	1048576
+maxBody download:	false	true	false	false
 tiny timeout:	false	true	true
 password hidden:	false	true
 download after a redirect:	200	hello

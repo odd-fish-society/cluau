@@ -399,6 +399,7 @@ export type Options = {
 	timeout: number?,
 	followRedirects: boolean?,
 	caFile: string?,
+	maxBody: number?,
 }
 export type RequestOptions = {
 	url: string,
@@ -409,6 +410,7 @@ export type RequestOptions = {
 	timeout: number?,
 	followRedirects: boolean?,
 	caFile: string?,
+	maxBody: number?,
 }
 export type Response = {
 	status: number,

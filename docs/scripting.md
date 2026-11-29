@@ -1289,20 +1289,25 @@ http.download("https://example.com/data.zip", "data.zip")
 
 | function | is |
 |---|---|
-| `get(url, options?): Response` | a GET request |
+| `get(url, options?): Response` | a GET request (an `options.method` other than `GET` is an error) |
 | `post(url, body?, options?): Response` | a POST with `body` (text) or `options.json` |
 | `request(options): Response` | any method: `options.url`, `options.method` (`"PUT"`, `"DELETE"`, `"HEAD"`, ...) |
-| `download(url, path, options?): Response` | the body into a file, written as it arrives; the file is replaced only when the response is a 2xx and all of it was written (a full disk is an error) |
+| `download(url, path, options?): Response` | a GET's body into a file, written as it arrives; the file is replaced only when the response is a 2xx and all of it was written (a full disk is an error) |
 
 The options: `headers` (`{ [name] = value }`), `body` (text), `json` (a
 value sent as JSON, with `Content-Type: application/json`), `timeout`
 (seconds for the whole request, its redirects included), `followRedirects`
 (true by default, up to 10), `caFile` (a certificate bundle to trust
-instead of the system's). A body goes with its own `Content-Type` header;
-without one, none is sent. A header name or a method that is not an HTTP
+instead of the system's), `maxBody` (the most bytes the response's body
+may have, kept or downloaded: more is an error). Without `timeout`, a
+request has 30 seconds to connect and then no time limit (a long download
+is not cut off), and without `maxBody` a body may have any size: `get`,
+`post` and `request` keep it whole in memory. A body goes with its own
+`Content-Type` header; without one, none is sent. A header name or a method that is not an HTTP
 token, a header value with a line break or a NUL, and an address with a NUL
 are errors (they could add headers to the request), as are a download's
-path and a `caFile` with a NUL; a header with an empty value is sent empty.
+path and a `caFile` with a NUL; a header with an empty value, or one of
+only spaces and tabs (which HTTP reads as empty), is sent empty.
 
 A redirect is followed as RFC 9110 has it: a 303 with `GET` (a `HEAD`
 stays one), a 301 or 302 after a `POST` with `GET` too, each without the
@@ -1310,6 +1315,8 @@ body; a 307 or 308 keeps the method and the body. A redirect to another
 host (or scheme, or port) takes none of the request's own headers but
 `Accept`, `Accept-Language`, `Content-Type` and `User-Agent`, and no user
 name or password: the others may be credentials meant for the first host.
+A redirect from `https` to `http` is not followed but an error: the
+request's headers, and a 307's or 308's body, would go out unencrypted.
 
 A `Response` is `{ status, ok, headers, body, url }`: `ok` is a 2xx status,
 `headers` has lower-case names (one value per name, repeated ones joined
