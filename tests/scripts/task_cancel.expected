@@ -1,0 +1,13 @@
+self	true	true	0
+ticks after a self-cancel	0
+outer	true	true
+sorter	false	task.cancel: the task was cancelled
+sorter	true	true
+waiter	false	task.cancel: the task was cancelled
+waiter: still running after its pcall
+waiter	true	true
+false	task.wait: the time is NaN, not a number of seconds
+false	task.delay: the time is NaN, not a number of seconds
+false	task: the task yielded with coroutine.yield, and nothing would resume it (task.wait waits)
+yielder	true
+exit: 0

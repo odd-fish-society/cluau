@@ -1,0 +1,85 @@
+// @std/task: a cancelled task stops, wherever the cancel comes from; a
+// NaN time and a bare coroutine.yield are refused.
+const task = require("@std/task")
+
+// A task that cancels itself does not go on.
+const self = task.spawn(function(): string {
+	task.wait(0)
+	task.cancel(task.running() :: task.Task<string>)
+	print("self: still running after cancelling itself")
+	return "result"
+})
+task.wait(0.02)
+print("self", self.done, self.cancelled, select("#", task.join(self)))
+
+// Nor does it after its later waits (they would run the tasks inside it).
+let ticks = 0
+task.spawn(function() {
+	task.wait(0)
+	task.cancel(task.running() :: task.Task<()>)
+	for (i = 1, 3) {
+		task.wait(0.01)
+		ticks += 1
+	}
+})
+task.wait(0.06)
+print("ticks after a self-cancel", ticks)
+
+// Cancelled by a task it started: it stops when that task gives control back.
+const box: { outer: task.Task<()>? } = {}
+box.outer = task.spawn(function() {
+	task.wait(0)
+	task.spawn(function() {
+		task.cancel(box.outer :: task.Task<()>)
+	})
+	print("outer: still running after the task it started cancelled it")
+	task.wait(0.01)
+	print("outer: still running after a wait")
+})
+task.wait(0.03)
+print("outer", (box.outer :: task.Task<()>).done, (box.outer :: task.Task<()>).cancelled)
+
+// Cancelled where it cannot yield (a sort's comparison): the cancel ends it
+// with an error, which a pcall of its own sees; it stops at its next wait.
+const sorter = task.spawn(function() {
+	task.wait(0)
+	const list = { 3, 1, 2 }
+	print("sorter", pcall(table.sort, list, function(a: number, b: number): boolean {
+		task.cancel(task.running() :: task.Task<()>)
+		return a < b
+	}))
+	task.wait(0.01)
+	print("sorter: still running after a wait")
+})
+task.wait(0.03)
+print("sorter", sorter.done, sorter.cancelled)
+
+// Cancelled by another task while it waits inside a sort's comparison.
+const waiter = task.spawn(function() {
+	task.wait(0)
+	const list = { 2, 1 }
+	print("waiter", pcall(table.sort, list, function(a: number, b: number): boolean {
+		task.wait(0.05)
+		return a < b
+	}))
+	print("waiter: still running after its pcall")
+	task.wait(0)
+	print("waiter: still running after a wait")
+})
+task.delay(0.01, function() {
+	task.cancel(waiter)
+})
+task.wait(0.1)
+print("waiter", waiter.done, waiter.cancelled)
+
+// NaN is not a time.
+print(pcall(task.wait, 0 / 0))
+print(pcall(task.delay, 0 / 0, print))
+
+// A bare coroutine.yield would leave the task waiting for nothing.
+const yielder = task.async(function() {
+	coroutine.yield()
+	print("yielder: resumed")
+})
+print(pcall(task.join, yielder))
+print("yielder", yielder.done)

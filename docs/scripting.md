@@ -2200,7 +2200,16 @@ meanwhile.
 
 A `Task` has `done` (it returned, failed or was cancelled) and
 `cancelled`. `task.join` is typed by the task's function: joining a task
-whose function returns `(string, number)` gives `(string, number)`.
+whose function returns `(string, number)` gives `(string, number)`. A time
+that is NaN is an error.
+
+A task cancelled while it runs (it cancelled itself, or a task it started
+cancelled it) stops as soon as it has control again: where it can yield,
+it is never resumed; inside a call it cannot yield across (a sort's
+comparison), the cancel raises `task.cancel: the task was cancelled`, and
+a task that catches that stops at its next `@std/task` call. A task waits
+with `task.wait`, `task.join` and the blocking calls below: one that calls
+`coroutine.yield` itself fails, since nothing would resume it.
 
 ```
 const task = require("@std/task")
@@ -2224,11 +2233,14 @@ for (_, page in pages) {
 - Once the script's last line has run, the tasks still waiting run to
   their end before the script exits.
 - An error in a task is raised where the tasks are being run (a
-  `task.wait` or `task.join` in the script's code, or the script's end),
-  with the task's own stack in the report. A task `task.async` started
-  (an async function's) keeps its error instead: `task.join` (or `await`)
-  raises it where the task is joined, so a `try` there catches it, and one
-  that nothing joins is raised once the script's own code has finished.
+  `task.wait` or `task.join` in the script's code, a blocking call there
+  such as `process.sleep`, `io.readLine` or a worker's `receive`, or the
+  script's end), with the task's own stack in the report. A task
+  `task.async` started (an async function's) keeps its error instead:
+  `task.join` (or `await`) raises it where the task is joined, so a `try`
+  there catches it, at any time until the script ends. One that nothing
+  joins is raised at the script's end, once every other task has finished
+  (so not while a task that never ends, a server's loop say, still runs).
 - An `async function` is a function whose body runs as a task, and `await
   t` is `task.join(t)` (see [the syntax guide](syntax.md#async-functions-and-await)):
 

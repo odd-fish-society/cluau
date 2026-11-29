@@ -77,6 +77,13 @@ const failure: { message: unknown, thread: thread?, count: number } = { message 
 type Kept = { message: unknown, thread: thread }
 const kept = setmetatable({} :: { [Handle]: Kept }, { __mode = "k" })
 const unjoined: { Handle } = {}
+// The threads of the tasks cancelled while they ran (by themselves, or by a
+// task they started or ran): each stops at its next call here, or as soon
+// as what ran inside it gives control back.
+const stopped = setmetatable({} :: { [thread]: boolean }, { __mode = "k" })
+// What task.wait and task.join yield, to tell their waits from a bare
+// coroutine.yield (which would leave the task waiting for nothing).
+const waitMarker = table.freeze({})
 
 // Into `waiting`, kept latest first so the next due is the last: found by
 // halving, so many tasks cost little each.
@@ -112,6 +119,19 @@ const Finish = function(state: State) {
 	state.waiters = {}
 }
 
+// Ends a task that was cancelled while it ran: a task that can yield
+// yields, never to be resumed; one inside a call it cannot yield across
+// (a sort's comparison, say) ends with an error (one a pcall of its own
+// sees as this message), which Resume drops.
+const Stop = function() {
+	if (stopped[coroutine.running()]) {
+		if (coroutine.isyieldable()) {
+			coroutine.yield() // never resumed
+		}
+		error("task.cancel: the task was cancelled", 0)
+	}
+}
+
 // Runs the task until it waits or ends; its error is raised here.
 const Resume = function(state: State) {
 	const failures = failure.count
@@ -131,6 +151,10 @@ const Resume = function(state: State) {
 			jobs.forget(results[3] :: number)
 		}
 		return
+	}
+	if (results[1] && coroutine.status(state.thread) != "dead" && results[2] != jobs.marker && results[2] != waitMarker) {
+		// A coroutine.yield of its own: nothing would resume it.
+		results = table.pack(false, "task: the task yielded with coroutine.yield, and nothing would resume it (task.wait waits)")
 	}
 	if (!results[1]) {
 		// Another task's error, raised where this one ran the tasks (a wait
@@ -277,8 +301,10 @@ const Current = function(): State? {
 
 // Starts `fn(...)` as a task now: it runs until it first waits.
 const spawn = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
+	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }
 	Resume(Make(task, fn, table.pack(...)))
+	Stop() // the new task cancelled the one that started it
 	return task
 }
 
@@ -286,15 +312,26 @@ const spawn = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
 // kept for task.join, which raises it where the task is joined (an async
 // function's call is one of these).
 const async = function<R...>(fn: (...any) -> R..., ...: unknown): Task<R...> {
+	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }
 	const state = Make(task, fn, table.pack(...))
 	state.keep = true
 	Resume(state)
+	Stop()
 	return task
+}
+
+// A time to wait: NaN is refused (it would be no time at all).
+const CheckSeconds = function(name: string, seconds: number?) {
+	if (seconds != nil && seconds != seconds) {
+		error(`task.{name}: the time is NaN, not a number of seconds`, 3)
+	}
 }
 
 // Starts `fn(...)` as a task after `seconds`.
 const delay = function<R...>(seconds: number, fn: (...any) -> R..., ...: unknown): Task<R...> {
+	CheckSeconds("delay", seconds)
+	Stop()
 	const task: Task<R...> = { done = false, cancelled = false, __returns = fn }
 	Due(Make(task, fn, table.pack(...)), time.monotonic() + math.max(0, seconds))
 	return task
@@ -303,20 +340,24 @@ const delay = function<R...>(seconds: number, fn: (...any) -> R..., ...: unknown
 // Waits `seconds` (none: until the other tasks due now have run), letting
 // the other tasks run; returns the seconds it waited.
 const wait = function(seconds: number?): number {
+	CheckSeconds("wait", seconds)
+	Stop()
 	const start = time.monotonic()
 	const due = start + math.max(0, seconds or 0)
 	const state = Current()
 	if (state != nil && coroutine.isyieldable()) {
 		Due(state, due)
-		coroutine.yield()
+		coroutine.yield(waitMarker)
 	} else {
 		// The script's own code (or a coroutine that is not a task, or a
 		// task inside a call it cannot yield across, such as a sort's
 		// comparison or a require): the tasks due by then run here, and the
-		// time left is slept.
+		// time left is slept. A task cancelled meanwhile stops.
+		const thread = coroutine.running()
 		RunUntil(function(): boolean {
-			return false
+			return stopped[thread] == true
 		}, due)
+		Stop()
 	}
 	return time.monotonic() - start
 }
@@ -327,6 +368,7 @@ const join = function<R...>(task: Task<R...>): R... {
 	if (!known[task]) {
 		error("task.join: not a task", 2)
 	}
+	Stop()
 	if (!task.done) {
 		const target = states[task]
 		const state = Current()
@@ -335,12 +377,14 @@ const join = function<R...>(task: Task<R...>): R... {
 		}
 		if (state != nil && coroutine.isyieldable()) {
 			table.insert(target.waiters, state)
-			coroutine.yield()
+			coroutine.yield(waitMarker)
 		} else {
 			// As in wait: the script's own code, or a call that cannot yield.
+			const thread = coroutine.running()
 			RunUntil(function(): boolean {
-				return task.done
+				return task.done || stopped[thread] == true
 			})
+			Stop()
 			if (!task.done) {
 				error("task.join: the task can never finish (no other task is waiting to run)", 2)
 			}
@@ -383,16 +427,11 @@ const cancel = function<R...>(task: Task<R...>) {
 		jobs.forget(state.resumeWith)
 		state.resumeWith = nil
 	}
+	// It stops where it is if it is running (it cancelled itself), or as soon
+	// as it gets control back (it started or ran the task cancelling it).
+	stopped[state.thread] = true
 	Finish(state)
-	if (Current() == state) {
-		if (coroutine.isyieldable()) {
-			coroutine.yield() // never resumed
-		}
-		// A task that cancels itself where it cannot yield ends with an
-		// error (one a pcall of its own sees as this message); Resume drops
-		// it.
-		error("task.cancel: the task was cancelled", 0)
-	}
+	Stop()
 }
 
 // The task running now (nil in the script's own code).
@@ -420,9 +459,13 @@ const _run = function() {
 
 // A blocking call in the script's own code: the tasks run until its job is done.
 jobs.register(byThread, function(id: number) {
+	// (Or a task cancelled while it ran, which stops instead.)
+	Stop()
+	const thread = coroutine.running()
 	RunUntil(function(): boolean {
-		return jobs.done(id)
+		return jobs.done(id) || stopped[thread] == true
 	})
+	Stop()
 })
 
 return {

@@ -1,11 +1,11 @@
-// A task that waits on nothing can never finish, so joining it is an error
-// at once, even while the script that started this worker waits on a
+// Two tasks that wait for each other can never finish, so joining one is an
+// error at once, even while the script that started this worker waits on a
 // blocking call of its own: a worker's tasks do not wait on its parent's.
 const task = require("@std/task")
 
-const stuck = task.spawn(function() {
-	coroutine.yield()
-})
+const other: { task: task.Task<()>? } = {}
+const stuck = task.spawn(function() { task.wait(0); task.join(other.task :: task.Task<()>) })
+other.task = task.spawn(function() { task.join(stuck) })
 try {
 	task.join(stuck)
 } catch (error) {
