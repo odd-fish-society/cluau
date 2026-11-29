@@ -1,0 +1,7 @@
+lib/worker/never.cluau:10: task.join: the task can never finish (no other task is waiting to run)
+lib/worker/never.cluau:10: task.join: the task can never finish (no other task is waiting to run)
+lib/worker/never.cluau:10: task.join: the task can never finish (no other task is waiting to run)
+forgot	0
+slept
+threads: a few
+exit: 0

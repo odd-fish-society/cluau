@@ -3,6 +3,7 @@
 
 #include "cluau/runtime.h"
 #include "Debugger.h"
+#include "Jobs.h"
 #include "Profile.h"
 #include "Resolve.h"
 #include "Spawn.h"
@@ -1453,6 +1454,9 @@ end
 	// counts the Ctrl-Cs since it started).
 	bool detail::InterruptPending()
 	{
+		// A job's work whose runtime has closed (a terminated worker's).
+		if (detail::JobStopping())
+			return true;
 		if (detail::InWorker())
 			return detail::WorkerStopping() != nullptr;
 		return g_Interrupt.load() != 0;
@@ -1564,7 +1568,11 @@ end
 		if (m_Impl->Profile)
 			m_Impl->ReportProfile();
 		if (m_Impl->L)
+		{
+			// Its jobs go with it: a task's sleep or read still running stops.
+			detail::ForgetJobs(m_Impl->L);
 			lua_close(m_Impl->L);
+		}
 	}
 
 	lua_State* Runtime::State() const { return m_Impl->L; }

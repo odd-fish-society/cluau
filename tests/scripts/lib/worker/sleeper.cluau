@@ -1,0 +1,10 @@
+// A worker whose task sleeps for ever on a job, there when it is terminated.
+const task = require("@std/task")
+const process = require("@std/process")
+const worker = require("@std/worker")
+
+task.spawn(function() {
+	process.sleep(math.huge)
+})
+worker.send("asleep")
+task.wait(100)

@@ -37,6 +37,26 @@ namespace cluau::runtime::detail {
 	int Await(lua_State* L, JobWork work, JobUnclaimed unclaimed = {});
 	int AwaitContinue(lua_State* L, int status);
 
+	// A job with no thread of its own, for a task to wait on until code on
+	// the script's thread releases it (a module another task is loading).
+	// CanHold: the calling thread is a task that can yield (otherwise it
+	// cannot wait). Hold makes the job; `stuck` is what it gives instead
+	// when the runtime waits on nothing but held jobs, which nothing can
+	// release then. `return AwaitHeld(L, id);` yields the task on it, and
+	// the C function's continuation calls AwaitContinue; Release(id) lets
+	// it go on.
+	bool CanHold(lua_State* L);
+	int Hold(lua_State* L, JobResult stuck);
+	int AwaitHeld(lua_State* L, int id);
+	void Release(int id) noexcept;
+
+	// The runtime is closing: its jobs are dropped (their Unclaimed called)
+	// and their work, still running on its threads, told to stop.
+	void ForgetJobs(lua_State* L);
+	// On a job's thread: the runtime that started the job has closed, so
+	// the work is to stop (InterruptPending says so too).
+	bool JobStopping();
+
 	// Pushes the table @std/task drives jobs with (require("@std/_jobs")):
 	// marker (what a waiting call yields first), done(id), pending(),
 	// completed() (how many have finished), wait(seconds?, since?) (until a

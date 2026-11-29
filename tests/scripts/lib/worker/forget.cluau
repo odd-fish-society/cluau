@@ -1,0 +1,13 @@
+// Drops every job it can name and waits with counts completed() never
+// gave: another runtime's jobs are not its to drop.
+const jobs = require("@std/_jobs")
+const worker = require("@std/worker")
+
+worker.receive()
+for (i = 1, 20000) {
+	jobs.forget(i)
+}
+jobs.wait(0.01, -1)
+jobs.wait(0.01, 2 ^ 40)
+jobs.wait(0.01, 0 / 0)
+return "forgot", jobs.pending()

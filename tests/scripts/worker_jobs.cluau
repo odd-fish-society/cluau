@@ -1,0 +1,36 @@
+// A worker's jobs go with it: the task of a terminated worker that sleeps
+// on a job stops (its thread with it), and a later worker's tasks never
+// wait on it.
+const worker = require("@std/worker")
+const fs = require("@std/fs")
+const task = require("@std/task")
+
+for (i = 1, 30) {
+	const sleeper = worker.start("lib/worker/sleeper")
+	sleeper:receive()
+	sleeper:terminate()
+	sleeper:join()
+	if (i % 10 == 0) {
+		print(worker.start("lib/worker/never"):join())
+	}
+}
+
+// A worker cannot drop this script's jobs.
+const sleeping = task.spawn(function(): string {
+	require("@std/process").sleep(0.2)
+	return "slept"
+})
+const forget = worker.start("lib/worker/forget")
+forget:send("go")
+print(forget:join())
+print(task.join(sleeping))
+
+// The threads the jobs ran on end or wait for the next job; there are not
+// one for each worker's sleep (Linux counts them in /proc).
+if (fs.exists("/proc/self/task")) {
+	task.wait(0.3)
+	const threads = #fs.list("/proc/self/task")
+	print(if (threads < 24) "threads: a few" else `threads: {threads}`)
+} else {
+	print("threads: a few")
+}

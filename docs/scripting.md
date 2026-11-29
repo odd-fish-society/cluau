@@ -2382,7 +2382,7 @@ A `Worker` is the starting script's side of it:
 | `send(value)` | sends the worker a copy of `value` (dropped once the worker has ended) |
 | `receive(seconds?): unknown` | the next value the worker sent; `nil` when `seconds` pass first, or once the worker has ended and its values are read |
 | `join(): ...` | waits for the worker to end, and returns what its script returned; an error in the worker is raised here |
-| `terminate()` | stops the worker at its next safepoint |
+| `terminate()` | stops the worker at its next safepoint; the blocking calls its tasks still wait on (a `process.sleep`, a read) stop with it |
 | `done: boolean` | the worker has ended (returned, failed or was terminated) |
 
 In the worker's own script, the module talks to the script that started it:
