@@ -1072,7 +1072,7 @@ back.
 |---|---|
 | `decode(text): {[string]: unknown}` | the document's tables and values. A malformed document, or one that defines a key or a table twice (or adds to an inline table, or gives a `[header]` to a table dotted keys made), is an error saying what and where: `toml.decode: [a] is defined twice (line 3, column 1)` |
 | `encode(value, options?): string` | a table as TOML: its values as `key = value` lines, then its tables as `[name]` sections and its arrays of tables as `[[name]]` ones. Keys are sorted, so the output is the same every run, and quoted when they are not bare. `options.multiline` writes a string holding a line break as a `"""` string |
-| `datetime(text): DateTime` | a date, a time or both from TOML text: `1979-05-27T07:32:00-08:00`, `1979-05-27 07:32:00`, `1979-05-27`, `07:32:00.5` (`time.iso`'s output is one) |
+| `datetime(text): DateTime` | a date, a time or both from TOML text: `1979-05-27T07:32:00-08:00`, `1979-05-27 07:32:00`, `1979-05-27`, `07:32:00.5` (`time.iso`'s output is one, but for an offset with seconds, `+00:17:30` in local mean time before about 1900, which TOML's offsets do not have) |
 | `array(t?)` | marks a table (or a new one) to encode as an array: an empty table is otherwise a table |
 
 Strings, booleans, arrays and tables are Luau's; integers and floats are
@@ -1082,8 +1082,10 @@ both numbers. Dates and times are `DateTime` tables, frozen, with
 kind has: `year`, `month`, `day`, `hour`, `minute`, `second` (with its
 fraction, to the nanosecond), and for an offset date-time `offset`
 (seconds east of UTC, as `time.parts` has it) and `time` (the moment, as
-`@std/time` has times). `tostring` gives one's TOML text, and two are `==`
-when that text is the same.
+`@std/time` has times). `time` is a number of seconds, which holds today's
+times to a ten-millionth of a second or so: `07:32:00.999999999Z`'s `time`
+is the next second, while its `second` keeps the nanoseconds. `tostring`
+gives one's TOML text, and two are `==` when that text is the same.
 
 ```
 const fs = require("@std/fs")
