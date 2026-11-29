@@ -59,15 +59,16 @@ for (_, entry in archive:entries()) {
 print(archive:read("a.txt"), archive:read(long))
 print("extracted", archive:extract(path.join(dir, "out")))
 print(fs.read(path.join(dir, "out", "copied.txt")), fs.read(path.join(dir, "out", long)))
+// The writer refuses a name that would escape (tar_names extracts an
+// archive made by hand that has one).
 const plain = tar.create()
-plain:add("../escape.txt", "no")
-const bytes = plain:finish()
+const refused, why = pcall(function() {
+	plain:add("../escape.txt", "no")
+})
+print("escape", refused, string.find(tostring(why), "outside the directory", 1, true) != nil)
+const bytes = plain:add("plain.txt", "yes"):finish()
 if (bytes != nil) {
 	print("plain", #bytes % 512 == 0, string.sub(bytes, 258, 262))
-	const refused, why = pcall(function() {
-		tar.fromString(bytes):extract(path.join(dir, "evil"))
-	})
-	print("escape", refused, string.find(tostring(why), "outside the directory", 1, true) != nil)
 }
 // What the system's tar makes reads too, where there is one.
 const made = process.run({ "tar", "-cf", path.join(dir, "system.tar"), "-C", dir, "source.txt" })

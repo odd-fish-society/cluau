@@ -59,14 +59,18 @@ const Field = function(block: string, from: number, length: number): string {
 	return string.match(raw, "^([^%z]*)") or ""
 }
 
-// The PAX records (`length key=value\n` ...) in a header's data.
-const Pax = function(data: string): { [string]: string } {
+// The PAX records (`length key=value\n` ...) in a header's data, or nil
+// when a record's length runs past the data.
+const Pax = function(data: string): { [string]: string }? {
 	const records: { [string]: string } = {}
 	let at = 1
 	while (at <= #data) {
 		const length = tonumber(string.match(data, "^(%d+) ", at) or "")
 		if (length == nil || length <= 0) {
 			break
+		}
+		if (at + length - 1 > #data) {
+			return nil
 		}
 		const record = string.sub(data, at, at + length - 1)
 		const key, value = string.match(record, "^%d+ ([^=]+)=(.*)\n$")
@@ -76,6 +80,29 @@ const Pax = function(data: string): { [string]: string } {
 		at += length
 	}
 	return records
+}
+
+// A name's parts as extract writes it, or what is wrong with it: absolute
+// or through "..", which would leave the directory, or with a '\\' or a ':'
+// (a separator and a drive or a stream on Windows), which are refused
+// everywhere so that an archive extracts the same on every system.
+const Parts = function(name: string): ({ string }, string?) {
+	const parts: { string } = {}
+	if (string.sub(name, 1, 1) == "/") {
+		return parts, "would be written outside the directory (its name is absolute)"
+	}
+	for (part in string.gmatch(name, "[^/]+")) {
+		if (part == "..") {
+			return parts, "would be written outside the directory (its name goes through '..')"
+		}
+		if (string.find(part, "\\", 1, true) != nil || string.find(part, ":", 1, true) != nil) {
+			return parts, "has a '\\' or ':' in its name, which Windows reads as a separator, a drive or a stream"
+		}
+		if (part != ".") {
+			table.insert(parts, part)
+		}
+	}
+	return parts, nil
 }
 
 class Archive {
@@ -147,7 +174,11 @@ class Archive {
 					longLink = long
 				}
 			} else if (typeflag == "x") {
-				pax = Pax(string.sub(self.Data, dataAt + 1, dataAt + size))
+				const records = Pax(string.sub(self.Data, dataAt + 1, dataAt + size))
+				if (records == nil) {
+					error(`tar: {what} is not a tar archive (a PAX record runs past its header's data at byte {dataAt})`, 4)
+				}
+				pax = records
 			} else if (typeflag == "g" || typeflag == "V") {
 				// global PAX records and a volume's label: nothing here uses them
 			} else {
@@ -203,7 +234,14 @@ class Archive {
 		}
 	}
 
+	function Check(fn: string) {
+		if (!self.Open) {
+			error(`archive:{fn}: the archive is closed`, 3)
+		}
+	}
+
 	function entries(): { Entry } {
+		self:Check("entries")
 		const out: { Entry } = {}
 		for (_, stored in self.Entries) {
 			table.insert(out, stored.Entry)
@@ -213,6 +251,7 @@ class Archive {
 
 	// An entry's contents (the last entry of that name, as tar has it).
 	function read(name: string): string {
+		self:Check("read")
 		for (i = #self.Entries, 1, -1) {
 			const stored = self.Entries[i]
 			if (stored.Entry.name == name) {
@@ -226,33 +265,33 @@ class Archive {
 	}
 
 	// Every file and directory under `directory`; an entry whose name would
-	// leave it is refused, and links and special files (devices, FIFOs) are
-	// left out. Returns the files written.
+	// leave it (or that cannot be written there) is refused before anything
+	// is written, and links and special files (devices, FIFOs) are left out.
+	// Returns the files written.
 	function extract(directory: string): number {
-		fs.mkdir(directory)
-		let written = 0
-		for (_, stored in self.Entries) {
+		self:Check("extract")
+		const targets: { { string } } = {}
+		for (i, stored in self.Entries) {
 			const entry = stored.Entry
 			// A NUL byte would end the name where the file is made, after
 			// the checks below have looked at all of it.
 			if (string.find(entry.name, "\0", 1, true) != nil || string.find(entry.link or "", "\0", 1, true) != nil) {
-				error(`archive:extract: {repr(entry.name)} holds a NUL byte: nothing more extracted`, 2)
+				error(`archive:extract: {repr(entry.name)} holds a NUL byte: nothing extracted`, 2)
 			}
 			if (stored.Kind == "sparse") {
-				error(`archive:extract: '{entry.name}' is a sparse file, which @std/tar does not extract: nothing more extracted`, 2)
+				error(`archive:extract: '{entry.name}' is a sparse file, which @std/tar does not extract: nothing extracted`, 2)
 			}
-			const parts: { string } = {}
-			for (part in string.gmatch(entry.name, "[^/]+")) {
-				if (part == ".." || string.find(part, "\\", 1, true) != nil || string.find(part, ":", 1, true) != nil) {
-					error(`archive:extract: '{entry.name}' would be written outside the directory: nothing more extracted`, 2)
-				}
-				if (part != ".") {
-					table.insert(parts, part)
-				}
+			const parts, problem = Parts(entry.name)
+			if (problem != nil) {
+				error(`archive:extract: '{entry.name}' {problem}: nothing extracted`, 2)
 			}
-			if (string.sub(entry.name, 1, 1) == "/") {
-				error(`archive:extract: '{entry.name}' would be written outside the directory: nothing more extracted`, 2)
-			}
+			targets[i] = parts
+		}
+		fs.mkdir(directory)
+		let written = 0
+		for (i, stored in self.Entries) {
+			const entry = stored.Entry
+			const parts = targets[i]
 			if (#parts > 0 && (stored.Kind == "file" || stored.Kind == "directory")) {
 				const target = path.join(directory, table.unpack(parts))
 				if (stored.Kind == "directory") {
@@ -270,6 +309,7 @@ class Archive {
 	function close() {
 		self.Data = ""
 		self.Entries = {}
+		self.Open = false
 	}
 }
 
@@ -328,25 +368,41 @@ class Writer {
 	Gzip: boolean = false
 	Parts: { string } = {}
 	Finished: boolean = false
+	// The names added, as extract writes them (a/./b and a/b are one).
+	Names: { [string]: boolean } = {}
 
 	function Init(target: string, gzip: boolean) {
 		self.Path = target
 		self.Gzip = gzip
 	}
 
-	function Add(name: string, data: string, typeflag: string, mode: unknown) {
+	// Refused as zip's writer refuses them: a name extract would refuse, and
+	// a name already in the archive.
+	function Add(fn: string, name: string, data: string, typeflag: string, mode: unknown) {
 		if (self.Finished) {
-			error("writer: the archive is finished", 3)
+			error(`writer:{fn}: the archive is finished`, 3)
 		}
 		if (type(mode) != "number" || mode != math.floor(mode) || mode < 0 || mode > Largest(8)) {
-			error(`writer: the mode {repr(mode)} is not a whole number from 0 to 0o7777777 (0644 is 420)`, 3)
+			error(`writer:{fn}: the mode {repr(mode)} is not a whole number from 0 to 2097151 (octal 7777777; tonumber("644", 8) is 420)`, 3)
 		}
 		if (#data > Largest(12)) {
-			error(`writer: '{name}' is too large for a tar entry`, 3)
+			error(`writer:{fn}: '{name}' is too large for a tar entry`, 3)
 		}
 		if (string.find(name, "\0", 1, true) != nil) {
-			error(`writer: the name {repr(name)} holds a NUL byte`, 3)
+			error(`writer:{fn}: the name {repr(name)} holds a NUL byte`, 3)
 		}
+		const parts, problem = Parts(name)
+		if (problem != nil) {
+			error(`writer:{fn}: '{name}' {problem}`, 3)
+		}
+		if (#parts == 0) {
+			error(`writer:{fn}: an entry has a name`, 3)
+		}
+		const key = table.concat(parts, "/")
+		if (self.Names[key]) {
+			error(`writer:{fn}: the archive has an entry '{name}' already`, 3)
+		}
+		self.Names[key] = true
 		table.insert(self.Parts, Header(name, #data, typeflag, mode :: number, math.floor(os.time())))
 		table.insert(self.Parts, data)
 		table.insert(self.Parts, string.rep("\0", (512 - #data % 512) % 512))
@@ -354,22 +410,25 @@ class Writer {
 
 	function add(name: string, data: string | buffer, options: { mode: number? }?): Writer {
 		const bytes = if (type(data) == "buffer") buffer.tostring(data) else data :: string
-		self:Add(name, bytes, "0", if (options != nil && options.mode != nil) options.mode else 420)
+		self:Add("add", name, bytes, "0", if (options != nil && options.mode != nil) options.mode else 420)
 		return self
 	}
 
 	function addFile(name: string, file: string, options: { mode: number? }?): Writer {
-		self:Add(name, fs.read(file), "0", if (options != nil && options.mode != nil) options.mode else 420)
+		self:Add("addFile", name, fs.read(file), "0", if (options != nil && options.mode != nil) options.mode else 420)
 		return self
 	}
 
 	function addDirectory(name: string): Writer {
-		self:Add(if (string.sub(name, -1) == "/") name else name .. "/", "", "5", 493)
+		self:Add("addDirectory", if (string.sub(name, -1) == "/") name else name .. "/", "", "5", 493)
 		return self
 	}
 
 	// Writes the archive to its path (or returns it, with no path).
 	function finish(): string? {
+		if (self.Finished) {
+			error("writer:finish: the archive is finished", 2)
+		}
 		self.Finished = true
 		table.insert(self.Parts, string.rep("\0", 1024))
 		let archive = table.concat(self.Parts)

@@ -2129,16 +2129,24 @@ bytes. The same calls as `@std/zip`:
 
 An `Archive` has `entries()` (each `{ name, size, directory, link, mode,
 modified }`; `link` is a link's target), `read(name)`, `extract(directory)`
-(refusing an entry that would land outside it or whose name holds a NUL
-byte; links, devices and FIFOs are left out; the files are written with
-the usual permissions, not the archive's modes) and `close()`. A GNU
-sparse file is listed with its real name and size, but `read` and
-`extract` refuse it. Data that is not an archive (shorter than a header, a
-header that does not check, an archive cut short, a PAX size that is not
-a whole number) is an error; an empty archive has no entries. A `Writer`
-has `add(name, data, options?)`, `addFile(name, path, options?)`
-(`options.mode`, 0644 by default: a whole number from 0 to 0o7777777),
-`addDirectory(name)` and `finish()`.
+(links, devices and FIFOs are left out; the files are written with the
+usual permissions, not the archive's modes) and `close()`, after which the
+others are errors. `extract` checks every name before it writes anything,
+and refuses the archive when one would land outside the directory
+(absolute, or through `..`), holds a NUL byte, or has a `\` or a `:` in it
+(`logs/12:00.txt`): Windows reads those as a separator, a drive or a
+stream, so they are refused on every system, and an archive extracts the
+same everywhere. A GNU sparse file is listed with its real name and size,
+but `read` and `extract` refuse it. Data that is not an archive (shorter
+than a header, a header that does not check, an archive cut short, a PAX
+size that is not a whole number, a PAX record longer than its header's
+data) is an error; an empty archive has no entries. A `Writer` has
+`add(name, data, options?)`, `addFile(name, path, options?)`
+(`options.mode`, 420 by default, which is octal 644: a whole number from 0
+to 2097151, octal 7777777; `tonumber("644", 8)` gives 420),
+`addDirectory(name)` and `finish()`. As with `@std/zip`, a name `extract`
+would refuse, and a name already in the archive (`a/./b` is `a/b`), are
+errors, and a finished writer takes no more calls.
 
 ### `@std/sqlite`
 

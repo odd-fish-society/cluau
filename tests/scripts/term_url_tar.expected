@@ -35,8 +35,8 @@ entry	158 characters	8	false
 first	far down
 extracted	3
 from a file	far down
-plain	true	ustar
 escape	false	true
+plain	true	ustar
 system tar	from a file
 false	tar: the data is not a tar archive (a header's checksum does not match at byte 0)
 false	tar: the data is not a gzip-compressed tar archive (the data is not gzip)

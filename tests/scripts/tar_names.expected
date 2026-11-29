@@ -1,0 +1,28 @@
+"../evil"	false	tar_names.cluau:17: writer:add: '../evil' would be written outside the directory (its name goes through '..')
+"a/../../evil"	false	tar_names.cluau:17: writer:add: 'a/../../evil' would be written outside the directory (its name goes through '..')
+"/abs"	false	tar_names.cluau:17: writer:add: '/abs' would be written outside the directory (its name is absolute)
+"a\\b"	false	tar_names.cluau:17: writer:add: 'a\b' has a '\' or ':' in its name, which Windows reads as a separator, a drive or a stream
+"logs/12:00.txt"	false	tar_names.cluau:17: writer:add: 'logs/12:00.txt' has a '\' or ':' in its name, which Windows reads as a separator, a drive or a stream
+""	false	tar_names.cluau:17: writer:add: an entry has a name
+"./"	false	tar_names.cluau:17: writer:add: an entry has a name
+false	tar_names.cluau:21: writer:add: the archive has an entry './a.txt' already
+false	tar_names.cluau:24: writer:add: the archive has an entry 'd' already
+false	tar_names.cluau:27: writer:add: the archive has an entry 'd/a.txt' already
+2048
+false	tar_names.cluau:33: writer:finish: the archive is finished
+false	tar_names.cluau:36: writer:add: the archive is finished
+1
+false	tar_names.cluau:44: archive:entries: the archive is closed
+false	tar_names.cluau:47: archive:read: the archive is closed
+false	tar_names.cluau:50: archive:extract: the archive is closed
+false	tar_names.cluau:72: archive:extract: 'logs/12:00.txt' has a '\' or ':' in its name, which Windows reads as a separator, a drive or a stream: nothing extracted
+first written	false
+false	tar_names.cluau:72: archive:extract: 'a\b.txt' has a '\' or ':' in its name, which Windows reads as a separator, a drive or a stream: nothing extracted
+first written	false
+false	tar_names.cluau:72: archive:extract: '../up.txt' would be written outside the directory (its name goes through '..'): nothing extracted
+first written	false
+false	tar_names.cluau:72: archive:extract: '/abs.txt' would be written outside the directory (its name is absolute): nothing extracted
+first written	false
+false	tar: the data is not a tar archive (a PAX record runs past its header's data at byte 512)
+y
+exit: 0

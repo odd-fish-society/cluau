@@ -1,0 +1,81 @@
+// @std/tar: the writer refuses the names zip's does (one extract would
+// refuse, one already in the archive), a finished writer and a closed
+// archive refuse more calls, extract checks every name before it writes
+// anything (and says why a ':' or '\' is refused), and a PAX record that
+// runs past its header's data is an error.
+const fs = require("@std/fs")
+const path = require("@std/path")
+const tar = require("@std/tar")
+
+const dir = fs.tempFile("cluau-tar-names")
+fs.remove(dir)
+fs.mkdir(dir)
+
+// The writer.
+for (_, name in { "../evil", "a/../../evil", "/abs", "a\\b", "logs/12:00.txt", "", "./" }) {
+	print(repr(name), pcall(function() {
+		tar.create():add(name, "x")
+	}))
+}
+print(pcall(function() {
+	tar.create():add("a.txt", "1"):add("./a.txt", "2")
+}))
+print(pcall(function() {
+	tar.create():addDirectory("d"):add("d", "file")
+}))
+print(pcall(function() {
+	tar.create():add("d/a.txt", "1"):addDirectory("d"):add("d//b.txt", "2"):add("d/a.txt", "3")
+}))
+const writer = tar.create()
+writer:add("one.txt", "1")
+print(#(writer:finish() :: string))
+print(pcall(function() {
+	writer:finish()
+}))
+print(pcall(function() {
+	writer:add("two.txt", "2")
+}))
+
+// A closed archive.
+const archive = tar.fromString(tar.create():add("one.txt", "1"):finish() :: string)
+print(#archive:entries())
+archive:close()
+print(pcall(function() {
+	archive:entries()
+}))
+print(pcall(function() {
+	archive:read("one.txt")
+}))
+print(pcall(function() {
+	archive:extract(path.join(dir, "closed"))
+}))
+
+// Archives made by hand: extract refuses them before it writes anything.
+const Pad = function(text: string, width: number): string {
+	return string.sub(text, 1, width) .. string.rep("\0", width - math.min(#text, width))
+}
+const Entry = function(name: string, data: string, typeflag: string?): string {
+	const header = Pad(name, 100) .. string.format("%07o\0%07o\0%07o\0%011o\0%011o\0", 420, 0, 0, #data, 1600000000) .. "        "
+		.. (typeflag or "0") .. Pad("", 100) .. "ustar\00000" .. Pad("", 80) .. Pad("", 155) .. Pad("", 12)
+	let sum = 0
+	for (i = 1, 512) {
+		sum += string.byte(header, i)
+	}
+	return string.sub(header, 1, 148) .. string.format("%06o\0 ", sum) .. string.sub(header, 157) .. data
+		.. string.rep("\0", (512 - #data % 512) % 512)
+}
+const kEnd = string.rep("\0", 1024)
+
+for (_, name in { "logs/12:00.txt", "a\\b.txt", "../up.txt", "/abs.txt" }) {
+	const target = path.join(dir, "out")
+	print(pcall(function() {
+		tar.fromString(Entry("first.txt", "1") .. Entry(name, "2") .. kEnd):extract(target)
+	}))
+	print("first written", fs.exists(path.join(target, "first.txt")))
+}
+
+// A PAX record whose length runs past the header's data.
+print(pcall(tar.fromString, Entry("PaxHeader", "999 path=x\n", "x") .. Entry("x", "") .. kEnd))
+print(tar.fromString(Entry("PaxHeader", "10 path=y\n", "x") .. Entry("x", "") .. kEnd):entries()[1].name)
+
+fs.remove(dir, true)
