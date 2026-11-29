@@ -337,6 +337,10 @@ namespace cluau::detail {
 					token.Kind = TokenKind::Name;
 					while (m_Pos < m_Src.size() && IsNameChar(At()))
 						Advance();
+					// A byte order mark anywhere but the very start is not
+					// part of a name (Luau would refuse it as a character).
+					if (m_Src.substr(token.Begin, m_Pos - token.Begin).find("\xEF\xBB\xBF") != std::string_view::npos)
+						Error(token, "a byte order mark (U+FEFF) may only be the file's first character");
 					return;
 				}
 				if (std::isdigit((unsigned char)c) || (c == '.' && std::isdigit((unsigned char)At(1))))

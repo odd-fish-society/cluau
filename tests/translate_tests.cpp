@@ -948,6 +948,11 @@ TEST("sources: a UTF-8 byte order mark is not code")
 	CHECK_EQ(r.Map.ToLuau({ 0, 11 }).Col, 10);
 	CHECK_EQ(Formatted("\xEF\xBB\xBF  let x = 1\n"), std::string("\xEF\xBB\xBFlet x = 1\n"));
 	CHECK_EQ(Formatted("\xEF\xBB\xBFif (a) {\nf()\n}\n"), std::string("\xEF\xBB\xBFif (a) {\n\tf()\n}\n"));
+	// Anywhere else it is a mistake, not code: the formatter leaves the text
+	// alone (it would otherwise move the mark to the start, where it is one).
+	CHECK(HasError(cluau::Translate(" \xEF\xBB\xBFprint(1)\n"), "byte order mark"));
+	CHECK(HasError(cluau::Translate("let a\xEF\xBB\xBF = 1\n"), "byte order mark"));
+	CHECK(cluau::Format(" \xEF\xBB\xBF").HasErrors());
 }
 
 TEST("diagnostics: the first fifty, and how many more")
