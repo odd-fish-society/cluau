@@ -1,0 +1,31 @@
+5MUD	{"foo":"bar"}
+K3WX	{"foo":"bar"}
+4MUZ	{"foo":"bar"}
+Q5MG	{}
+6CA3	[]
+VJP3/01	{"k":{"k":"v"}}
+Y79Y/001	{"bar":1,"foo":"\t\n"}
+Y79Y/002	[["foo"]]
+DK95/01	{"foo":"bar baz"}
+DK95/02	{"foo":"bar baz"}
+indented lines	{"flow":["a","b","c"],"nested":[{"x":1,"y":2}],"quoted":"a b"}
+a closing bracket indented less	{"lines":["one","two"],"map":{"a":1}}
+top level	["a","b"]
+1024-character keys	1	2
+ZXT5	yaml.decode: expected ',' or ']' in a flow sequence, found ':' (line 2, column 3)
+tab in a block	yaml.decode: a tab in the indentation (YAML indents with spaces) (line 2, column 1)
+QB6E	yaml.decode: a quoted string's lines are indented more than the key or item it is the value of (at least 1 space here) (line 3, column 1)
+9C9N	yaml.decode: a flow collection's lines are indented more than the key or item it is the value of (at least 1 space here) (line 3, column 1)
+VJP3/00	yaml.decode: a flow collection's lines are indented more than the key or item it is the value of (at least 1 space here) (line 2, column 1)
+Y79Y/000	yaml.decode: a tab where a block scalar's lines are indented (YAML indents with spaces) (line 2, column 1)
+Y79Y/003	yaml.decode: a flow collection's lines are indented more than the key or item it is the value of (at least 1 space here) (line 2, column 2)
+an item's flow lines	yaml.decode: a flow collection's lines are indented more than the key or item it is the value of (at least 1 space here) (line 2, column 1)
+a nested key's flow lines	yaml.decode: a flow collection's lines are indented more than the key or item it is the value of (at least 3 spaces here) (line 3, column 3)
+a 1025-character key	yaml.decode: a key without '? ' before it is 1024 characters at most (write a longer one after '? ') (line 1, column 1)
+a 1025-character key in a sequence	yaml.decode: a key without '? ' before it is 1024 characters at most (write a longer one after '? ') (line 1, column 2)
+a 1025-character key in a block entry	yaml.decode: a key without '? ' before it is 1024 characters at most (write a longer one after '? ') (line 1, column 3)
+k: "a\uFFFEb\uFFFF"
+lines: "x\ny\uFFFF\n"
+
+true	true
+exit: 0

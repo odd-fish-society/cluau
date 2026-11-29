@@ -1183,7 +1183,8 @@ fs.write("config.yaml", yaml.encode(config))
 - `encode` quotes a string that would read as something else here or in
   YAML 1.1 (`"yes"`, `"1.0"`, `"null"`, `"012"`, `"12:30"`), one with spaces
   at either end, `: ` or ` #` in it, or an indicator first (`"- x"`,
-  `"&a"`), and writes control characters as escapes. An empty table is
+  `"&a"`), and writes control characters (and the noncharacters U+FFFE
+  and U+FFFF, which YAML text cannot hold) as escapes. An empty table is
   `{}` unless `json.array` marks it; a table met twice is written twice (no
   anchors).
 - What `encode` cannot write is an error naming where it is: a function or
@@ -1194,13 +1195,19 @@ fs.write("config.yaml", yaml.encode(config))
   escapes (tabs and line breaks aside). Line breaks may be `\r\n` or `\r`,
   read as `\n`, and a byte order mark at the start is passed over.
   Collections nest up to 1000 deep. Indentation is spaces; a tab may
-  separate a value from its indicator (`key:<tab>value`).
+  separate a value from its indicator (`key:<tab>value`), and a top-level
+  flow collection from the start of its line. In a block, the lines of a
+  flow collection or a quoted string after its first are indented more
+  than the key or item it is the value of (`k: [a,\nb]` is an error), and
+  a line of a block scalar is not indented with tabs. A key without `? `
+  before it is 1024 characters at most, as YAML has it.
 - Where libyaml (and so PyYAML) and the 1.2 rules differ, this follows the
-  rules, but for two cases it reads as libyaml does: a block scalar's
+  rules, but for three cases it reads as libyaml does: a block scalar's
   indentation indicator at the top level counts from column 0 (`--- |2`
-  is indented two spaces), and a leading empty line with more spaces than
+  is indented two spaces), a leading empty line with more spaces than
   a block scalar's first line sets its indentation rather than being an
-  error. A block collection does not start on the line of `---`
+  error, and the `]` or `}` that closes a flow collection in a block may
+  be indented less than its other lines (`k: [\n  a,\n]`). A block collection does not start on the line of `---`
   (`--- a: b` is an error, as in libyaml).
 
 ### `@std/time`

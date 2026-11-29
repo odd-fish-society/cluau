@@ -1,0 +1,50 @@
+// @std/yaml against cases of the YAML test suite (named by their ids): a
+// JSON-like key before a line break and ':', a tab before a top-level flow
+// collection, the indentation of a flow collection's or a quoted string's
+// lines in a block, tabs in a block scalar, long implicit keys; and the
+// noncharacters U+FFFE and U+FFFF written as escapes.
+const json = require("@std/json")
+const yaml = require("@std/yaml")
+
+function Try(name: string, text: string) {
+	const ok, value = pcall(yaml.decode, text)
+	print(name, if (ok) json.encode(value) else value)
+}
+
+// Read.
+Try("5MUD", "---\n{ \"foo\"\n  :bar }\n")
+Try("K3WX", "---\n{ \"foo\" # comment\n  :bar }\n")
+Try("4MUZ", "{\"foo\"\n: \"bar\"}\n")
+Try("Q5MG", "\t{}")
+Try("6CA3", "\t[\n\t]\n")
+Try("VJP3/01", "k: {\n k\n :\n v\n }\n")
+Try("Y79Y/001", "foo: |\n \t\nbar: 1\n")
+Try("Y79Y/002", "- [\n\t\n foo\n ]\n")
+Try("DK95/01", "foo: \"bar\n\tbaz\"\n")
+Try("DK95/02", "foo: \"bar\n  \tbaz\"\n")
+Try("indented lines", "flow: [a,\n b,\n c]\nquoted: \"a\n b\"\nnested:\n  - {x: 1,\n     y: 2}\n")
+Try("a closing bracket indented less", "lines: [\n  one,\n  two,\n]\nmap: {\n  a: 1\n}\n")
+Try("top level", "[a,\nb]\n")
+const long = yaml.decode(string.rep("k", 1024) .. ": 1\n" .. string.rep("é", 1024) .. ": 2\n") :: { [string]: unknown }
+print("1024-character keys", long[string.rep("k", 1024)], long[string.rep("é", 1024)])
+
+// Refused.
+Try("ZXT5", "[ \"key\"\n  :value ]\n")
+Try("tab in a block", "a:\n\t{}\n")
+Try("QB6E", "---\nquoted: \"a\nb\nc\"\n")
+Try("9C9N", "---\nflow: [a,\nb,\nc]\n")
+Try("VJP3/00", "k: {\nk\n:\nv\n}\n")
+Try("Y79Y/000", "foo: |\n\t\nbar: 1\n")
+Try("Y79Y/003", "- [\n\tfoo,\n foo\n ]\n")
+Try("an item's flow lines", "- [a,\nb]\n")
+Try("a nested key's flow lines", "a:\n  b: [1,\n  2]\n")
+Try("a 1025-character key", string.rep("k", 1025) .. ": 1")
+Try("a 1025-character key in a sequence", "[" .. string.rep("k", 1025) .. ": 1]")
+Try("a 1025-character key in a block entry", "- " .. string.rep("k", 1025) .. ": 1")
+
+// U+FFFE and U+FFFF are written as escapes, and read back.
+const odd = { k = "a\u{FFFE}b\u{FFFF}", lines = "x\ny\u{FFFF}\n" }
+const text = yaml.encode(odd)
+print(text)
+const back = yaml.decode(text) :: { k: string, lines: string }
+print(back.k == odd.k, back.lines == odd.lines)

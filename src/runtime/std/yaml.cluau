@@ -140,6 +140,10 @@ let indentEnd = 1
 let blankEnd = 1
 let flow = 0
 let depth = 0
+// In a block, the lines of a flow collection or a quoted string after its
+// first are indented more than the key or item it is the value of: this
+// many spaces at least (0 at the top level, where any indentation will do).
+let flowMin = 0
 let nodes = 0
 let aliased = 0
 let anchors: { [string]: Anchor } = {}
@@ -191,6 +195,18 @@ function SkipWhite() {
 	pos = (last :: number) + 1
 }
 
+// A line of a flow collection or a quoted string (starting at `start`)
+// whose content is at `at`: indented as flowMin says. (A quoted string's
+// line may be indented with tabs, as the YAML test suite reads it.)
+function Indented(what: string, start: number, at: number) {
+	if (flowMin > 0 && at <= len) {
+		const _, spaces = string.find(src, if (what == "quoted string") "^[ \t]*" else "^ *", start)
+		if ((spaces :: number) - start + 1 < flowMin) {
+			Fail(`a {what}'s lines are indented more than the key or item it is the value of (at least {flowMin} {if (flowMin == 1) "space" else "spaces"} here)`, at)
+		}
+	}
+}
+
 // Spaces, comments and line breaks, up to the next content. Whether that
 // content is the first on its line (which a block collection must be,
 // but for the compact forms "- - a" and "- a: 1").
@@ -220,13 +236,21 @@ function SkipBlank(): boolean {
 		indentEnd = (spaces :: number) + 1
 		blankEnd = (white :: number) + 1
 	}
+	// (A line that closes a collection may be indented less, as libyaml
+	// reads it.)
+	const first = string.byte(src, pos)
+	if (flow > 0 && blankEnd >= pos && first != kClose && first != kBraceClose) {
+		Indented("flow collection", lineStart, pos)
+	}
 	if (indentEnd >= pos) {
 		return true
 	}
 	if (blankEnd < pos) {
 		return false
 	}
-	if (flow == 0 && pos <= len) {
+	// A tab may separate a top-level flow collection from the line's start
+	// (there is no indentation to take it for).
+	if (flow == 0 && pos <= len && !(depth == 0 && (first == kBrace || first == kOpen))) {
 		Fail("a tab in the indentation (YAML indents with spaces)", indentEnd)
 	}
 	return true
@@ -435,6 +459,7 @@ function Fold(out: { string }, at: number) {
 	if (pos > len) {
 		Fail("a quoted string has no closing quote", at)
 	}
+	Indented("quoted string", lineStart, pos)
 	table.insert(out, if (breaks == 1) " " else string.rep("\n", breaks - 1))
 }
 
@@ -520,6 +545,7 @@ function DoubleQuoted(): string {
 					}
 					SkipWhite()
 				}
+				Indented("quoted string", lineStart, pos)
 			} else if (pos > len) {
 				break
 			} else {
@@ -616,6 +642,9 @@ function Plain(n: number): string {
 				more = (spaces :: number) - next + 1 > n
 			} else {
 				more = !IsFlowIndicator(c)
+				if (more) {
+					Indented("flow collection", next, q)
+				}
 			}
 			if (more && c == kColon) {
 				const nx = string.byte(src, q + 1)
@@ -726,6 +755,11 @@ function BlockScalar(n: number): string {
 			pos = (spaces :: number) + 2
 			lineStart = pos
 		} else if (count < indent || (indent == 0 && AtMarker())) {
+			// A line of spaces and tabs, the tabs where the scalar's lines are
+			// indented: not an empty line of it, nor anything after it.
+			if (string.find(src, "^ *\t[ \t]*\n", pos) != nil || string.find(src, "^ *\t[ \t]*$", pos) != nil) {
+				Fail("a tab where a block scalar's lines are indented (YAML indents with spaces)", (spaces :: number) + 1)
+			}
 			break
 		} else {
 			const textStart = pos + indent
@@ -1019,6 +1053,7 @@ function FlowSequence(): { unknown } {
 				if (lineStart != line) {
 					Fail("a key and its ':' are on one line", itemAt)
 				}
+				KeyLength(itemAt)
 				pos += 1
 				FlowBlank(at, "sequence")
 				const pair: Table = {}
@@ -1070,10 +1105,11 @@ function FlowMapping(): Table {
 			FlowBlank(at, "mapping")
 		}
 		const key: unknown, kind: Kind = FlowPart()
-		const ended = pos
 		FlowBlank(at, "mapping")
 		let value: unknown = kNull
-		if (ValueIndicator(IsJsonLike(kind) && pos == ended)) {
+		// After a quoted key or a flow collection, the ':' may follow at once
+		// (`{"a":b}`), on the same line or after a line break or comment.
+		if (ValueIndicator(IsJsonLike(kind))) {
 			pos += 1
 			FlowBlank(at, "mapping")
 			value = FlowPart()
@@ -1142,9 +1178,18 @@ function KeyFollows(): boolean {
 	return string.byte(src, pos) == kColon && IsBlank(string.byte(src, pos + 1))
 }
 
+// An implicit key (one with no '? ' before it) that started at `start`,
+// before its ':' at `pos`: 1024 characters at most, as YAML has it.
+function KeyLength(start: number) {
+	if (pos - start > 1024 && (utf8.len(string.sub(src, start, pos - 1)) or 0) > 1024) {
+		Fail("a key without '? ' before it is 1024 characters at most (write a longer one after '? ')", start)
+	}
+}
+
 // The key of a `key: value` entry of a block mapping at column `c`, which
 // ends on its own line with the ':' (`pos` left at it).
 function ImplicitKey(c: number): unknown {
+	const start = pos
 	let props: Props? = nil
 	let ch = string.byte(src, pos)
 	if (ch == kAmpersand || ch == kBang) {
@@ -1179,6 +1224,7 @@ function ImplicitKey(c: number): unknown {
 	if (lineStart != line) {
 		Fail("a key and its ':' are on one line", at)
 	}
+	KeyLength(start)
 	return Key(Finish(props, raw, kind, at), at)
 }
 
@@ -1316,7 +1362,9 @@ function BlockNode(n: number, compact: boolean, atN: boolean): unknown {
 		Fail("a mapping entry has no key before its ':'")
 	}
 	const line = lineStart
+	flowMin = n + 1
 	const raw: unknown, kind: Kind = Head(n)
+	flowMin = 0
 	if (KeyFollows()) {
 		if (kind == "seq" || kind == "map") {
 			Fail("a key is a scalar: a sequence or mapping as a key (a complex key) is not supported", at)
@@ -1324,6 +1372,7 @@ function BlockNode(n: number, compact: boolean, atN: boolean): unknown {
 		if (lineStart != line) {
 			Fail("a key and its ':' are on one line", at)
 		}
+		KeyLength(if (inner != nil) inner.at else at)
 		if (!collection) {
 			Fail("a block mapping starts on a line of its own, not on the line of a key ('a: b: c') or of ---", pos)
 		}
@@ -1462,6 +1511,7 @@ function Read(text: string, single: boolean): (boolean, unknown) {
 	measured = 0
 	flow = 0
 	depth = 0
+	flowMin = 0
 	nodes = 0
 	aliased = 0
 	const ok, result = pcall(Stream, single)
@@ -1591,10 +1641,12 @@ function NumberText(n: number): string {
 }
 
 // Characters past ASCII a double-quoted string writes as escapes: the C1
-// controls, the line and paragraph separators and the byte order mark.
+// controls, the line and paragraph separators, the byte order mark and the
+// noncharacters U+FFFE and U+FFFF (which YAML does not allow written as
+// they are).
 function Unprintable(text: string): boolean {
 	return string.find(text, "\194[\128-\159]") != nil || string.find(text, "\226\128[\168\169]") != nil
-		|| string.find(text, "\239\187\191") != nil
+		|| string.find(text, "\239\187\191") != nil || string.find(text, "\239\191[\190\191]") != nil
 }
 
 // Characters a double-quoted string writes as escapes: those and the C0
@@ -1615,6 +1667,7 @@ function Quoted(text: string): string {
 		})
 		escaped = string.gsub(string.gsub(escaped, "\226\128\168", "\\L"), "\226\128\169", "\\P")
 		escaped = string.gsub(escaped, "\239\187\191", "\\uFEFF")
+		escaped = string.gsub(string.gsub(escaped, "\239\191\190", "\\uFFFE"), "\239\191\191", "\\uFFFF")
 	}
 	return "\"" .. escaped .. "\""
 }
