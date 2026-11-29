@@ -1243,6 +1243,23 @@ TEST("x++ and x--: statements right after their variable")
 	CHECK(HasError(cluau::Translate("a++ + 1"), "++ is a statement, not a value"));
 }
 
+TEST("optional chains and ??: the text grows in proportion to a long chain")
+{
+	std::string chain = "local x = f()", coalesce = "local x = f()?.a?.b";
+	for (int step = 0; step < 1000; step++)
+	{
+		chain += "?.a";
+		coalesce += " ?? f()?.a?.b";
+	}
+	const cluau::TranslateResult a = cluau::Translate(chain), b = cluau::Translate(coalesce);
+	CHECK(!a.HasErrors() && !b.HasErrors());
+	CHECK(a.Luau.size() < 150 * 1000);
+	CHECK(b.Luau.size() < 500 * 1000);
+	// Each step after the first reads the value so far from the function before.
+	CHECK(Luau("local x = f()?.a?.b").find("__cluau_chain(f(), function(__cluau_v: typeof(assert(f()))) return __cluau_chain(__cluau_v.a, "
+										 "function(__cluau_v_2: typeof(assert(__cluau_v.a))) return __cluau_v_2.b end) end)") != std::string::npos);
+}
+
 TEST("optional chains: a ( starting a line after a value is ambiguous")
 {
 	CHECK(HasError(cluau::Translate("y\n(a)?.b()"), "ambiguous: this ( could call what the line before ends with"));

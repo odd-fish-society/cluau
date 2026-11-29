@@ -3992,6 +3992,7 @@ namespace cluau {
 			// else is evaluated once, by __cluau_chain.
 			void Chains()
 			{
+				std::map<size_t, ChainRun> runs; // by their last token
 				for (size_t q = 0; q < m_Toks.size(); q++)
 				{
 					if (!IsChainStep(q) || m_Skip[q])
@@ -4059,11 +4060,53 @@ namespace cluau {
 					// The function's parameter has the value's type without nil
 					// (assert's), so what the chain reads from it is checked.
 					m_Helpers |= kHelperChain;
+					// A step right after the one before in the same chain (`f()?.a?.b`)
+					// is a chain in that one's function, whose parameter holds the
+					// value so far: each step's type is then read from the
+					// parameter before it, not from the whole chain so far again.
+					if (auto found = runs.find(PrevSig(q)); found != runs.end() && found->second.Start == start)
+					{
+						ChainRun run = std::move(found->second);
+						runs.erase(found);
+						const std::string param = "__cluau_v_" + std::to_string(++run.Depth);
+						Generate(run.Step, run.Head + "__cluau_chain(" + run.Param);
+						run.Head = ", function(" + param + ": typeof(assert(" + TranslateText(run.Param + CodeText(run.Step + 1, q), true) + "))) return ";
+						Generate(q, run.Head + param);
+						run.Param = param;
+						run.Step = q;
+						run.Last = last;
+						runs[last] = std::move(run);
+						continue;
+					}
+					ChainRun added;
+					added.Start = start;
+					added.Step = q;
+					added.Last = last;
+					added.Head = ", function(__cluau_v: typeof(assert(" + TypeValue(start, q) + "))) return ";
 					AddBefore(Sig(start), "__cluau_chain(");
-					Generate(q, ", function(__cluau_v: typeof(assert(" + TypeValue(start, q) + "))) return __cluau_v");
-					AddAfter(last, " end)", Sig(start));
+					Generate(q, added.Head + added.Param);
+					runs[last] = std::move(added);
+				}
+				for (const auto& entry : runs)
+				{
+					std::string ends;
+					for (int n = 0; n < entry.second.Depth; n++)
+						ends += " end)";
+					AddAfter(entry.second.Last, ends, Sig(entry.second.Start));
 				}
 			}
+
+			// Optional chain steps read one after another, each in the function
+			// of the one before (Chains).
+			struct ChainRun
+			{
+				size_t Start = 0; // the chain's value's first token
+				size_t Step = 0;  // the last step's `?`
+				size_t Last = 0;  // the last step's last token
+				int Depth = 1;
+				std::string Param = "__cluau_v"; // the last step's function's parameter
+				std::string Head;                // the last step's text before what its function returns
+			};
 
 			// A `??`'s left side: back to where its expression starts (`??`
 			// binds more loosely than any other operator).
@@ -4192,7 +4235,15 @@ namespace cluau {
 					// is typed as the left side without nil or the right side
 					// (typeof does not evaluate them again).
 					const size_t right = Sig(op + 1);
-					const std::string type = ") :: typeof(assert(" + TypeValue(start, op) + ")) | typeof(" + TypeValue(right, last + 1) + "))";
+					// The right side of a ?? before it, all of it (`a ?? b ?? c`): its
+					// value is typed by that one's, which reads this one's sides
+					// again (each ?? typing all the ones after it would make the
+					// text grow as their square).
+					const size_t outer = PrevSig(Sig(start));
+					const bool typedOutside = outer != Sig(start) && m_Toks[outer].Is("??") && !m_Skip[outer] && CoalesceEnd(outer) == last &&
+						CoalesceStart(outer) != npos && !IsPath(CoalesceStart(outer), outer) && !HasVarargs(outer, last);
+					const std::string type = typedOutside ? std::string("))")
+														  : ") :: typeof(assert(" + TypeValue(start, op) + ")) | typeof(" + TypeValue(right, last + 1) + "))";
 					const Token& r = m_Toks[right];
 					const bool literal = right == last && (r.Kind == TokenKind::Number || r.Kind == TokenKind::String ||
 															  r.Kind == TokenKind::LongString || r.Is("true") || r.Is("false") || r.Is("nil"));
