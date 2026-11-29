@@ -1648,6 +1648,8 @@ answers each request.
 |---|---|
 | `serve(options, handler): Server` | serves `handler` and returns at once; `options.host` (`"127.0.0.1"` by default: this machine only), `options.port` (8080; 0 for any free one), `options.tls` (`{ certFile, keyFile }`), `options.maxBody` (16 MiB), `options.idle` (seconds a connection may wait for its next request, and each wait while reading or writing one, 60), `options.headTimeout` (seconds a request's head, its request line and headers, may take in all from its first byte, 30; 0: no limit; a client that sends a byte now and then is answered 408). The `Server` has `host`, `port` and `close()` (which stops taking connections and closes those waiting for a request; a request under way is finished) |
 | `router(): Router` | routes by method and path: `get`, `post`, `put`, `delete` and `route(method, pattern, handler)` (each returns the router, to chain), and `handler()` for `serve`. A pattern's parts are literal, `:name` (in `request.params.name`) or `*` (the rest, in `request.params["*"]`). The path is split at its `/`s before it is decoded, so `/users/a%2Fb` has the one part `a/b` |
+| `router:handle(request): Answer` | what the router's handler answers: the first route whose method and pattern match the request (a `GET` route answers `HEAD` too), with `request.params` set; a 405 when routes match the path but not the method; `nil` (404) when none match. For a handler that routes some requests and answers others itself |
+| `request.socket` | the connection the request came on (a `@std/net` `Socket`); the server goes on reading and writing it after the handler answers |
 | `files(directory): Handler` | serves the files under `directory` (`index.html` for a directory, the content type by extension), each sent as it is read; a path that would leave the directory, or holds a NUL, is refused, and hidden files (a part starting with `.`: `.git`, `.env`) are not found. A symbolic link inside `directory` is followed only to a file that is itself inside `directory` |
 | `upgrade(request, fn): Answer` | answers a WebSocket request: `fn` gets the connection (a `@std/websocket` `WebSocket`), and the connection ends when `fn` returns. A request that is not a WebSocket one as RFC 6455 has it (a `GET` of HTTP/1.1 with `Upgrade: websocket`, `Connection: Upgrade` and a `Sec-WebSocket-Key` of 16 bytes in base64) is answered 400, and one of a version other than 13 426; in a build without `@std/crypto`, `upgrade` is an error (so a 500) |
 
@@ -1763,7 +1765,7 @@ used.
 | `size(): { columns, rows }?` | the terminal's size (`nil` when there is no terminal) |
 | `style(text, ...): string` | the text in each style named |
 | `strip(text): string` | the text without its escape sequences: CSI (`ESC [`, colours), OSC (`ESC ]`, links), DCS, SOS, PM and APC strings, and the short ones (`ESC ( B`, `ESC 7`, `ESC c`) |
-| `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`; `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray`, the `bright` ones (`brightRed`, ...), the backgrounds (`bgRed`, ...) | `term.red(text)`: the text in that style |
+| `bold`, `dim`, `italic`, `underline`, `inverse`, `strike`; `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray` (or `grey`), the `bright` ones (`brightRed`, ...), the backgrounds (`bgRed`, ...) | `term.red(text)`: the text in that style |
 
 ```
 const term = require("@std/term")
@@ -2025,7 +2027,7 @@ is a string of the bytes.
 
 | function | is |
 |---|---|
-| `toBase64(data, options?): string` | base64; `options.url` for the URL-safe alphabet (`-` and `_`, unpadded unless `options.padding`) |
+| `toBase64(data, options?): string` | base64, padded with `=` unless `options.padding` is false; `options.url` for the URL-safe alphabet (`-` and `_`, unpadded unless `options.padding`) |
 | `fromBase64(text): string` | the bytes, from either alphabet, padded or not (spaces and line breaks are skipped); text that isn't the exact encoding of its bytes (bits left over in the last character, padding that doesn't fill the last group of four) is an error |
 | `toHex(data): string` | lowercase hex |
 | `fromHex(text): string` | the bytes, from hex in either case |
@@ -2053,7 +2055,7 @@ memory and written when it is finished.
 | `fromString(data): Archive` | the archive in a string or `buffer` (a download, say) |
 | `create(path?): Writer` | a new archive, written to `path` by `finish()` (with no path, `finish()` returns it as a string) |
 
-An `Archive` has `entries()` (each `{ name, size, compressedSize,
+An `Archive` (`zip.Archive`) has `entries()` (each a `zip.Entry`, `{ name, size, compressedSize,
 directory, modified }`, `modified` a time as `@std/time` has them),
 `read(name)` (an entry's contents), `extract(directory)` (every entry under
 the directory, made when missing; returns how many files it wrote) and `close()`.
@@ -2068,7 +2070,7 @@ in all. So what `extract` writes, and what reading every entry once gives,
 is at most that (deflate itself expands at most about 1,032 times): check
 the `entries()` sizes first when even that is too much.
 
-A `Writer` has `add(name, data, options?)`, `addFile(name, path, options?)`
+A `Writer` (`zip.Writer`) has `add(name, data, options?)`, `addFile(name, path, options?)`
 and `addDirectory(name)` (each returns the writer, to chain;
 `options.level` as for `@std/compress`), and `finish()`. A name `extract`
 would refuse, and a name already in the archive, are errors.
@@ -2130,7 +2132,7 @@ A `Database` has `path`, and:
 | `query(sql, ...): {Row}` | every row of the result |
 | `first(sql, ...): Row?` | the first row, or `nil` |
 | `rows(sql, ...)` | an iterator over the rows, read as the loop goes: `for (row in db:rows(sql)) { }`. Until the last row is read, the statement holds a read lock on the database (see below) |
-| `run(sql, ...): { changes, lastId }` | runs an `INSERT`, `UPDATE` or `DELETE`: the rows it changed, and the last inserted row's id |
+| `run(sql, ...): Changes` | runs an `INSERT`, `UPDATE` or `DELETE`: the rows it changed, and the last inserted row's id |
 | `prepare(sql): Statement` | the statement compiled once, to run many times: its `query`, `first`, `rows` and `run` take the parameters; `columns()` lists the result's columns; `close()`. Running it again while one of its `rows` loops is under way ends that loop with an error |
 | `transaction(fn, ...)` | `fn(...)` in a transaction: committed when it returns, rolled back when it raises (and the error raised again); nested ones are savepoints. When the commit itself fails (a deferred foreign key, another connection reading), the transaction is rolled back and the error raised. Returns what `fn` returned |
 | `close()` | closes the database (its statements too, which also lets go of their locks) |
@@ -2145,8 +2147,10 @@ is stored as 1 or 0, and a buffer as a `BLOB`. Two columns of one name
 are one key: name them apart with `AS`. A
 number is a double, so an `INTEGER` beyond 2^53 (about 9e15) comes back
 rounded: read such values with `CAST(x AS TEXT)`. `run` gives 0 `changes`
-for a statement that changes no rows. A row's type is what the variable it
-goes to says it is:
+for a statement that changes no rows. A parameter is a `sqlite.Value`
+(`nil | boolean | number | string | buffer`), and `run` returns a
+`sqlite.Changes` (`{ changes: number, lastId: number }`). A row's type is
+what the variable it goes to says it is:
 
 ```
 const sqlite = require("@std/sqlite")
