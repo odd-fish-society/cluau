@@ -204,6 +204,13 @@ namespace cluau::runtime::detail {
 			const std::string_view algorithm(sig.data(), 2);
 			if (algorithm != "Ed" && algorithm != "ED")
 				luaL_error(L, "the signature is not a minisign signature");
+			// "ED" signs the file's BLAKE2b-512 hash, as minisign has by
+			// default since 0.11 and every release is signed. The older "Ed",
+			// of the file itself, is refused: with it, a real signature's
+			// "ED" changed to "Ed" would pass for one of the 64 bytes of the
+			// hash.
+			if (algorithm != "ED")
+				luaL_error(L, "the signature is minisign's legacy kind (of the file itself, not its hash), which cluau does not accept");
 			const unsigned char* id = reinterpret_cast<const unsigned char*>(sig.data() + 2);
 			const PublicKey* key = nullptr;
 			for (const PublicKey& k : keys)
@@ -212,19 +219,10 @@ namespace cluau::runtime::detail {
 			if (!key)
 				luaL_error(L, "the signature is by key %s, which is not one this cluau trusts", KeyId(id).c_str());
 
-			// "ED" signs the file's BLAKE2b-512 hash (minisign's default since
-			// 0.11); "Ed", the file itself.
 			const unsigned char* sigBytes = reinterpret_cast<const unsigned char*>(sig.data() + 10);
-			int bad = 0;
-			if (algorithm == "ED")
-			{
-				uint8_t hash[64];
-				crypto_blake2b(hash, sizeof(hash), reinterpret_cast<const uint8_t*>(data.data()), data.size());
-				bad = crypto_ed25519_check(sigBytes, key->Key, hash, sizeof(hash));
-			}
-			else
-				bad = crypto_ed25519_check(sigBytes, key->Key, reinterpret_cast<const uint8_t*>(data.data()), data.size());
-			if (bad)
+			uint8_t hash[64];
+			crypto_blake2b(hash, sizeof(hash), reinterpret_cast<const uint8_t*>(data.data()), data.size());
+			if (crypto_ed25519_check(sigBytes, key->Key, hash, sizeof(hash)))
 				luaL_error(L, "the signature does not match: the file is not the one key %s signed", KeyId(id).c_str());
 
 			// The trusted comment is signed too, with the signature.

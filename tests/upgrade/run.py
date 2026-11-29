@@ -7,6 +7,7 @@ leaving the installed command as it was.
     python3 tests/upgrade/run.py <cluau>
 """
 
+import base64
 import hashlib
 import io
 import os
@@ -86,7 +87,7 @@ def archive_bytes(folder, files):
 
 def make_release(name, release_tag=None, command=None, readme=b"the new README\n", sign_with=None,
                  comment=None, prehashed=True, signed=True, tamper_sums=False, tamper_comment=False,
-                 tamper_archive=False):
+                 tamper_archive=False, relabel=False):
     release_tag = release_tag or tag
     directory = os.path.join(root, "releases", name)
     os.makedirs(directory)
@@ -105,6 +106,11 @@ def make_release(name, release_tag=None, command=None, readme=b"the new README\n
         sums += b"0000000000000000000000000000000000000000000000000000000000000000  extra\n"
     if tamper_comment:
         signature = signature.replace("\ntrusted comment: ", "\ntrusted comment: x", 1)
+    if relabel:
+        # A real signature of the hash, labelled as one of the file itself.
+        lines = signature.split("\n")
+        lines[1] = base64.b64encode(b"Ed" + base64.b64decode(lines[1])[2:]).decode()
+        signature = "\n".join(lines)
     with open(os.path.join(directory, "SHA256SUMS"), "wb") as f:
         f.write(sums)
     if signed:
@@ -147,10 +153,10 @@ try:
     check("nothing is left beside the command", leftovers == [], str(leftovers))
     check("the command is the release's", digest(installed) == before)
 
-    # A signature made the way minisign did before 0.11 (of the file itself).
-    legacy = make_release("legacy", prehashed=False)
-    out = run([installed, "upgrade", "--version", tag], {"CLUAU_DOWNLOAD_URL": legacy, "CLUAU_RELEASE_KEYS": f"{other.public} {key.public}"})
-    check("a legacy signature, among two keys", out.returncode == 0, out.stdout + out.stderr)
+    # The release key among two.
+    again = make_release("again")
+    out = run([installed, "upgrade", "--version", tag], {"CLUAU_DOWNLOAD_URL": again, "CLUAU_RELEASE_KEYS": f"{other.public} {key.public}"})
+    check("a signature by one of two keys", out.returncode == 0, out.stdout + out.stderr)
 
     # A file:// address, as the installers take (a space in it too).
     spaced = os.path.join(root, "releases", "with space")
@@ -184,6 +190,11 @@ try:
         ("a file changed after signing", make_release("changed", command=small, tamper_sums=True), key, "does not match"),
         ("a key it does not trust", make_release("untrusted", command=small, sign_with=other), key, "not one this cluau trusts"),
         ("a trusted comment changed", make_release("comment", command=small, tamper_comment=True), key, "trusted comment does not match"),
+        # The way minisign signed before 0.11 (the file itself, not its
+        # hash), and a real signature relabelled so, which would otherwise
+        # pass for a signature of the 64 bytes of the hash.
+        ("a legacy signature", make_release("legacy", command=small, prehashed=False), key, "legacy kind"),
+        ("a signature relabelled as legacy", make_release("relabelled", command=small, relabel=True), key, "legacy kind"),
         ("a signature for another release", make_release("other-release", command=small, comment="cluau v0.0.1"), key, 'signed as "cluau v0.0.1"'),
         ("an archive that does not match", make_release("archive", command=small, tamper_archive=True), key, "does not match its checksum"),
         ("a release with no signature", make_release("unsigned", command=small, signed=False), key, "is not signed"),
