@@ -1709,20 +1709,24 @@ answers each request.
 
 | function | is |
 |---|---|
-| `serve(options, handler): Server` | serves `handler` and returns at once; `options.host` (`"127.0.0.1"` by default: this machine only), `options.port` (8080; 0 for any free one), `options.tls` (`{ certFile, keyFile }`), `options.maxBody` (16 MiB), `options.idle` (seconds a connection may wait for its next request, and each wait while reading or writing one, 60), `options.headTimeout` (seconds a request's head, its request line and headers, may take in all from its first byte, 30; 0: no limit; a client that sends a byte now and then is answered 408). The `Server` has `host`, `port` and `close()` (which stops taking connections and closes those waiting for a request; a request under way is finished) |
+| `serve(options, handler): Server` | serves `handler` and returns at once; `options.host` (`"127.0.0.1"` by default: this machine only), `options.port` (8080; 0 for any free one), `options.tls` (`{ certFile, keyFile }`), `options.maxBody` (16 MiB), `options.idle` (seconds a connection may wait for its next request, and each wait while reading or writing one, 60), `options.headTimeout` (seconds a request's head, its request line and headers, may take in all from its first byte, 30; 0: no limit; a client that sends a byte now and then is answered 408), `options.requestTimeout` (the same for the whole request, its body too, 300; 0: no limit), `options.maxConnections` (connections served at once, WebSockets included, 512; 0: no limit; one more is answered 503 and closed). The `Server` (`server.Server`) has `host`, `port` and `close()` (which stops taking connections and closes those waiting for a request; a request under way is finished) |
 | `router(): Router` | routes by method and path: `get`, `post`, `put`, `delete` and `route(method, pattern, handler)` (each returns the router, to chain), and `handler()` for `serve`. A pattern's parts are literal, `:name` (in `request.params.name`) or `*` (the rest, in `request.params["*"]`). The path is split at its `/`s before it is decoded, so `/users/a%2Fb` has the one part `a/b` |
 | `router:handle(request): Answer` | what the router's handler answers: the first route whose method and pattern match the request (a `GET` route answers `HEAD` too), with `request.params` set; a 405 when routes match the path but not the method; `nil` (404) when none match. For a handler that routes some requests and answers others itself |
 | `request.socket` | the connection the request came on (a `@std/net` `Socket`); the server goes on reading and writing it after the handler answers |
-| `files(directory): Handler` | serves the files under `directory` (`index.html` for a directory, the content type by extension), each sent as it is read; a path that would leave the directory, or holds a NUL, is refused, and hidden files (a part starting with `.`: `.git`, `.env`) are not found. A symbolic link inside `directory` is followed only to a file that is itself inside `directory` |
+| `files(directory): Handler` | serves the files under `directory` (`index.html` for a directory, the content type by extension), each sent as it is read, to a `GET` or a `HEAD` (another method is answered 405); `/` and `\` both separate a path's parts, and a path that would leave the directory, or with a part holding a `:` or a NUL, is refused (403). Hidden files (a part starting with `.`: `.git`, `.env`) are not found, whether the request names them so or through a link or another name (on Windows, a short name such as `GIT~1`): the file's real path under `directory` is checked too. A symbolic link inside `directory` is followed only to a file that is itself inside `directory` |
 | `upgrade(request, fn): Answer` | answers a WebSocket request: `fn` gets the connection (a `@std/websocket` `WebSocket`), and the connection ends when `fn` returns. A request that is not a WebSocket one as RFC 6455 has it (a `GET` of HTTP/1.1 with `Upgrade: websocket`, `Connection: Upgrade` and a `Sec-WebSocket-Key` of 16 bytes in base64) is answered 400, and one of a version other than 13 426; in a build without `@std/crypto`, `upgrade` is an error (so a 500) |
 
 A `Request` has `method`, `path` (decoded, without the query), `query`
 (its names and values, decoded), `headers` (names in lowercase), `body`,
 `params`, `remoteHost`, `remotePort`, `version` (`"1.1"` or `"1.0"`) and
 `target` (as the request line gave it; an absolute one, `http://host/path`,
-is routed by its path). A handler answers with a table (`status`, a whole
-number from 200 to 999, 200 by default; `headers`, whose values are strings
-or numbers; `body`, a string or a buffer), a string (200, as text), or `nil`
+is routed by its path, and its host is `headers.host`, whatever the `Host`
+header said, as RFC 9112 has it). `headers` are those the request sent:
+an HTTP/1.0 request without `Connection` has no `connection` header,
+though its connection closes after it. A handler answers with a table (`status`, a whole
+number from 200 to 999, 200 by default; `headers`, whose values are strings,
+or numbers, sent as their text, though `cluau check` takes strings only;
+`body`, a string or a buffer), a string (200, as text), or `nil`
 (404). An error in a handler is a 500, with the error on stderr; so is any
 other answer, and a response header whose name is not a header name or
 whose value has a line break. The server frames the answer itself: a
@@ -1732,17 +1736,23 @@ handler's `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`,
 body or a `Content-Length`. A large body is written a piece (256 KiB) at a
 time, each within `options.idle`, so a client that reads slowly holds little
 of the server's memory, and not for long. Nothing a client does ends the
-server: an error on a connection ends that connection only.
+server: an error on a connection ends that connection only. An upgraded
+connection (a WebSocket) has no time limit of its own once `fn` has it: it
+counts toward `options.maxConnections` until `fn` returns.
 
 Requests are read strictly, so that the server and anything in front of it
 read the same request: a body is framed by `Content-Length` (digits only,
 the same if repeated) or by `Transfer-Encoding: chunked`, not both and no
 other coding (400; 501 for a coding before `chunked`), and a body that ends
-early never reaches the handler (400, and the connection closes). A line of
-the head may have 64 KiB, and the head 256 KiB (431; 414 for the request
-line). A header's name is a token, white space around its value is spaces
-and tabs only, and a value with a control character (a CR, a NUL) is
-refused (400); so is an HTTP/1.1 request without exactly one `Host`, and a
+early never reaches the handler (400, and the connection closes). A chunked
+body's lines (a chunk's size and extensions, the line break after its data)
+end with `\r\n`: a lone `\n` there, and a control character in an
+extension (a lone `\r`), are refused (400); a lone `\n` may end a line of
+the head. A line of the head may have 64 KiB, and the head 256 KiB and 100
+headers (431; 414 for the request line); a chunked body's trailers, which
+are read and left out, may be 100 lines of 64 KiB each (431). A header's
+name is a token, white space around its value is spaces and tabs only, and
+a value with a control character (a CR, a NUL) is refused (400); so is an HTTP/1.1 request without exactly one `Host`, and a
 version other than 1.1 and 1.0 is a 505. `Connection` is read as a list
 (`close, TE` closes); an HTTP/1.0 request with `Transfer-Encoding` is read
 and the connection closed after it. `Expect: 100-continue` is answered with

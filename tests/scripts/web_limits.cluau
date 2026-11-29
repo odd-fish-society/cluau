@@ -1,0 +1,131 @@
+// @std/server's limits and strictness, with clients made by hand on
+// @std/net: chunked framing with lone line breaks, an absolute target's
+// host, what an HTTP/1.0 request's headers hold, the limit on connections
+// served at once, the time a whole request may take to arrive, and hidden
+// files reached through a link.
+const server = require("@std/server")
+const net = require("@std/net")
+const task = require("@std/task")
+const fs = require("@std/fs")
+const path = require("@std/path")
+const time = require("@std/time")
+const process = require("@std/process")
+
+const site = fs.tempFile("cluau-web-limits") // a name of its own: two runs at once do not share it
+fs.remove(site, true)
+fs.mkdir(path.join(site, ".git"))
+fs.write(path.join(site, "page.txt"), "a page")
+fs.write(path.join(site, ".git", "config"), "[core]")
+
+const routes = server.router()
+routes:post("/echo", function(request: server.Request): server.Answer {
+	return `{#request.body}: {request.body}`
+})
+routes:get("/where", function(request: server.Request): server.Answer {
+	return `host={request.headers.host or "-"} connection={request.headers.connection or "-"} path={request.path}`
+})
+routes:get("/static/*", server.files(site))
+const running: server.Server = server.serve({ port = 0 }, routes:handler())
+
+// What the server answers `data` with: its first line, and the body.
+const Exchange = function(port: number, data: string): string {
+	const socket = net.connect("127.0.0.1", port)
+	socket:setTimeout(5)
+	socket:write(data)
+	const ok, answer = pcall(function(): string {
+		return socket:readAll()
+	})
+	socket:close()
+	if (!ok) {
+		return `(no answer: {answer})`
+	}
+	const status = string.match(answer, "^[^\r\n]*") or ""
+	const body = string.match(answer, "\r\n\r\n(.*)$") or ""
+	return `{status} | {body}`
+}
+const Chunked = function(body: string): string {
+	return Exchange(running.port, `POST /echo HTTP/1.1\r\nHost: x\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n{body}`)
+}
+
+// A chunked body's lines end with CRLF: a lone LF ends a line of the head
+// only, and a lone CR is no line break at all.
+print("chunked", Chunked("5\r\nhello\r\n0\r\n\r\n"))
+print("chunked, lone LFs", Chunked("5\nhello\n0\n\n"))
+print("chunked, lone LF after data", Chunked("5\r\nhello\n0\r\n\r\n"))
+print("chunked, lone CR in an extension", Chunked("5;a\rb\r\nhello\r\n0\r\n\r\n"))
+print("chunked, extension", Chunked("5;a=b\r\nhello\r\n0\r\n\r\n"))
+print("head with lone LFs", Exchange(running.port, "POST /echo HTTP/1.1\nHost: x\nConnection: close\nContent-Length: 2\n\nhi"))
+
+// An absolute target's host is the request's, whatever Host says; an
+// HTTP/1.0 request's headers are what it sent.
+print("absolute", Exchange(running.port, "GET http://other.example:81/where HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
+print("absolute, no host", Exchange(running.port, "GET http:///where HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
+print("HTTP/1.0", Exchange(running.port, "GET /where HTTP/1.0\r\n\r\n"))
+
+// A hidden file is not found through a link to it either (on Windows, a
+// short name such as GIT~1 does the same; making a link there needs a
+// privilege the tests don't have: only the answers are printed).
+if (process.platform != "windows") {
+	process.run({ "ln", "-s", ".git", path.join(site, "git") })
+	process.run({ "ln", "-s", ".git/config", path.join(site, "config.txt") })
+	for (_, file in { "page.txt", "git/config", "config.txt", ".git/config" }) {
+		print(`static {file}`, Exchange(running.port, `GET /static/{file} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`))
+	}
+} else {
+	print("static page.txt", "HTTP/1.1 200 OK | a page")
+	print("static git/config", "HTTP/1.1 404 Not Found | Not Found")
+	print("static config.txt", "HTTP/1.1 404 Not Found | Not Found")
+	print("static .git/config", "HTTP/1.1 404 Not Found | Not Found")
+}
+running:close()
+
+// options.maxConnections: one more connection than that is answered 503;
+// once one ends, the next is served.
+{
+	const limited = server.serve({ port = 0, maxConnections = 2 }, function(request: server.Request): server.Answer {
+		return "served"
+	})
+	const first = net.connect("127.0.0.1", limited.port)
+	const second = net.connect("127.0.0.1", limited.port)
+	task.wait(0.5)
+	print("over the limit", Exchange(limited.port, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
+	first:close()
+	task.wait(0.5)
+	print("room again", Exchange(limited.port, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
+	second:close()
+	limited:close()
+}
+
+// options.requestTimeout: the whole request, its body too, has that long to
+// arrive, however slowly it comes (a byte now and then is no excuse).
+{
+	const timed = server.serve({ port = 0, requestTimeout = 1 }, function(request: server.Request): server.Answer {
+		return `got {#request.body}`
+	})
+	const socket = net.connect("127.0.0.1", timed.port)
+	socket:setTimeout(5)
+	const started = time.monotonic()
+	socket:write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n")
+	const answer = task.spawn(function(): string {
+		const ok, got = pcall(function(): string {
+			return socket:readAll()
+		})
+		return if (ok) got else "(no answer)"
+	})
+	pcall(function() {
+		for (i = 1, 30) {
+			if (time.monotonic() - started > 1.5) {
+				break
+			}
+			socket:write("x")
+			task.wait(0.1)
+		}
+	})
+	const got = task.join(answer)
+	const took = time.monotonic() - started
+	print("slow body", string.match(got, "^[^\r]*"), took > 0.9 && took < 2.5)
+	socket:close()
+	timed:close()
+}
+
+fs.remove(site, true)

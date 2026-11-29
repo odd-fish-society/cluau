@@ -1,0 +1,17 @@
+chunked	HTTP/1.1 200 OK | 5: hello
+chunked, lone LFs	HTTP/1.1 400 Bad Request | a line of a chunked body ends with a lone LF (it ends with CRLF)
+chunked, lone LF after data	HTTP/1.1 400 Bad Request | a line of a chunked body ends with a lone LF (it ends with CRLF)
+chunked, lone CR in an extension	HTTP/1.1 400 Bad Request | a chunk's extension has a control character in it
+chunked, extension	HTTP/1.1 200 OK | 5: hello
+head with lone LFs	HTTP/1.1 200 OK | 2: hi
+absolute	HTTP/1.1 200 OK | host=other.example:81 connection=close path=/where
+absolute, no host	HTTP/1.1 400 Bad Request | an absolute target names a host
+HTTP/1.0	HTTP/1.1 200 OK | host=- connection=- path=/where
+static page.txt	HTTP/1.1 200 OK | a page
+static git/config	HTTP/1.1 404 Not Found | Not Found
+static config.txt	HTTP/1.1 404 Not Found | Not Found
+static .git/config	HTTP/1.1 404 Not Found | Not Found
+over the limit	HTTP/1.1 503 Service Unavailable | Service Unavailable
+room again	HTTP/1.1 200 OK | served
+slow body	HTTP/1.1 408 Request Timeout	true
+exit: 0

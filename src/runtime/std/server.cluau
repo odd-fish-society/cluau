@@ -19,6 +19,7 @@ const task = require("@std/task")
 const fs = require("@std/fs")
 const path = require("@std/path")
 const io = require("@std/io")
+const time = require("@std/time")
 const websocket = require("@std/websocket")
 
 export type Request = {
@@ -55,6 +56,8 @@ export type Options = {
 	maxBody: number?,   // bytes a request's body may have (16 MiB by default)
 	idle: number?,      // seconds a connection may wait between requests (60)
 	headTimeout: number?, // seconds a request's head may take from its first byte (30; 0: no limit)
+	requestTimeout: number?, // seconds a request, its head and body, may take from its first byte (300; 0: no limit)
+	maxConnections: number?, // connections served at once (512; 0: no limit); one more is answered 503
 }
 
 const kReasons: { [number]: string } = {
@@ -104,20 +107,6 @@ const ParseQuery = function(text: string): { [string]: string } {
 	return query
 }
 
-const Exactly = function(socket: net.Socket, count: number): string? {
-	const parts: { string } = {}
-	let have = 0
-	while (have < count) {
-		const chunk = socket:read(math.min(count - have, 65536))
-		if (chunk == nil) {
-			return nil
-		}
-		table.insert(parts, chunk)
-		have += #chunk
-	}
-	return table.concat(parts)
-}
-
 class Failure {
 	Status: number = 400
 	Message: string = ""
@@ -137,23 +126,66 @@ const IsInstance = function(value: unknown, of: unknown): boolean {
 	return getmetatable(value) == of
 }
 
+// A request that is not in by its deadline (the head's, or the whole
+// request's) is answered with 408.
+const Late = function(problem: unknown): never {
+	if (string.find(tostring(problem), "setDeadline", 1, true) != nil) {
+		Fail(408, "the request took too long to arrive")
+	}
+	error(problem, 0)
+}
+
 // A line of a request's head or of a chunked body's framing, of at most
-// `limit` bytes: a longer one is answered with `status` and `message`, and
-// a head that is not in by its deadline with 408.
-const ReadLine = function(socket: net.Socket, limit: number, status: number, message: string): string? {
+// `limit` bytes: a longer one is answered with `status` and `message`.
+// `keep`: with its line break.
+const ReadLine = function(socket: net.Socket, limit: number, status: number, message: string, keep: boolean?): string? {
 	const ok, line = pcall(function(): string? {
-		return socket:readLine(limit)
+		return socket:readLine(limit, keep)
 	})
 	if (!ok) {
 		if (string.find(tostring(line), "longer than", 1, true) != nil) {
 			Fail(status, message)
 		}
-		if (string.find(tostring(line), "setDeadline", 1, true) != nil) {
-			Fail(408, "the request's head took too long")
-		}
-		error(line, 0)
+		Late(line)
 	}
 	return line
+}
+
+// A line of a chunked body's framing (a chunk's size line, the line break
+// after its data), which ends with CRLF: RFC 9112 lets a lone LF end a line
+// of the head only (2.2). nil when the body ends first.
+const ReadFramingLine = function(socket: net.Socket, status: number, message: string): string? {
+	const line = ReadLine(socket, kLineLimit, status, message, true)
+	if (line == nil) {
+		return nil
+	}
+	if (string.sub(line, -2) == "\r\n") {
+		return string.sub(line, 1, -3)
+	}
+	if (string.sub(line, -1) == "\n") {
+		Fail(400, "a line of a chunked body ends with a lone LF (it ends with CRLF)")
+	}
+	return nil // the body ended inside the line
+}
+
+// `count` bytes of a body; nil when it ends first.
+const Exactly = function(socket: net.Socket, count: number): string? {
+	const parts: { string } = {}
+	let have = 0
+	while (have < count) {
+		const ok, chunk = pcall(function(): string? {
+			return socket:read(math.min(count - have, 65536))
+		})
+		if (!ok) {
+			Late(chunk)
+		}
+		if (chunk == nil) {
+			return nil
+		}
+		table.insert(parts, chunk)
+		have += #chunk
+	}
+	return table.concat(parts)
 }
 
 // A request's target in origin form (/path?query): an absolute one
@@ -180,11 +212,12 @@ const ReadChunked = function(socket: net.Socket, maxBody: number): string {
 	const parts: { string } = {}
 	let size = 0
 	while (true) {
-		const sizeLine = ReadLine(socket, kLineLimit, 400, "a chunk's size line is too long")
+		const sizeLine = ReadFramingLine(socket, 400, "a chunk's size line is too long")
 		if (sizeLine == nil) {
 			return Fail(400, "the body ends before its last chunk")
 		}
-		// The size in hex, then perhaps ;extensions.
+		// The size in hex, then perhaps ;extensions (with no control
+		// characters but tabs: a lone CR is no line break either).
 		const hex = string.match(sizeLine, "^%x+")
 		if (hex == nil) {
 			return Fail(400, "a chunk's size is a hexadecimal number")
@@ -192,6 +225,9 @@ const ReadChunked = function(socket: net.Socket, maxBody: number): string {
 		const rest = string.sub(sizeLine, #hex + 1)
 		if (rest != "" && string.find(rest, "^[ \t]*;") == nil) {
 			Fail(400, "a chunk's size is a hexadecimal number")
+		}
+		if (string.find(rest, "[%z\1-\8\10-\31\127]") != nil) {
+			Fail(400, "a chunk's extension has a control character in it")
 		}
 		if (#hex > 12) {
 			Fail(413, `a body of more than {maxBody} bytes`)
@@ -223,7 +259,7 @@ const ReadChunked = function(socket: net.Socket, maxBody: number): string {
 			return Fail(400, "the body ends inside a chunk")
 		}
 		table.insert(parts, data)
-		if (ReadLine(socket, kLineLimit, 400, "a chunk does not end with a line break") != "") {
+		if (ReadFramingLine(socket, 400, "a chunk does not end with a line break") != "") {
 			Fail(400, "a chunk does not end with a line break")
 		}
 	}
@@ -233,15 +269,18 @@ const ReadChunked = function(socket: net.Socket, maxBody: number): string {
 // The next request on the connection (nil when it closed between requests),
 // and whether the connection may be kept after it. `busy` is called once
 // its first byte has arrived; from then its head (the request line and the
-// headers) has `headTimeout` seconds in all, however it arrives.
-const ReadRequest = function(socket: net.Socket, maxBody: number, headTimeout: number, busy: () -> ()): (Request?, boolean) {
+// headers) has `headTimeout` seconds in all, however it arrives, and the
+// whole request, its body too, `requestTimeout` (0: no limit, each).
+const ReadRequest = function(socket: net.Socket, maxBody: number, headTimeout: number, requestTimeout: number, busy: () -> ()): (Request?, boolean) {
 	const first = socket:read(1)
 	if (first == nil) {
 		return nil, false
 	}
 	busy()
-	if (headTimeout > 0) {
-		socket:setDeadline(headTimeout)
+	const started = time.monotonic()
+	const headLimit = if (headTimeout > 0 && requestTimeout > 0) math.min(headTimeout, requestTimeout) else math.max(headTimeout, requestTimeout)
+	if (headLimit > 0) {
+		socket:setDeadline(headLimit)
 	}
 	const tooLong = `a request line of more than {kLineLimit} bytes`
 	let line: string? = ""
@@ -308,12 +347,24 @@ const ReadRequest = function(socket: net.Socket, maxBody: number, headTimeout: n
 	if (version == "1.1" && hosts != 1) {
 		Fail(400, if (hosts == 0) "an HTTP/1.1 request has a Host header" else "a request has one Host header")
 	}
-	socket:setDeadline(nil)
+	// An absolute target's host is the request's, whatever Host says (RFC
+	// 9112 3.2.2), so a handler and the router read the same one.
+	const authority = string.match(target, "^%a[%w+.-]*://([^/?#]*)")
+	if (authority != nil) {
+		const host = string.match(authority, "([^@]*)$") or authority
+		if (host == "") {
+			Fail(400, "an absolute target names a host")
+		}
+		headers["host"] = host
+	}
+	// The body, if any, has what is left of the request's time.
+	if (requestTimeout > 0) {
+		socket:setDeadline(math.max(requestTimeout - (time.monotonic() - started), 0.001))
+	} else {
+		socket:setDeadline(nil)
+	}
 	const connection = Tokens(headers["connection"])
 	let keep = if (version == "1.1") !connection["close"] else connection["keep-alive"] == true && !connection["close"]
-	if (version == "1.0" && headers["connection"] == nil) {
-		headers["connection"] = "close"
-	}
 	// The body: in chunks, or by its length. Both, or a coding other than
 	// chunked, is refused: two servers could read the request differently.
 	const encoding = headers["transfer-encoding"]
@@ -373,6 +424,7 @@ const ReadRequest = function(socket: net.Socket, maxBody: number, headTimeout: n
 	} else if (length != nil && length > 0) {
 		body = Exactly(socket, length) or Fail(400, `the body ends before its {length} bytes`)
 	}
+	socket:setDeadline(nil)
 	const origin = OriginForm(target)
 	const rawPath, rawQuery = string.match(origin, "^([^?]*)%??(.*)$")
 	return {
@@ -542,6 +594,8 @@ class Running {
 	Closed: boolean = false
 	// The connections waiting for their next request (closed by close()).
 	Idle: { [net.Socket]: boolean } = {}
+	Open: number = 0     // connections being served (WebSockets too)
+	Refusing: number = 0 // connections over the limit being answered 503
 	host: string = ""
 	port: number = 0
 	function Init(server: net.Server) {
@@ -598,9 +652,10 @@ const Connection = function(socket: net.Socket, handler: Handler, options: Optio
 	socket:setTimeout(idle)
 	const maxBody = options.maxBody or 16 * 1024 * 1024
 	const headTimeout = options.headTimeout or 30
+	const requestTimeout = options.requestTimeout or 300
 	while (!running.Closed) {
 		running.Idle[socket] = true
-		const read, request, keep = pcall(ReadRequest, socket, maxBody, headTimeout, function() {
+		const read, request, keep = pcall(ReadRequest, socket, maxBody, headTimeout, requestTimeout, function() {
 			running.Idle[socket] = nil
 		})
 		running.Idle[socket] = nil
@@ -672,11 +727,45 @@ const Serve = function(socket: net.Socket, handler: Handler, options: Options, r
 	pcall(function() {
 		socket:close()
 	})
+	running.Open -= 1
+}
+
+// A connection over options.maxConnections: answered 503, within a second
+// (so that a flood of them holds little), and closed. While many are being
+// answered so, the next ones are closed at once.
+const Refuse = function(socket: net.Socket, running: Running) {
+	if (running.Refusing >= 64) {
+		pcall(function() {
+			socket:close()
+		})
+		return
+	}
+	running.Refusing += 1
+	task.spawn(function() {
+		pcall(function() {
+			socket:setTimeout(1)
+			socket:setDeadline(1)
+			Write(socket, nil, { status = 503, headers = { ["Retry-After"] = "1" }, body = "Service Unavailable" }, false, 1)
+		})
+		Linger(socket)
+		pcall(function() {
+			socket:close()
+		})
+		running.Refusing -= 1
+	})
+}
+
+// What serve returns.
+export type Server = {
+	host: string,
+	port: number,
+	close: (self: Server) -> (),
 }
 
 // Serves `handler` on options.host and options.port; returns at once.
-const serve = function(options: Options?, handler: Handler): Running {
+const serve = function(options: Options?, handler: Handler): Server {
 	const given: Options = options or {}
+	const maxConnections = given.maxConnections or 512
 	const listening = net.listen(given.host or "127.0.0.1", given.port or 8080, { tls = given.tls })
 	const running = Running(listening)
 	task.spawn(function() {
@@ -696,8 +785,11 @@ const serve = function(options: Options?, handler: Handler): Running {
 				}
 				break
 			}
-			if (accepted) {
+			if (accepted && maxConnections > 0 && running.Open >= maxConnections) {
+				Refuse(socket, running)
+			} else if (accepted) {
 				pause = 0.05
+				running.Open += 1
 				task.spawn(Serve, socket, handler, given, running)
 			} else {
 				io.writeError(`server: accepting a connection: {tostring(socket)} (trying again in {pause} s)\n`)
@@ -706,7 +798,9 @@ const serve = function(options: Options?, handler: Handler): Running {
 			}
 		}
 	})
-	return running
+	// (A Running is a Server; its close's self is the class, which the
+	// checker cannot match to Server's.)
+	return (running :: unknown) :: Server
 }
 
 // ---- routing --------------------------------------------------------------
@@ -810,18 +904,25 @@ const kTypes: { [string]: string } = {
 	zip = "application/zip", gz = "application/gzip", mp3 = "audio/mpeg", mp4 = "video/mp4", woff2 = "font/woff2",
 }
 
-// Whether `file` really is under `directory` once symbolic links are
-// followed: a link inside the directory may lead out of it.
-const Inside = function(file: string, directory: string): boolean {
+// Where `file` really is under `directory` once symbolic links are followed
+// (its real path after the directory's), or nil when it is not under it: a
+// link inside the directory may lead out of it.
+const Within = function(file: string, directory: string): string? {
 	const rootFound, root = pcall(fs.realpath, directory)
 	const fileFound, real = pcall(fs.realpath, file)
 	if (!rootFound || !fileFound) {
-		return false
+		return nil
 	}
 	const last = string.sub(root, -1)
 	const prefix = if (last == "/" || last == "\\") root else root .. "/"
 	const winPrefix = if (last == "/" || last == "\\") root else root .. "\\"
-	return string.sub(real, 1, #prefix) == prefix || string.sub(real, 1, #winPrefix) == winPrefix
+	if (string.sub(real, 1, #prefix) == prefix) {
+		return string.sub(real, #prefix + 1)
+	}
+	if (string.sub(real, 1, #winPrefix) == winPrefix) {
+		return string.sub(real, #winPrefix + 1)
+	}
+	return nil
 }
 
 // A handler serving the files under `directory` (index.html for a
@@ -850,8 +951,16 @@ const files = function(directory: string): Handler {
 		if (fs.isDir(file)) {
 			file = path.join(file, "index.html")
 		}
-		if (!fs.isFile(file) || !Inside(file, directory)) {
+		const within = Within(file, directory)
+		if (!fs.isFile(file) || within == nil) {
 			return nil
+		}
+		// Hidden in its real path too: a link, or on Windows a short name
+		// (GIT~1 for .git), can name a hidden file with no part starting with .
+		for (part in string.gmatch(within, "[^/\\]+")) {
+			if (string.sub(part, 1, 1) == ".") {
+				return nil
+			}
 		}
 		// Sent as it is read: a large file is never held whole.
 		const opened, handle = pcall(fs.open, file)
