@@ -71,3 +71,18 @@ class Seq {
 for (s in Seq():Items(nil, "a", "b")) {
 	print(s)
 }
+
+// A pattern's default that is a long string spanning lines keeps its line
+// breaks.
+type Text = { a: string? }
+const { a = [[line1
+line2 "quoted" \n]] } = {} :: Text
+print(a)
+const { b = [==[
+first
+second]==] } = {} :: { b: string? }
+print(b)
+for (_, { c = [[x
+y]] } in ipairs({ {} :: { c: string? } })) {
+	print(c)
+}

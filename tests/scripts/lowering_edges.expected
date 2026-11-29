@@ -10,4 +10,10 @@ defaults ran	1
 10	1
 aa
 bb
+line1
+line2 "quoted" \n
+first
+second
+x
+y
 exit: 0

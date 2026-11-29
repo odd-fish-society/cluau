@@ -1170,3 +1170,10 @@ TEST("loops: a loop's variables may be const")
 	CHECK_EQ(r.Luau, std::string("for   i = 1, 3  do end\nfor   k, v in t  do end"));
 	CHECK_EQ(r.ConstNames.size(), (size_t)3);
 }
+
+TEST("destructuring: a default that is a long string spanning lines keeps its line breaks")
+{
+	const std::string luau = Luau("const { a = [[\none\r\ntwo \"x\" \\n]] } = t\nf()");
+	CHECK(luau.find("else \"one\\ntwo \\\"x\\\" \\\\n\";") != std::string::npos);
+	CHECK_EQ(Lines(luau), 3);
+}

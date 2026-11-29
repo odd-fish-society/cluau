@@ -370,7 +370,8 @@ namespace cluau {
 			// one space wherever the source has whitespace or a comment (the
 			// tokens themselves, strings included, are copied as they are,
 			// except that a string continued on the next line (`\` at a
-			// line's end) says its line break with `\n`, and any other line
+			// line's end) says its line break with `\n`, as does a long string
+			// spanning lines (quoted, on one line), and any other line
 			// break in a token, which only a mistake puts there, is a space).
 			std::string CodeText(size_t from, size_t to) const
 			{
@@ -385,6 +386,8 @@ namespace cluau {
 						out += ' ';
 					if (t.Line == t.EndLine)
 						out.append(t.Text);
+					else if (t.Kind == TokenKind::LongString && !t.Open)
+						out += QuotedLongString(t.Text);
 					else
 						for (size_t c = 0; c < t.Text.size(); c++)
 						{
@@ -407,6 +410,37 @@ namespace cluau {
 					prevEnd = t.End;
 				}
 				return out;
+			}
+
+			// A long string spanning lines (`[[a` / `b]]`) as the same string
+			// on one line: quoted, its line breaks `\n` (a break straight
+			// after the opening bracket is not part of it, as Luau reads it).
+			static std::string QuotedLongString(std::string_view text)
+			{
+				size_t level = 1;
+				while (level < text.size() && text[level] == '=')
+					level++;
+				std::string_view body = text.substr(level + 1, text.size() - 2 * (level + 1));
+				auto lineBreak = [&](size_t at) -> size_t {
+					if (at >= body.size() || (body[at] != '\n' && body[at] != '\r'))
+						return 0;
+					return at + 1 < body.size() && (body[at + 1] == '\n' || body[at + 1] == '\r') && body[at + 1] != body[at] ? 2 : 1;
+				};
+				body.remove_prefix(lineBreak(0));
+				std::string out = "\"";
+				for (size_t c = 0; c < body.size(); c++)
+				{
+					if (const size_t n = lineBreak(c))
+					{
+						out += "\\n";
+						c += n - 1;
+					}
+					else if (body[c] == '\\' || body[c] == '"')
+						out += std::string("\\") + body[c];
+					else
+						out += body[c];
+				}
+				return out + "\"";
 			}
 
 			// Text the translation adds for `i` (all of it generated: the strict
