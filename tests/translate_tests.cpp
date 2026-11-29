@@ -1092,8 +1092,12 @@ TEST("?? and ?. in a parameter's default")
 TEST("switch: an if chain over the value, which a name is compared as")
 {
 	CHECK_EQ(Luau("switch (x) {\ncase 1, 2: f()\ncase 3:\ng()\ndefault: h()\n}"),
-		std::string("do local __cluau_switch0 = (x) \nif x == ( 1) or x == ( 2) then f()\nelseif x == ( 3) then\ng()\nelse h()\nend end"));
-	CHECK(Luau("switch (f()) { case 1: g() }").find("if __cluau_switch0 == ( 1) then g() end end") != std::string::npos);
+		std::string("do local __cluau_switch0 = (x) \nif x == 1 or x == 2 then f()\nelseif x == 3 then\ng()\nelse h()\nend end"));
+	CHECK(Luau("switch (f()) { case 1: g() }").find("if __cluau_switch0 == 1 then g() end end") != std::string::npos);
+	// A literal or a name is compared as it is (so that the comparison
+	// narrows the value's type); any other value is parenthesised.
+	CHECK(Luau("switch (x) { case \"a\", -1, y: f() }").find("if x == \"a\" or x == -1 or x == y then") != std::string::npos);
+	CHECK(Luau("switch (x) { case c.d, (y): g() }").find("if x == ( c.d) or x == ( (y)) then") != std::string::npos);
 	CHECK(HasError(cluau::Translate("for (i = 1, 2) { switch (i) { case 1: break } }"), "a switch needs no break"));
 	CHECK(!cluau::Translate("for (i = 1, 2) { switch (i) { case 1: for (j = 1, 2) { break } } }").HasErrors());
 	CHECK(HasError(cluau::Translate("switch (x) { f() case 1: }"), "a switch holds cases"));
@@ -1151,7 +1155,7 @@ TEST("switch: a case's colon ends an optional chain")
 {
 	CHECK_EQ(Luau("switch (v) { case a?.b: print(\"x\") }"),
 		std::string("do local __cluau_switch0 = (v)  if __cluau_switch0 == ( (if a == nil then nil else a.b)) then print(\"x\") end end"));
-	CHECK(Luau("switch (v) { case 1: a?:m() }").find("if v == ( 1) then if a ~= nil then a:m() end end end") != std::string::npos);
+	CHECK(Luau("switch (v) { case 1: a?:m() }").find("if v == 1 then if a ~= nil then a:m() end end end") != std::string::npos);
 }
 
 TEST("generators: defaults are given at the call, and the body gets the function's ...")
@@ -1214,9 +1218,9 @@ TEST("const: a const function's name is the const")
 
 TEST("switch: after a case that runs code, a name's value is the one the switch read")
 {
-	CHECK(Luau("switch (x) { case g(): a()\ncase 2: b() }").find("if __cluau_switch0 == ( g()) then a()\nelseif __cluau_switch0 == ( 2) then b()") !=
+	CHECK(Luau("switch (x) { case g(): a()\ncase 2: b() }").find("if __cluau_switch0 == ( g()) then a()\nelseif __cluau_switch0 == 2 then b()") !=
 		std::string::npos);
-	CHECK(Luau("switch (x) { case 1, E.A: a()\ncase g(): b() }").find("if x == ( 1) or x == ( E.A) then a()\nelseif __cluau_switch0 == ( g())") !=
+	CHECK(Luau("switch (x) { case 1, E.A: a()\ncase g(): b() }").find("if x == 1 or x == ( E.A) then a()\nelseif __cluau_switch0 == ( g())") !=
 		std::string::npos);
 	CHECK(Luau("switch (x) { case f \"s\": a() }").find("if __cluau_switch0 == ( f \"s\")") != std::string::npos);
 }

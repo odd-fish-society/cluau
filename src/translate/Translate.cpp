@@ -1996,11 +1996,28 @@ namespace cluau {
 				// switch read it.
 				if (!ReadsOnly(Sig(i + 1), colon))
 					state.Subject = state.Name;
-				const std::string compare = state.Subject + " == (";
-				Generate(i, (state.Clauses == 0 ? "if " : "elseif ") + compare);
-				for (size_t comma : commas)
-					Generate(comma, ") or " + compare);
-				Generate(colon, ") then");
+				// A value that is one literal or name is compared as it is, so
+				// that the comparison narrows the subject (a parenthesised one
+				// would not); any other is parenthesised, keeping it whole.
+				auto bare = [&](size_t from, size_t to) {
+					size_t k = Sig(from);
+					if (m_Toks[k].Is("-") && m_Toks[Sig(k + 1)].Kind == TokenKind::Number)
+						k = Sig(k + 1);
+					const Token& t = m_Toks[k];
+					const bool single = t.Kind == TokenKind::String || t.Kind == TokenKind::Number ||
+						(t.Kind == TokenKind::Name && !IsExpressionWord(t.Text));
+					return single && Sig(k + 1) == to;
+				};
+				std::vector<size_t> ends = commas;
+				ends.push_back(colon);
+				std::vector<uint8_t> plain;
+				for (size_t n = 0; n < ends.size(); n++)
+					plain.push_back(bare(n == 0 ? i + 1 : ends[n - 1] + 1, ends[n]) ? 1 : 0);
+				const std::string compare = state.Subject + " ==";
+				Generate(i, (state.Clauses == 0 ? "if " : "elseif ") + compare + (plain[0] ? "" : " ("));
+				for (size_t n = 0; n < commas.size(); n++)
+					Generate(commas[n], std::string(plain[n] ? "" : ")") + " or " + compare + (plain[n + 1] ? "" : " ("));
+				Generate(colon, std::string(plain.back() ? "" : ")") + " then");
 				m_CaseColon.insert(colon);
 				m_OpenedBlock[colon] = 1; // the case's statements follow
 				state.Clauses++;
