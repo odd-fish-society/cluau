@@ -830,6 +830,9 @@ namespace cluau {
 				size_t k = Sig(i + 1);
 				if (m_Toks[k].Is("await") && IsAwait(k))
 					return AwaitOperandEnd(k);
+				// An if-expression: to the end of its last branch.
+				if (m_Toks[k].Is("if") && m_Toks[Sig(k + 1)].Is("(") && m_ExprIfClose[MatchClose(Sig(k + 1))])
+					return ExpressionEnd(i);
 				size_t last = OpensGroup(m_Toks[k]) ? MatchGroup(k) : k;
 				if (m_Toks[k].Is("function"))
 				{
@@ -1578,7 +1581,8 @@ namespace cluau {
 				if (p.Kind == TokenKind::Op)
 					return !(p.Is(";") || EndsStatement(m_PrevSig));
 				if (p.Kind == TokenKind::Name)
-					return p.Is("return") || p.Is("and") || p.Is("or") || p.Is("not") || p.Is("in");
+					return p.Is("return") || p.Is("and") || p.Is("or") || p.Is("not") || p.Is("in") ||
+						((p.Is("yield") || p.Is("case")) && m_Repl[m_PrevSig]) || (p.Is("await") && IsAwait(m_PrevSig)); // the keywords
 				return false;
 			}
 
@@ -3708,7 +3712,7 @@ namespace cluau {
 				if (t.Line != line)
 					return false;
 				if (t.Kind == TokenKind::Name)
-					return !IsExpressionWord(t.Text) || t.Is("function");
+					return !IsExpressionWord(t.Text) || t.Is("function") || (t.Is("if") && m_Toks[Sig(Sig(j) + 1)].Is("(")); // an if-expression
 				return t.Is("(") || t.Is("{") || t.Kind == TokenKind::String || t.Kind == TokenKind::LongString ||
 					t.Kind == TokenKind::Interpolated || t.Kind == TokenKind::InterpBegin;
 			}

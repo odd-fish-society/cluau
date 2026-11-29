@@ -1177,3 +1177,12 @@ TEST("destructuring: a default that is a long string spanning lines keeps its li
 	CHECK(luau.find("else \"one\\ntwo \\\"x\\\" \\\\n\";") != std::string::npos);
 	CHECK_EQ(Lines(luau), 3);
 }
+
+TEST("if-expressions: after yield, await and case")
+{
+	cluau::TranslateOptions script;
+	script.Script = true;
+	CHECK(Luau("function* g(): number { yield if (c) 1 else 2 }").find("__cluau_yield( if (c) then 1 else 2)") != std::string::npos);
+	CHECK_EQ(Luau("let v = await if (c) a() else b()", script), std::string("local __cluau_task = require(\"@std/task\"); local v = __cluau_task.join( if (c) then a() else b())"));
+	CHECK(Luau("switch (x) { case if (c) 1 else 2: f() }").find("if x == ( if (c) then 1 else 2) then f() end end") != std::string::npos);
+}

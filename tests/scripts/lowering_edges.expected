@@ -16,4 +16,8 @@ first
 second
 x
 y
+yield	1
+yield	3
+await	2
+case matched
 exit: 0
