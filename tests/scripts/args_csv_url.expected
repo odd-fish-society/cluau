@@ -15,7 +15,7 @@ default	-2.5
 {{age = "36", name = "ada"}}
 {{name = "ada"}, {name = ""}, {name = "bob"}}
 {{"a"}, {""}, {"b"}}
-"\"\"\na,,c\n\n"
+"\"\"\na,,c\n"
 "name\nada\n\"\"\nbob\n"	{{name = "ada"}, {name = ""}, {name = "bob"}}
 http://h:65535/	h	65535	http://h:65535/
 http://h:/	h	nil	http://h/

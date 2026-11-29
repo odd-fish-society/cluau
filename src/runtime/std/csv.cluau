@@ -9,9 +9,11 @@
 export type Options = { separator: string? }
 export type Field = string | number | boolean
 
+// The separator: one character (of UTF-8 text, so `;` or `§`), which in
+// UTF-8 text is only ever found where that character is.
 function Separator(options: Options?): string {
 	const separator = if (options != nil) options.separator or "," else ","
-	if (#separator != 1 || separator == "\"" || separator == "\n" || separator == "\r") {
+	if (utf8.len(separator) != 1 || separator == "\"" || separator == "\n" || separator == "\r") {
 		error(`csv: the separator is one character (not a quote or a line break), not '{separator}'`, 3)
 	}
 	return separator
@@ -26,6 +28,7 @@ function Parse(text: string, separator: string): ({ { string } }, { [number]: bo
 	let field: { string } = {}
 	let i = if (string.sub(text, 1, 3) == "\u{FEFF}") 4 else 1
 	const n = #text
+	const width = #separator
 	let atRowStart = true
 	let quoted = false // the row has a quoted field (so a line of "" is not blank)
 	while (i <= n) {
@@ -55,10 +58,10 @@ function Parse(text: string, separator: string): ({ { string } }, { [number]: bo
 			if (!closed) {
 				error("csv.parse: a quoted field has no closing quote", 3)
 			}
-		} else if (c == separator) {
+		} else if (c == separator || (width > 1 && string.sub(text, i, i + width - 1) == separator)) {
 			table.insert(row, table.concat(field))
 			field = {}
-			i += 1
+			i += width
 		} else if (c == "\n" || c == "\r") {
 			if (#row == 0 && #field == 0 && !quoted) {
 				blank[#rows + 1] = true
@@ -92,15 +95,20 @@ function parse(text: string, options: Options?): { { string } } {
 }
 
 // The rows after the first, as tables keyed by the first row's names; blank
-// lines are passed over (a line of "" is a record of one empty value).
+// lines are passed over, before the names too (a line of "" is a record of
+// one empty value).
 function records(text: string, options: Options?): { { [string]: string } } {
 	const rows, blank = Parse(text, Separator(options))
 	const out: { { [string]: string } } = {}
-	const header = rows[1]
+	let first = 1
+	while (blank[first]) {
+		first += 1
+	}
+	const header = rows[first]
 	if (header == nil) {
 		return out
 	}
-	for (r = 2, #rows) {
+	for (r = first + 1, #rows) {
 		if (blank[r]) {
 			continue
 		}
@@ -113,7 +121,11 @@ function records(text: string, options: Options?): { { [string]: string } } {
 	return out
 }
 
-function Quote(value: Field, separator: string): string {
+function Quote(value: unknown, separator: string, r: number, c: number): string {
+	const kind = type(value)
+	if (kind != "string" && kind != "number" && kind != "boolean") {
+		error(`csv.encode: row {r}, field {c} is a {kind} (a field is text, a number, a boolean or nil)`, 3)
+	}
 	const text = tostring(value)
 	if (string.find(text, separator, 1, true) || string.find(text, "[\"\r\n]")) {
 		return "\"" .. string.gsub(text, "\"", "\"\"") .. "\""
@@ -122,22 +134,26 @@ function Quote(value: Field, separator: string): string {
 }
 
 // Rows as CSV text, each line ended by "\n". A missing field (a nil in a
-// row) is an empty one, and a row of one empty field is written `""` (an
-// empty line is no row to most readers).
-function encode(rows: { { Field } }, options: Options?): string {
+// row, before its last field) is an empty one, and a row of one empty
+// field is written `""` (an empty line is no row to most readers). A row
+// with no fields has no CSV form.
+function encode(rows: { { Field? } }, options: Options?): string {
 	const separator = Separator(options)
 	const lines: { string } = {}
-	for (_, row in rows) {
+	for (r, row in rows) {
 		let count = 0
 		for (key in row :: { [unknown]: unknown }) {
 			if (type(key) == "number" && key > count && key == math.floor(key)) {
 				count = key
 			}
 		}
+		if (count == 0) {
+			error(`csv.encode: row {r} has no fields, which CSV has no form for (a line holds one at least)`, 2)
+		}
 		const fields: { string } = {}
 		for (c = 1, count) {
 			const value = row[c]
-			table.insert(fields, if (value == nil) "" else Quote(value, separator))
+			table.insert(fields, if (value == nil) "" else Quote(value, separator, r, c))
 		}
 		const line = table.concat(fields, separator)
 		table.insert(lines, (if (line == "" && count == 1) "\"\"" else line) .. "\n")
@@ -148,9 +164,9 @@ function encode(rows: { { Field } }, options: Options?): string {
 // Records as CSV text: a header row of `columns`, then each record's values
 // in that order ("" for a missing one).
 function encodeRecords(list: { { [string]: Field } }, columns: { string }, options: Options?): string {
-	const rows: { { Field } } = { columns }
+	const rows: { { Field? } } = { columns }
 	for (_, record in list) {
-		const row: { Field } = {}
+		const row: { Field? } = {}
 		for (_, name in columns) {
 			const value = record[name]
 			table.insert(row, if (value == nil) "" else value)

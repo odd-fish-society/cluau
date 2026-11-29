@@ -1368,11 +1368,12 @@ separator, a quote or a line break is quoted, with `""` for a quote):
 | function | is |
 |---|---|
 | `parse(text, options?): {{string}}` | every row's fields (a byte order mark at the start is left out; a blank line is a row of one empty field) |
-| `records(text, options?): {{[string]: string}}` | the rows after the first, keyed by the first row's names; blank lines are passed over (a line holding `""` is a record) |
-| `encode(rows, options?): string` | rows (of text, numbers or booleans) as CSV, each line ending in `\n`; a `nil` in a row is an empty field, and a row of one empty field is written `""` (an empty line is no row to most readers) |
+| `records(text, options?): {{[string]: string}}` | the rows after the first, keyed by the first row's names; blank lines are passed over, before the names too (a line holding `""` is a record) |
+| `encode(rows, options?): string` | rows (of text, numbers or booleans) as CSV, each line ending in `\n`; a `nil` in a row before its last field is an empty field (one at the end is no field, as a table does not hold it), and a row of one empty field is written `""` (an empty line is no row to most readers). A row with no fields, and a field of another type (a table, a function), are errors |
 | `encodeRecords(records, columns, options?): string` | a header row of `columns`, then each record's values in that order (`""` for a missing one) |
 
-`options.separator` is another one-character separator (`";"`, `"\t"`).
+`options.separator` is another one-character separator (`";"`, `"\t"`,
+`"€"`), not a quote or a line break.
 
 ### `@std/collections`
 

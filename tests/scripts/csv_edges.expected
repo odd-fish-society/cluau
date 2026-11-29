@@ -1,0 +1,21 @@
+[{"age":"36","name":"ada"}]
+[{"name":"ada"},{"name":"bo"}]
+[]
+a,,c
+x,y
+,z
+
+[["a","","c"],["x","y"],["","z"]]
+""
+	[[""]]
+false	csv.encode: row 2 has no fields, which CSV has no form for (a line holds one at least)
+false	csv.encode: row 1, field 2 is a table (a field is text, a number, a boolean or nil)
+false	csv.encode: row 1, field 1 is a function (a field is text, a number, a boolean or nil)
+"1€5"€2€a;b
+x€"y€"€z
+
+[["1€5","2","a;b"],["x","y€","z"]]
+[{"a":"1","b":"2"}]
+false	csv: the separator is one character (not a quote or a line break), not 'ab'
+false	csv: the separator is one character (not a quote or a line break), not ''
+exit: 0

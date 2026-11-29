@@ -45,13 +45,14 @@ if (counted != nil) {
 }
 
 // csv: blank lines are no records (a line of "" is one); a row of one empty
-// field is written "" and a hole as an empty field.
+// field is written "" and a hole as an empty field (a row of no fields is
+// an error).
 print(repr(csv.records("name,age\nada,36\n\n")))
 print(repr(csv.records("name\r\nada\r\n\r\n\"\"\r\nbob\r\n")))
 print(repr(csv.parse("a\n\nb\n")))
 const holed: { csv.Field } = { "a" }
 holed[3] = "c"
-print(repr(csv.encode({ { "" }, holed, {} })))
+print(repr(csv.encode({ { "" }, holed })))
 const list: { { [string]: csv.Field } } = { { name = "ada" }, {}, { name = "bob" } }
 print(repr(csv.encodeRecords(list, { "name" })), repr(csv.records(csv.encodeRecords(list, { "name" }))))
 

@@ -1,0 +1,35 @@
+// @std/csv: blank lines before the names, rows that read back as written
+// (missing fields, empty rows and fields with no CSV form refused), and a
+// separator that is one character of more than one byte.
+const csv = require("@std/csv")
+const json = require("@std/json")
+
+function Show(value: unknown) {
+	print(json.encode(value))
+}
+
+// Blank lines are passed over, before the names too.
+Show(csv.records("\nname,age\nada,36\n"))
+Show(csv.records("\r\n\r\nname\r\nada\r\n\r\nbo\r\n"))
+Show(csv.records("\n\n"))
+
+// A nil in a row is an empty field; one at the end is no field, as the
+// table does not hold it.
+const maybe: string? = nil
+const text = csv.encode({ { "a", maybe, "c" }, { "x", "y", maybe }, { maybe, "z" } })
+print(text)
+Show(csv.parse(text))
+print(csv.encode({ { "" } }), json.encode(csv.parse(csv.encode({ { "" } }))))
+
+// What has no CSV form.
+print(pcall(csv.encode, { { "a" }, {} }))
+print(pcall(csv.encode, { { "a", {} :: any } })) // allow-any: a field encode refuses
+print(pcall(csv.encode, { { print :: any } })) // allow-any: a field encode refuses
+
+// One character, of one byte or more.
+const euro = csv.encode({ { "1€5", "2", "a;b" }, { "x", "y€", "z" } }, { separator = "€" })
+print(euro)
+Show(csv.parse(euro, { separator = "€" }))
+Show(csv.records("a§b\n1§2\n", { separator = "§" }))
+print(pcall(csv.parse, "a", { separator = "ab" }))
+print(pcall(csv.parse, "a", { separator = "" }))
