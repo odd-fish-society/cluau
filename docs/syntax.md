@@ -345,7 +345,8 @@ for (n in countdown(3)) {
   `nil` once it is done, and every `yield` is checked against it.
   `function* f(): (string, number)` yields pairs.
 - The iterator can also be called directly: `local next = countdown(2)`,
-  then `next()` is `2`, `1`, then `nil`.
+  then `next()` is `2`, `1`, then `nil`, and `nil` again on every call
+  after.
 - `yield` is a keyword only in a generator's body (not in a function
   inside it); elsewhere it is a name. A generator is a coroutine: what it
   yields goes to its loop even from inside a `try`, a `switch` or a loop.

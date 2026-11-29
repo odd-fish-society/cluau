@@ -7,5 +7,5 @@ b	2
 produced	3
 - x
 - y
-1	2
+1	2	nil
 exit: 0

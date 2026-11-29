@@ -36,10 +36,11 @@ namespace cluau {
 		// first line of a chunk that uses them (in this order): `a ?? b` and
 		// `a?.b` where `a` is not a name (it is evaluated once; `b`, unless
 		// it is a literal or a name, only when needed), and a generator's
-		// body, a coroutine that is handed its typed yield; @std/task for
-		// async functions and await, and a table literal's spreads. And
-		// Luau's `pcall` and `table`, which a try, a spread or a pattern's
-		// rest calls, taken before a local by either name can hide them.
+		// body, a coroutine that is handed its typed yield (once the body is
+		// done, it gives nil to every call); @std/task for async functions
+		// and await, and a table literal's spreads. And Luau's `pcall` and
+		// `table`, which a try, a spread or a pattern's rest calls, taken
+		// before a local by either name can hide them.
 		enum Helper : uint8_t
 		{
 			kHelperNil = 1,
@@ -55,7 +56,7 @@ namespace cluau {
 			"local function __cluau_nil(value: any, fallback: () -> any): any if value ~= nil then return value end return fallback() end; ",
 			"local function __cluau_chain<T, U>(value: T?, f: (T) -> U): U? if value == nil then return nil end return f(value) end; ",
 			"local function __cluau_generator<T..., A...>(body: ((T...) -> (), A...) -> (), ...: A...): () -> T... local args: any = table.pack(...) "
-			"return coroutine.wrap(function() body(coroutine.yield, table.unpack(args, 1, args.n)) end) :: any end; ",
+			"return coroutine.wrap(function() body(coroutine.yield, table.unpack(args, 1, args.n)) while true do coroutine.yield(nil) end end) :: any end; ",
 			"local function __cluau_or(value: any, fallback: any): any if value ~= nil then return value end return fallback end; ",
 			"local __cluau_task = require(\"@std/task\"); ",
 			"local function __cluau_spread(...: any): any local out = {} for i = 1, select(\"#\", ...) do local part = select(i, ...) "
