@@ -43,3 +43,9 @@ net	true	connected
 SSL_CERT_FILE=missing.pem
 http	false	trusted certificates: SSL_CERT_FILE (missing.pem))
 net	false	no trusted certificates were found in SSL_CERT_FILE (missing.pem)
+full disk: download	big	false	true
+full disk: nothing left	false	false
+full disk: download	small	false	true
+full disk: nothing left	false	false
+full disk: zip finish	false	true	false
+full disk: zip extract	false	true	false

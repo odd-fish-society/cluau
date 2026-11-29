@@ -267,11 +267,23 @@ namespace cluau::runtime::detail {
 			return !in.bad();
 		}
 
+		// The file written whole, or false (and nothing left of it): what the
+		// system could not take (a full disk) may show only when it closes.
 		bool WriteFile(const fs::path& path, std::string_view data)
 		{
 			std::ofstream out(path, std::ios::binary);
+			if (!out)
+				return false;
 			out.write(data.data(), (std::streamsize)data.size());
-			return (bool)out;
+			out.close();
+			if (out.fail())
+			{
+				std::error_code ec;
+				if (fs::is_regular_file(fs::symlink_status(path, ec)))
+					fs::remove(path, ec);
+				return false;
+			}
+			return true;
 		}
 
 		// Deflate expands at most about 1032 to 1: an archive's entries may

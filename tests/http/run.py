@@ -70,6 +70,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/slow":
             time.sleep(3)
             return self.reply(200, "late")
+        if path == "/small":
+            return self.reply(200, b"y" * 3000, "application/octet-stream")
         if path == "/big":
             return self.reply(200, b"x" * (1 << 20), "application/octet-stream")
         return self.reply(404, "not found")
@@ -77,8 +79,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = route
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # A client that stops reading (a download onto a full disk) is no failure.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 def serve(tls):
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -86,6 +95,63 @@ def serve(tls):
         server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_address[1]
+
+
+FULL_DISK = """
+const http = require("@std/http")
+const fs = require("@std/fs")
+const base = require("@std/process").env("CLUAU_TEST_HTTP") or ""
+// A large body fails as it is written; a small one only once its file closes.
+for (_, size in { "big", "small" }) {
+	const downloaded, why = pcall(http.download, `{base}/{size}`, "got.bin")
+	print("full disk: download", size, downloaded, string.find(tostring(why), "cannot write", 1, true) != nil)
+	print("full disk: nothing left", fs.exists("got.bin"), fs.exists("got.bin.download"))
+}
+const zipped, zip = pcall(require, "@std/zip")
+if (zipped) {
+	const writer = zip.create("out.zip")
+	writer:add("big.txt", string.rep("z", 200000), { level = 0 })
+	const finished, finishWhy = pcall(function() { writer:finish() })
+	print("full disk: zip finish", finished, string.find(tostring(finishWhy), "cannot write 'out.zip'", 1, true) != nil, fs.exists("out.zip"))
+	const inMemory = zip.create()
+	inMemory:add("big.txt", string.rep("e", 200000), { level = 0 })
+	const archive = zip.fromString(inMemory:finish())
+	const extracted, extractWhy = pcall(function() { return archive:extract("ex") })
+	print("full disk: zip extract", extracted, string.find(tostring(extractWhy), "cannot write 'big.txt'", 1, true) != nil, fs.exists("ex/big.txt"))
+} else {
+	print("full disk: zip finish", false, true, false)
+	print("full disk: zip extract", false, true, false)
+}
+"""
+
+
+def full_disk(cluau, env):
+    """A download and zip writing onto a disk that fills up: errors, with
+    nothing left half written. A limit on the size of a file the process
+    may write stands in for the full disk (POSIX); elsewhere the lines are
+    what they would be."""
+    lines = [
+        "full disk: download\tbig\tfalse\ttrue",
+        "full disk: nothing left\tfalse\tfalse",
+        "full disk: download\tsmall\tfalse\ttrue",
+        "full disk: nothing left\tfalse\tfalse",
+        "full disk: zip finish\tfalse\ttrue\tfalse",
+        "full disk: zip extract\tfalse\ttrue\tfalse",
+    ]
+    if os.name != "posix":
+        return "\n".join(lines) + "\n"
+    import resource
+    import signal
+    import tempfile
+
+    def limit():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+    with tempfile.TemporaryDirectory() as directory:
+        result = subprocess.run([cluau, "-e", FULL_DISK], cwd=directory, env=env, capture_output=True, text=True, timeout=60,
+                                preexec_fn=limit)
+    return (result.stdout + result.stderr).replace("\r\n", "\n")
 
 
 def main():
@@ -113,6 +179,7 @@ def main():
         env["SSL_CERT_FILE"] = bundle
         result = subprocess.run([cluau, "-e", check], cwd=HERE, env=env, capture_output=True, text=True, timeout=60)
         out += f"SSL_CERT_FILE={bundle}\n" + (result.stdout + result.stderr).replace("\r\n", "\n")
+    out += full_disk(cluau, env)
     expected_path = os.path.join(HERE, "http.expected")
     if update:
         with open(expected_path, "w", newline="\n") as f:

@@ -1292,7 +1292,7 @@ http.download("https://example.com/data.zip", "data.zip")
 | `get(url, options?): Response` | a GET request |
 | `post(url, body?, options?): Response` | a POST with `body` (text) or `options.json` |
 | `request(options): Response` | any method: `options.url`, `options.method` (`"PUT"`, `"DELETE"`, `"HEAD"`, ...) |
-| `download(url, path, options?): Response` | the body into a file, written as it arrives; the file is replaced only when the response is a 2xx |
+| `download(url, path, options?): Response` | the body into a file, written as it arrives; the file is replaced only when the response is a 2xx and all of it was written (a full disk is an error) |
 
 The options: `headers` (`{ [name] = value }`), `body` (text), `json` (a
 value sent as JSON, with `Content-Type: application/json`), `timeout`
@@ -2116,7 +2116,9 @@ memory and written when it is finished.
 An `Archive` (`zip.Archive`) has `entries()` (each a `zip.Entry`, `{ name, size, compressedSize,
 directory, modified }`, `modified` a time as `@std/time` has them),
 `read(name)` (an entry's contents), `extract(directory)` (every entry under
-the directory, made when missing; returns how many files it wrote) and `close()`.
+the directory, made when missing; returns how many files it wrote; a file
+that cannot be written whole, on a full disk, is an error and is removed)
+and `close()`.
 Entry names are matched exactly, case included; when two entries have one
 name, `read` gives the last, which is also the one `extract` leaves.
 An archive from anywhere is safe to open and extract: `extract` refuses an

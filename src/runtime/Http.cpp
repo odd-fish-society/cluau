@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cerrno>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -625,11 +626,16 @@ namespace cluau::runtime::detail {
 						return 0;
 					};
 				std::shared_ptr<Outcome> outcome = Run(request, file);
-				std::fclose(file);
+				// What the system could not take (a full disk) may show only
+				// when the file is closed: then it is not put in place.
+				const bool closed = std::fclose(file) == 0;
+				const std::string closeError = closed ? std::string() : std::strerror(errno);
 				std::string renameError;
 				std::error_code ec;
 				const bool ok = outcome->Failure.empty() && outcome->Code == CURLE_OK && outcome->Status >= 200 && outcome->Status < 300;
-				if (ok)
+				if (ok && !closed)
+					renameError = closeError;
+				else if (ok)
 				{
 					fs::rename(partial, path, ec);
 					// What is in the way is replaced only when it is a file:
