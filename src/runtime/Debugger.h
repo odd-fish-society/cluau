@@ -198,6 +198,10 @@ namespace cluau::runtime::detail {
 			std::vector<int> Armed; // the lines the editor's breakpoints armed in it
 			std::vector<int> TryLines; // lines holding only a try statement's syntax (cluau::TranslateResult::TryLines, 1-based)
 			std::vector<int> TryFunctions; // the lines a try or catch block's function starts on (1-based)
+			// The functions the translation defines on line 1 before the
+			// script's own code (`__cluau_or`, a generator's coroutine): the
+			// chunk's first ones, by their index in its bytecode.
+			int HelperFunctions = 0;
 		};
 		enum class Resume { None, Continue, Step };
 
@@ -260,6 +264,9 @@ namespace cluau::runtime::detail {
 		void Pause(lua_State* L, PauseInfo pause, bool fromBreak, bool stepping);
 		const Chunk* ChunkNamed(const std::string& name) const;
 		bool IsUserChunk(const std::string& name) const;
+		// A frame of one of the translation's own functions (its "sp" info):
+		// left out of the stack, and no breakpoint or step stops in it.
+		bool IsHelperFrame(const lua_Debug& ar) const;
 		// The line is past the end of the chunk's file (its implicit return).
 		bool PastEnd(const std::string& name, int line) const;
 		// The line holds only a try statement's syntax: steps go past it.
@@ -308,8 +315,6 @@ namespace cluau::runtime::detail {
 		double m_EvaluationDeadline = 0; // seconds of the steady clock
 		// The error of a task the debugger paused at: the script's end by it is not a second pause.
 		std::string m_TaskError;
-		// A step through a task that ended: it stops in the next coroutine resumed.
-		bool m_StepNextResumed = false;
 
 		lua_State* m_StepThread = nullptr;
 		int m_StepDepth = 0;

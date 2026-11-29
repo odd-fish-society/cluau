@@ -196,6 +196,59 @@ namespace cluau::runtime::detail {
 		}
 
 		// The number of lines in a file; nullopt when it cannot be read.
+		// The functions the translation defines on the first line before
+		// the script's code: each helper is one, a generator's two (it and
+		// the coroutine's function it makes). Luau numbers a chunk's
+		// functions as they end in the text, so these are its first ones.
+		int HelperFunctions(const std::string& luau)
+		{
+			const std::string_view first = std::string_view(luau).substr(0, luau.find('\n'));
+			int count = 0;
+			for (size_t at = 0; (at = first.find("local function __cluau_", at)) != std::string_view::npos; at++)
+				count += first.compare(at, 33, "local function __cluau_generator<") == 0 ? 2 : 1;
+			return count;
+		}
+
+		// The end of a log message's `{expression}` (the `}` matching the
+		// `{` before `at`): its own braces, strings and interpolations
+		// (`{#{1, 2}}`, `{`v{i}`}`) are the expression's.
+		size_t ExpressionEnd(const std::string& text, size_t at)
+		{
+			int depth = 1;
+			for (size_t i = at; i < text.size(); i++)
+			{
+				const char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					for (i++; i < text.size() && text[i] != c; i++)
+						if (text[i] == '\\')
+							i++;
+					if (i >= text.size())
+						return std::string::npos;
+				}
+				else if (c == '`')
+				{
+					for (i++; i < text.size() && text[i] != '`'; i++)
+						if (text[i] == '\\')
+							i++;
+						else if (text[i] == '{')
+						{
+							const size_t end = ExpressionEnd(text, i + 1);
+							if (end == std::string::npos)
+								return end;
+							i = end;
+						}
+					if (i >= text.size())
+						return std::string::npos;
+				}
+				else if (c == '{')
+					depth++;
+				else if (c == '}' && --depth == 0)
+					return i;
+			}
+			return std::string::npos;
+		}
+
 		std::optional<int> LineCount(const std::string& file)
 		{
 			std::ifstream in(fs::u8path(file), std::ios::binary);
@@ -225,6 +278,59 @@ namespace cluau::runtime::detail {
 				lines.push_back(std::move(line));
 			}
 			return lines;
+		}
+
+		// An expression's bytecode (CompileExpression). A statement given
+		// where an expression is wanted (`let z = 1`) is said to be one, in
+		// cluau's words rather than its translation's ("got 'local'").
+		std::string CompileValue(const std::string& expression, bool luau, std::string& error)
+		{
+			std::string bytecode = CompileExpression(expression, luau, error);
+			if (!bytecode.empty() || luau)
+				return bytecode;
+			const size_t begin = expression.find_first_not_of(" \t\r\n");
+			if (begin == std::string::npos)
+				return bytecode;
+			size_t end = begin;
+			while (end < expression.size() && (std::isalnum((unsigned char)expression[end]) || expression[end] == '_'))
+				end++;
+			const std::string word = expression.substr(begin, end - begin);
+			const size_t next = expression.find_first_not_of(" \t", end);
+			// `function(...) { }` is a value; `function name(...)` declares one.
+			const bool declares = word == "function" && next != std::string::npos && expression[next] != '(';
+			static const std::set<std::string> kStatements = { "let", "const", "local", "class", "enum", "abstract", "async", "for",
+				"while", "do", "return", "switch", "try", "throw", "break", "continue", "export" };
+			if (declares || kStatements.count(word))
+				error = "'" + word + "' starts a statement: only an expression is evaluated here (its value is shown)";
+			return bytecode;
+		}
+
+		// The generator a cluau file declares on the line (`function* name(`,
+		// `function* M.name(`): its name, or "".
+		std::string GeneratorAt(const std::string& file, int line)
+		{
+			if (!IsCluauPath(file) || line < 1)
+				return {};
+			const std::vector<std::string> lines = FileLines(file);
+			if ((size_t)line > lines.size())
+				return {};
+			const std::string& text = lines[(size_t)line - 1];
+			const size_t star = text.find("function*");
+			if (star == std::string::npos)
+				return {};
+			size_t at = text.find_first_not_of(" \t", star + 9);
+			std::string name;
+			for (; at != std::string::npos && at < text.size(); at++)
+			{
+				const char c = text[at];
+				if (std::isalnum((unsigned char)c) || c == '_')
+					name += c;
+				else if ((c == '.' || c == ':') && !name.empty())
+					name.clear(); // a member's: its own name
+				else
+					break;
+			}
+			return name;
 		}
 
 		// The line only closes a block: `}`, `})`, `},` (in Luau `end`,
@@ -277,7 +383,7 @@ namespace cluau::runtime::detail {
 			if (!b.Condition.empty())
 			{
 				std::string error;
-				std::string compiled = CompileExpression(b.Condition, luau, error);
+				std::string compiled = CompileValue(b.Condition, luau, error);
 				if (compiled.empty())
 					return "the condition does not compile: " + error;
 				if (bytecode)
@@ -659,6 +765,7 @@ namespace cluau::runtime::detail {
 			for (int line : translation.TryFunctionLines)
 				chunk.TryFunctions.push_back(line + 1);
 			m_TryFunctionLines.insert(chunk.TryFunctions.begin(), chunk.TryFunctions.end());
+			chunk.HelperFunctions = HelperFunctions(translation.Luau);
 		}
 		m_Chunks.push_back(chunk);
 		if (chunk.File.empty())
@@ -683,6 +790,14 @@ namespace cluau::runtime::detail {
 	{
 		const Chunk* chunk = ChunkNamed(name);
 		return chunk && !chunk->File.empty();
+	}
+
+	bool Debugger::IsHelperFrame(const lua_Debug& ar) const
+	{
+		if (!IsLuaFrame(ar) || ar.linedefined != 1 || ar.bytecodeid < 0)
+			return false;
+		const Chunk* chunk = ChunkNamed(ChunkOf(ar));
+		return chunk && ar.bytecodeid < chunk->HelperFunctions;
 	}
 
 	bool Debugger::PastEnd(const std::string& name, int line) const
@@ -748,7 +863,7 @@ namespace cluau::runtime::detail {
 		if (m_Evaluating || m_Paused || m_Stopping)
 			return;
 		lua_Debug ar{};
-		if (!lua_getinfo(L, 0, "sl", &ar))
+		if (!lua_getinfo(L, 0, "slp", &ar) || IsHelperFrame(ar))
 			return;
 		const Chunk* chunk = ChunkNamed(ChunkOf(ar));
 		if (!chunk || chunk->File.empty())
@@ -828,7 +943,7 @@ namespace cluau::runtime::detail {
 		if (m_EntryPending)
 		{
 			lua_Debug ar{};
-			if (!lua_getinfo(L, 0, "sl", &ar) || !IsLuaFrame(ar) || !IsUserChunk(ChunkOf(ar)))
+			if (!lua_getinfo(L, 0, "slp", &ar) || !IsLuaFrame(ar) || !IsUserChunk(ChunkOf(ar)) || IsHelperFrame(ar))
 				return;
 			m_EntryPending = false;
 			lua_singlestep(m_Main, 0);
@@ -843,7 +958,8 @@ namespace cluau::runtime::detail {
 		if (L != m_StepThread && m_StepKind != StepKind::Into)
 			return;
 		lua_Debug ar{};
-		if (!lua_getinfo(L, 0, "sl", &ar) || !IsLuaFrame(ar))
+		// Through the translation's own functions, as through C.
+		if (!lua_getinfo(L, 0, "slp", &ar) || !IsLuaFrame(ar) || IsHelperFrame(ar))
 			return;
 		const int depth = StepDepth(L, ar);
 		const int line = ar.currentline;
@@ -891,7 +1007,7 @@ namespace cluau::runtime::detail {
 		// In the script's own code (a pause inside a standard module waits
 		// for it to return).
 		lua_Debug ar{};
-		if (!lua_getinfo(L, 0, "sl", &ar) || !IsLuaFrame(ar) || !IsUserChunk(ChunkOf(ar)))
+		if (!lua_getinfo(L, 0, "slp", &ar) || !IsLuaFrame(ar) || !IsUserChunk(ChunkOf(ar)) || IsHelperFrame(ar))
 			return;
 		m_PauseRequested = false;
 		m_SkipBreakThread = L;
@@ -957,8 +1073,8 @@ namespace cluau::runtime::detail {
 	int Debugger::UserFrame(lua_State* L)
 	{
 		lua_Debug ar{};
-		for (int level = 0; lua_getinfo(L, level, "s", &ar); level++)
-			if (IsLuaFrame(ar) && IsUserChunk(ChunkOf(ar)))
+		for (int level = 0; lua_getinfo(L, level, "sp", &ar); level++)
+			if (IsLuaFrame(ar) && IsUserChunk(ChunkOf(ar)) && !IsHelperFrame(ar))
 				return level;
 		return -1;
 	}
@@ -1324,9 +1440,9 @@ namespace cluau::runtime::detail {
 		if (!m_Paused)
 			return out;
 		lua_Debug ar{};
-		for (int level = 0; lua_getinfo(m_Paused, level, "sln", &ar); level++)
+		for (int level = 0; lua_getinfo(m_Paused, level, "slnp", &ar); level++)
 		{
-			if (!IsLuaFrame(ar))
+			if (!IsLuaFrame(ar) || IsHelperFrame(ar))
 				continue;
 			Frame frame;
 			frame.Level = level;
@@ -1349,6 +1465,10 @@ namespace cluau::runtime::detail {
 			}
 			frame.Line = ar.currentline;
 			frame.Function = ar.name && *ar.name ? ar.name : topLevel ? "(top level)" : "(anonymous)";
+			// A generator's body (the translation's coroutine runs it): the generator's name.
+			if (!(ar.name && *ar.name) && !topLevel && !frame.File.empty())
+				if (std::string generator = GeneratorAt(frame.File, ar.linedefined); !generator.empty())
+					frame.Function = generator;
 			out.push_back(std::move(frame));
 		}
 		return out;
@@ -1602,7 +1722,7 @@ namespace cluau::runtime::detail {
 		lua_Debug ar{};
 		const bool luau = lua_getinfo(m_Paused, level, "s", &ar) && IsLuauChunk(ChunkOf(ar));
 		std::string error;
-		const std::string bytecode = CompileExpression(expression, luau, error);
+		const std::string bytecode = CompileValue(expression, luau, error);
 		if (bytecode.empty())
 		{
 			result.Value = error;
@@ -1767,7 +1887,7 @@ namespace cluau::runtime::detail {
 				out += message[i];
 				continue;
 			}
-			const size_t close = message.find('}', i);
+			const size_t close = ExpressionEnd(message, i + 1);
 			if (close == std::string::npos)
 			{
 				out += message.substr(i);
@@ -1775,7 +1895,7 @@ namespace cluau::runtime::detail {
 			}
 			const std::string expression = message.substr(i + 1, close - i - 1);
 			std::string error;
-			const std::string bytecode = CompileExpression(expression, luau, error);
+			const std::string bytecode = CompileValue(expression, luau, error);
 			std::string value;
 			if (bytecode.empty())
 				value = "<" + error + ">";

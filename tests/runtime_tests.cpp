@@ -3077,3 +3077,68 @@ TEST("debug: a breakpoint in a file not loaded yet is verified as it loads; one 
 	d.Request("continue", Json::Object().Set("threadId", 1));
 	CHECK_EQ(d.Event("exited")["body"]["exitCode"].Int(), 0);
 }
+
+TEST("debug: the translation's own functions on line 1 are not the script's: no pause, step or frame in them")
+{
+	Scripts scripts("let t: { a: number? } = { a = nil }; print(t.a ?? 1)\n" // 1
+					"function* gen(n: number): number {\n"                   // 2
+					"\tfor (i = 1, n) {\n"                                   // 3
+					"\t\tyield i\n"                                          // 4
+					"\t}\n"                                                  // 5
+					"}\n"                                                    // 6
+					"function f(): number {\n"                               // 7
+					"\treturn ({} :: { b: number? }).b ?? 2\n"               // 8
+					"}\n"                                                    // 9
+					"for (v in gen(2)) {\n"                                  // 10
+					"\tprint(v, f())\n"                                      // 11
+					"}\n");                                                  // 12
+	{
+		// Line 1's breakpoint pauses once, as line 1 runs; the yield's is in the generator, by its name.
+		Debug d;
+		d.Start(scripts.Main, { { scripts.Main, Json::Array().Push(Line(1)).Push(Line(4)) } });
+		Json frames = d.Stopped();
+		CHECK_EQ(frames[0]["line"].Int(), 1);
+		CHECK_EQ(frames[0]["name"].String(), std::string("(top level)"));
+		for (int pass = 0; pass < 2; pass++)
+		{
+			d.Request("continue", Json::Object().Set("threadId", 1));
+			frames = d.Stopped();
+			CHECK_EQ(frames.Size(), size_t(1));
+			CHECK_EQ(frames[0]["name"].String(), std::string("gen"));
+			CHECK_EQ(frames[0]["line"].Int(), 4);
+			CHECK_EQ(d.Locals()["i"]["value"].String(), std::to_string(pass + 1));
+		}
+		d.Request("continue", Json::Object().Set("threadId", 1));
+		CHECK_EQ(d.Event("exited")["body"]["exitCode"].Int(), 0);
+	}
+	{
+		// A step into `??` goes past its function, to the script's next line.
+		Debug d;
+		d.Start(scripts.Main, { { scripts.Main, Json::Array().Push(Line(8)) } });
+		CHECK_EQ(d.Stopped()[0]["name"].String(), std::string("f"));
+		d.Request("stepIn", Json::Object().Set("threadId", 1));
+		const Json frames = d.Stopped();
+		CHECK_EQ(frames[0]["name"].String(), std::string("(top level)"));
+		CHECK_EQ(frames[0]["line"].Int(), 11);
+		d.Request("disconnect");
+	}
+}
+
+TEST("debug: a log message's expressions hold braces and interpolations; a statement is said to be one")
+{
+	Scripts scripts("let i = 1\n"  // 1
+					"print(i)\n"); // 2
+	Debug d;
+	d.Start(scripts.Main, { { scripts.Main, Json::Array()
+												 .Push(Json::Object().Set("line", 2).Set("logMessage", "n={#{1, 2}} s={`v{i}`} q={\"}\"}"))
+												 .Push(Line(2)) } });
+	d.Stopped();
+	const Json statement = d.Request("evaluate", Json::Object().Set("expression", "let z = 1").Set("frameId", 1));
+	CHECK(!statement["success"].Bool());
+	CHECK(statement["message"].String().find("'let' starts a statement") != std::string::npos);
+	CHECK(d.Request("evaluate", Json::Object().Set("expression", "function(x: number): number { return x }").Set("frameId", 1))["success"].Bool());
+	d.Request("continue", Json::Object().Set("threadId", 1));
+	CHECK_EQ(d.Event("exited")["body"]["exitCode"].Int(), 0);
+	std::lock_guard<std::mutex> lock(d.Mutex);
+	CHECK(!d.Console.empty() && d.Console.front() == "n=2 s=v1 q=}\n");
+}
