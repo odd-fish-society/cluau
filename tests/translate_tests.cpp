@@ -932,7 +932,7 @@ TEST("nil operators: ?? and ?. test a name where it is, and call a helper for an
 	CHECK_EQ(Luau("let x = a ?? b"), std::string("local x = (if a  ~= nil then a else  b)"));
 	CHECK_EQ(Luau("let x = a?.b.c"), std::string("local x = (if a == nil then nil else a.b.c)"));
 	CHECK_EQ(Luau("a?:close()"), std::string("if a ~= nil then a:close() end"));
-	CHECK_EQ(Luau("x ??= 1"), std::string("if x  == nil then x = 1 end"));
+	CHECK_EQ(Luau("x ??= 1"), std::string("if x == nil then x = 1 end"));
 	const std::string called = Luau("let x = f() ?? 0\nlet y = g()?.z\n");
 	CHECK(called.find("(__cluau_or(f() ,  0) :: typeof(assert(f())) | typeof(0))") != std::string::npos);
 	CHECK(called.find("__cluau_chain(g(), function(__cluau_v: typeof(assert(g()))) return __cluau_v.z end)") != std::string::npos);
@@ -1134,7 +1134,7 @@ TEST("fields named like cluau's keywords are fields")
 	CHECK_EQ(Luau("local kind = node.type\n{ f() }"), std::string("local kind = node.type\ndo f() end"));
 	CHECK_EQ(Luau("c.type++"), std::string("c.type += 1"));
 	CHECK_EQ(Luau("print(node.type ?? \"x\")"), std::string("print((if node.type  ~= nil then node.type else  \"x\"))"));
-	CHECK_EQ(Luau("node.type ??= 1"), std::string("if node.type  == nil then node.type = 1 end"));
+	CHECK_EQ(Luau("node.type ??= 1"), std::string("if node.type == nil then node.type = 1 end"));
 	CHECK_EQ(Luau("c.fns.type(...args)"), std::string("local __cluau_table = table; c.fns.type(__cluau_table.unpack(args))"));
 	CHECK_EQ(Luau("local t = { let = 1, const = 2, class = 3, export = 4 }"), std::string("local t = { let = 1, const = 2, class = 3, export = 4 }"));
 	CHECK_EQ(Luau("type T = { let: number, class: string }"), std::string("type T = { let: number, class: string }"));
@@ -1202,4 +1202,12 @@ TEST("comments: a carriage return inside a // comment does not end it in the Lua
 	// A CRLF line end stays as it is.
 	CHECK_EQ(Luau("f() // x\r\ng()\r\n"), std::string("f() -- x\r\ng()\r\n"));
 	CHECK_EQ(Luau(std::string("f() // x\0g()\n", 13)), std::string("f() -- x g()\n"));
+}
+
+TEST("const: a const function's name is the const")
+{
+	const cluau::TranslateResult r = cluau::Translate("const function f() { }");
+	CHECK_EQ(r.Luau, std::string("local function f()  end"));
+	CHECK_EQ(r.ConstNames.size(), (size_t)1);
+	CHECK_EQ(r.ConstNames[0].Begin.Col, 15);
 }

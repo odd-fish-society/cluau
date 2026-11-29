@@ -11,3 +11,17 @@ for (const k, v in { "a" }) {
 for (let i = 1, 2) {
 	i = 5
 }
+
+// ??= on a const.
+const limit: number? = nil
+limit ??= 10
+
+// A const function.
+const function helper(): number {
+	return 1
+}
+helper = function(): number {
+	return 2
+}
+let free: number? = nil
+free ??= 1

@@ -2374,6 +2374,14 @@ namespace cluau {
 			{
 				m_Repl[i] = "local";
 				size_t j = Sig(i + 1);
+				if (m_Toks[j].Is("function"))
+				{
+					// `const function f()`: the function's name.
+					const size_t name = m_Toks[Sig(j + 1)].Is("*") ? Sig(Sig(j + 1) + 1) : Sig(j + 1);
+					if (m_Toks[name].Kind == TokenKind::Name)
+						m_R.ConstNames.push_back({ { m_Toks[name].Line, m_Toks[name].Col }, { m_Toks[name].EndLine, m_Toks[name].EndCol } });
+					return;
+				}
 				while (m_Toks[j].Kind == TokenKind::Name)
 				{
 					const Token& name = m_Toks[j];
@@ -3360,9 +3368,11 @@ namespace cluau {
 					Error(m_Toks[i], "??= is a statement: name ??= value");
 					return;
 				}
+				// The source's target is the assignment's (where an assignment to
+				// a const is reported), after the test.
 				const std::string target = CodeText(start, i);
-				AddBefore(start, "if ");
-				Generate(i, " == nil then " + target + " =");
+				AddBefore(start, "if " + target + " == nil then ");
+				Generate(i, "=");
 				AddAfter(last, " end", start);
 			}
 

@@ -321,6 +321,7 @@ namespace cluau::check {
 
 			bool visit(Luau::AstStatLocalFunction* stat) override
 			{
+				NoteLocal(stat->name); // `const function f()`
 				m_Declared.insert(stat->func);
 				m_Untyped.insert(stat->func);
 				CheckReturn(stat->func, stat->name->location);
