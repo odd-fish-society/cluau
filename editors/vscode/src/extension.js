@@ -18,9 +18,11 @@ function workspaceDir() {
 // A setting's path, the same for the language server, the debugger and
 // Run File: ${workspaceFolder} replaced, and a relative path taken from
 // the workspace's folder. A program's bare name ("cluau") is looked up on
-// PATH. Undefined for a relative path when no folder is open.
+// PATH. Undefined for a relative path, or one naming ${workspaceFolder},
+// when no folder is open.
 function resolvePath(value, program) {
 	const dir = workspaceDir();
+	if (!dir && /\$\{workspaceFolder\}/.test(value)) return undefined;
 	const out = value.replace(/\$\{workspaceFolder\}/g, dir || "");
 	if (path.isAbsolute(out)) return out;
 	if (program && !/[\\/]/.test(out)) return out;
@@ -34,7 +36,7 @@ function settings() {
 	for (const [name, file] of Object.entries(config.get("modules") || {})) {
 		const resolved = resolvePath(String(file));
 		if (resolved) modules[name] = resolved;
-		else if (output) output.appendLine(`cluau.modules: ${name} names a relative path (${file}) and no folder is open; it is left out`);
+		else if (output) output.appendLine(`cluau.modules: ${name} names a path in the workspace (${file}) and no folder is open; it is left out`);
 	}
 	return { program: resolvePath(configured, true) || configured, modules };
 }
@@ -61,7 +63,14 @@ async function start() {
 	try {
 		await client.start();
 	} catch (error) {
+		// The client that failed is let go (its output channel stays).
+		const failed = client;
 		client = null;
+		try {
+			await failed.dispose();
+		} catch (_) {
+			// It may not have got far enough to have anything to dispose of.
+		}
 		const install = "How to install";
 		const choice = await vscode.window.showErrorMessage(
 			`The cluau language server did not start (${program} lsp): ${error.message}. ` +
@@ -110,6 +119,17 @@ const debugConfigurations = {
 		if (!config.program) {
 			vscode.window.showErrorMessage('The cluau launch configuration names no "program" (the script to debug).');
 			return undefined;
+		}
+		// A relative program or cwd is the folder's (the adapter would read
+		// a relative program from cwd).
+		const base = (folder && folder.uri.fsPath) || workspaceDir();
+		for (const key of ["program", "cwd"]) {
+			if (!config[key] || path.isAbsolute(config[key])) continue;
+			if (!base) {
+				vscode.window.showErrorMessage(`The cluau launch configuration's ${key} (${config[key]}) is relative, and no folder is open to take it from.`);
+				return undefined;
+			}
+			config[key] = path.resolve(base, config[key]);
 		}
 		if (!config.cwd) config.cwd = path.dirname(config.program);
 		// A test file's cases, as `cluau test` runs them.

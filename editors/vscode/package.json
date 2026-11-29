@@ -206,7 +206,7 @@
 		]
 	},
 	"scripts": {
-		"test": "node test/grammar.js"
+		"test": "node test/grammar.js && node test/extension.js"
 	},
 	"dependencies": {
 		"vscode-languageclient": "9.0.1"

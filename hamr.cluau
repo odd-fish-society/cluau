@@ -236,6 +236,7 @@ suite:step("editor", {
 	paths = { "editors/**", "src/**", "include/**", "tools/**" },
 	run = function(ctx: Context) {
 		ctx:run({ "node", "editors/vscode/test/grammar.js" })
+		ctx:run({ "node", "editors/vscode/test/extension.js" })
 		const packages = ctx:run({ "test", "-d", "editors/vscode/node_modules/vscode-languageclient" }, { allowFail = true })
 		const found = ctx:run({ "test", "-x", editor }, { allowFail = true })
 		if (packages.code != 0 || found.code != 0) {

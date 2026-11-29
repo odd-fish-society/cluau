@@ -62,7 +62,8 @@ directory, its `cluau_modules`, then `CLUAU_PATH`.
 F5 on a `.cluau` file debugs it without a `launch.json`. A configuration
 of type `cluau` takes `program`, `args`, `cwd` (the script's directory when
 not given), `stopOnEntry`, `sandbox`, and `test` and `filter` (run the
-file's `@std/test` cases, those whose names hold the filter):
+file's `@std/test` cases, those whose names hold the filter). A relative
+`program` or `cwd` is the workspace folder's:
 
 ```json
 {
