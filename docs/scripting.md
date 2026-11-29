@@ -1082,8 +1082,11 @@ no newline; `writeError(...)` writes to standard error; `readLine():
 string?` reads a line (without its newline, or the CR before it; `nil` at
 the end of input); `readAll(): string` reads the rest; `flush()`. Bytes go
 through unchanged, on Windows too when the input or output is a file or a
-pipe. A write the system refuses (a full disk, a closed pipe) is an error,
-at `write` or at `flush`.
+pipe. A write the system refuses (a full disk) is an error, at `write` or
+at `flush`. Output to a pipe whose reader has gone (`cluau x.cluau | head
+-1`) ends the script quietly on Linux and macOS, as it ends other programs
+there (the system's SIGPIPE, exit status 141); on Windows the write is an
+error.
 
 ### `@std/json`
 
