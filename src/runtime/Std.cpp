@@ -2427,16 +2427,31 @@ namespace cluau::runtime::detail {
 					checked.append(1, '%').append(1, c);
 			}
 			const Moment m = Breakdown(L, "time.format", t, utc);
-			std::vector<char> buf(256);
+			// A byte after the pattern keeps the output from being empty, so
+			// strftime's 0 always means the buffer is too small. No
+			// conversion writes more than a few dozen bytes; the limit only
+			// stops a C library that fails for another reason.
+			checked += ' ';
+			std::vector<char> buf(256 + checked.size());
+			const size_t limit = 4096 + checked.size() * 256;
 			for (;;)
 			{
-				const size_t n = std::strftime(buf.data(), buf.size(), checked.c_str(), &m.Fields);
-				if (n > 0 || checked.empty() || buf.size() > 65536)
+				size_t n = 0;
 				{
-					lua_pushlstring(L, buf.data(), n);
+					// The local zone's name and offset (%Z, %z) come from TZ.
+					std::unique_lock<std::mutex> environment(EnvironmentLock(), std::defer_lock);
+					if (!utc)
+						environment.lock();
+					n = std::strftime(buf.data(), buf.size(), checked.c_str(), &m.Fields);
+				}
+				if (n > 0)
+				{
+					lua_pushlstring(L, buf.data(), n - 1);
 					return 1;
 				}
-				buf.resize(buf.size() * 4);
+				if (buf.size() >= limit)
+					luaL_error(L, "time.format: the system cannot format the pattern");
+				buf.resize(std::min(limit, buf.size() * 4));
 			}
 		}
 

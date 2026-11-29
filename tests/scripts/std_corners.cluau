@@ -1,0 +1,7 @@
+// Corners of the standard modules: what each call does at the edge of
+// what it takes.
+const time = require("@std/time")
+
+// time.format's output can be as long as the pattern makes it.
+print(#time.format(0, string.rep("%Y", 100000), { utc = true }), time.format(0, "", { utc = true }) == "")
+print(time.format(0, string.rep("x", 300000) .. "%Y", { utc = true }):sub(-6))
