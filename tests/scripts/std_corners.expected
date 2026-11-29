@@ -30,4 +30,6 @@ false	invalid argument #2 to 'encode' (an indent string holds only spaces, tabs 
 [
 	1
 ]
+true	9999-12-31T23:59:59.999Z
+true
 exit: 0

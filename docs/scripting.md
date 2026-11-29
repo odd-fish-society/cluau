@@ -1275,7 +1275,7 @@ millisecond.
 |---|---|
 | `now(): number` | the current time |
 | `monotonic(): number` | seconds on a clock that only moves forward, for measuring how long something takes |
-| `parse(text): number` | an ISO 8601 date or date and time: `2026-11-24`, `2026-11-24T21:05`, `2026-11-24 21:05:09.25+01:00`, `...Z`. A date alone is UTC midnight; a time without an offset is local. An offset is `+hh`, `+hhmm`, `+hh:mm` or `+hh:mm:ss`, under 24 hours; second 60 only ends a day (`23:59:60`) |
+| `parse(text): number` | an ISO 8601 date or date and time: `2026-11-24`, `2026-11-24T21:05`, `2026-11-24 21:05:09.25+01:00`, `...Z`. A date alone is UTC midnight; a time without an offset is local. An offset is `+hh`, `+hhmm`, `+hh:mm` or `+hh:mm:ss`, under 24 hours; second 60 only ends a day (`23:59:60`). A fraction keeps the time in its second, however many 9s it has |
 | `iso(t?, options?): string` | `2026-11-24T21:05:09.250+01:00` (`...Z` in UTC); an offset with seconds keeps them (`+00:19:32`, local mean time before about 1900), so `parse` reads back the same time |
 | `format(t, pattern, options?): string` | `strftime`'s conversions, those C defines and every platform has: `%Y-%m-%d %H:%M:%S`, `%A`, `%B`, `%a %b %c %C %D %e %F %g %G %h %I %j %n %p %r %R %t %T %u %U %V %w %W %x %X %y %z %Z %%`; another (`%-d`, `%k`, `%s`) is an error. In UTC `%z` is `+0000` and `%Z` is `UTC` |
 | `parts(t?, options?)` | `{ year, month, day, hour, minute, second, millisecond, weekday, yearday, offset }`: `weekday` 1 is Monday, `offset` is seconds east of UTC |

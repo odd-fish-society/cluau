@@ -93,3 +93,9 @@ print(pcall(json.decode, "-1e400"))
 print(json.decode("1e-400"), json.decode("1.7976931348623157e308"))
 print(pcall(json.encode, { 1, 2 }, "x"))
 print(json.encode({ 1 }, "\t"))
+
+// time.parse: a fraction keeps the time in its second, at the range's end
+// too.
+const last = time.parse("9999-12-31T23:59:59.999999999999999999999Z")
+print(last < time.parse("9999-12-31T23:59:59Z") + 1, time.iso(last, { utc = true }))
+print(math.floor(time.parse("2026-11-28T10:00:00.9999999999999999999Z")) == time.parse("2026-11-28T10:00:00Z"))

@@ -2305,7 +2305,11 @@ namespace cluau::runtime::detail {
 			if (!(t > (double)(kFirstSecond - 2 * 86400) && t < (double)(kEndSecond + 2 * 86400)))
 				OutOfRange(L, fn, t);
 			Moment m;
-			const int64_t ms = std::llround(t * 1000.0);
+			int64_t ms = std::llround(t * 1000.0);
+			// The last half millisecond of 9999 in UTC stays in it (rounding
+			// would make it 10000, out of range).
+			if (utc && t < (double)kEndSecond && ms >= kEndSecond * 1000)
+				ms = kEndSecond * 1000 - 1;
 			m.Seconds = FloorDiv(ms, 1000);
 			m.Millis = (int)(ms - m.Seconds * 1000);
 			if (utc)
@@ -2513,7 +2517,14 @@ namespace cluau::runtime::detail {
 				fail("the system has no local time for the date");
 			if (seconds < kFirstSecond || seconds >= kEndSecond)
 				fail("the time is out of range (the years 0 to 9999)");
-			lua_pushnumber(L, (double)seconds + fraction);
+			// A fraction is less than a second, even one whose digits a
+			// double rounds up to 1 (.9999999999999999999), or whose sum
+			// with the seconds does: the time stays in its second.
+			double t = (double)seconds + fraction;
+			const double next = (double)(seconds + 1);
+			if (t >= next)
+				t = std::nextafter(next, 0.0);
+			lua_pushnumber(L, t);
 			return 1;
 		}
 
