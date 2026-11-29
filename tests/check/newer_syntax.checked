@@ -10,7 +10,7 @@ Expected this to be 'string', but got 'number'
 newer_syntax.cluau:11:1: Expected this to be 'number', but got 'number?'
 newer_syntax.cluau:12:17: Value of type 'Point?' could be nil
 newer_syntax.cluau:13:21: Expected this to be 'string', but got 'number'
-newer_syntax.cluau:14:34: Expected this to be 'string', but got 'number | string'
+newer_syntax.cluau:14:30: Expected this to be 'string', but got 'number | string'
 caused by:
   Not all union options are compatible.
 Expected this to be 'string', but got 'number'

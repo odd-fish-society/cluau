@@ -1,0 +1,32 @@
+// Class fields, enum members and defaults that cluau check reports, each
+// where the mistake is.
+class Box {
+	Width: number = "wide"                   // a default that is not the field's type
+	Depth: Nonexistent = 0                   // an unknown type, reported once, here
+	Label: string = "box"
+
+	function Area(): number {
+		return self.Width
+	}
+}
+
+const box = Box()
+print(box.Fields)                          // the runtime's data is no member
+print(Box.Fields)
+print(box.__name)
+print(box.__instance)
+print(box.Label, box:Area())
+
+enum Color { Red, Green }
+enum Status { Ok = 200 }
+Color.Red = "Red"                          // a frozen table
+Status.Ok = 201
+print(Color.Purple)                        // no member
+
+function greet(name: string, greeting: string = 5): string { // at the default
+	return `{greeting}, {name}`
+}
+function span(a: number, b = a + 10): number { // optional, but annotated in strict typing
+	return a + b
+}
+print(greet("Ann"), span(1))

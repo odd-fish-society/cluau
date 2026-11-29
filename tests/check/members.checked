@@ -1,0 +1,16 @@
+members.cluau:4:18: Expected this to be 'number', but got 'string'
+members.cluau:5:9: Unknown type 'Nonexistent'
+members.cluau:14:7: Type 'Box' does not have key 'Fields'
+members.cluau:15:7: Type 'Box' does not have key 'Fields'
+members.cluau:16:7: Type 'Box' does not have key '__name'
+members.cluau:17:7: Type 'Box' does not have key '__instance'
+members.cluau:22:1: 'Color' is an enum, whose members cannot be assigned
+members.cluau:23:1: 'Status' is an enum, whose members cannot be assigned
+members.cluau:24:7: Key 'Purple' not found in table '__cluau_enum_Color'
+members.cluau:26:49: Expected this to be 'string', but got 'number | string'
+caused by:
+  Not all union options are compatible.
+Expected this to be 'string', but got 'number'
+members.cluau:29:26: annotate the parameter 'b' (strict typing)
+cluau check: 11 error(s), 0 warning(s)
+exit: 1

@@ -31,6 +31,10 @@ namespace cluau {
 		// and \x03 after each: where Emit puts it (DefaultValue).
 		constexpr std::string_view kValueOpen = "\x02" "cluau:";
 		constexpr std::string_view kValueClose = "\x02" "/cluau:";
+		// Before generated text that stands for a default (the statement
+		// giving it to its parameter), with the default's number and \x03:
+		// that text maps to the default too.
+		constexpr std::string_view kValueAt = "\x02" "cluau@:";
 
 		// The functions some syntax is translated to calls of, defined on the
 		// first line of a chunk that uses them (in this order): `a ?? b` and
@@ -2247,7 +2251,11 @@ namespace cluau {
 					// which the default may use).
 					if (type.empty())
 						start += " local __cluau_default: " + Optional("typeof(" + value + ")") + " = " + name + ";";
-					start += " local " + name + (type.empty() ? "" : ": " + type) + " = if " + name + " == nil then " + value + " else " + name + ";";
+					// A mistake in what the default gives the parameter (Luau reports
+					// it at the statement) is the default's.
+					const std::string id = value.substr(kValueOpen.size(), value.find('\x03') - kValueOpen.size());
+					start += " " + std::string(kValueAt) + id + "\x03" + "local " + name + (type.empty() ? "" : ": " + type) + " = if " + name +
+						" == nil then " + value + " else " + name + ";";
 				}
 				if (!start.empty() && brace != npos)
 					AddAfter(brace, start);
@@ -4433,20 +4441,24 @@ namespace cluau {
 					size_t Id = 0, Begin = 0, End = 0;
 				};
 				std::vector<Span> spans, open;
+				std::map<size_t, size_t> standsAt; // a default's number -> where text standing for it begins (kValueAt)
 				for (size_t c = 0; c < text.size();)
 				{
 					unmarked[c] = m_Unmarked.size();
 					const bool opens = text.substr(c, kValueOpen.size()) == kValueOpen;
 					const bool closes = text.substr(c, kValueClose.size()) == kValueClose;
-					const size_t digits = c + (opens ? kValueOpen.size() : kValueClose.size());
-					const size_t end = opens || closes ? text.find('\x03', digits) : npos;
+					const bool at = text.substr(c, kValueAt.size()) == kValueAt;
+					const size_t digits = c + (opens ? kValueOpen.size() : closes ? kValueClose.size() : kValueAt.size());
+					const size_t end = opens || closes || at ? text.find('\x03', digits) : npos;
 					if (end == npos)
 					{
 						m_Unmarked += text[c++];
 						continue;
 					}
 					const size_t id = (size_t)std::stoul(std::string(text.substr(digits, end - digits)));
-					if (opens)
+					if (at)
+						standsAt[id] = m_Unmarked.size();
+					else if (opens)
 						open.push_back({ id, m_Unmarked.size(), 0 });
 					else if (!open.empty())
 					{
@@ -4500,6 +4512,14 @@ namespace cluau {
 						segment.Anchors.push_back({ t.EndCol, luauCol(offset + (t.End - t.Begin)) });
 						segment.SourceBegin = std::min(segment.SourceBegin, t.Col);
 						segment.SourceEnd = std::max(segment.SourceEnd, t.EndCol);
+					}
+					// The text before it that stands for it (its statement) maps to
+					// where it begins.
+					if (auto stands = standsAt.find(span.Id); stands != standsAt.end() && stands->second <= span.Begin && !segment.Anchors.empty())
+					{
+						segment.LuauBegin = col + (int)stands->second;
+						segment.Anchors.insert(segment.Anchors.begin(), { segment.SourceBegin, segment.LuauBegin });
+						standsAt.erase(stands);
 					}
 					m_R.Map.AddSegment(std::move(segment));
 				}
