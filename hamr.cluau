@@ -41,9 +41,9 @@ for (_, c in { { "release", "Release" }, { "debug", "Debug" } }) {
 		paths = kPaths,
 	})
 	suite:step(`scripts:{name}`, {
-		doc = "Runs tests/scripts/*.cluau and checks them and tests/check/*.cluau with the built tool, comparing the output with the expected files, runs @std/http against a local server, and drives the prompt in a terminal.",
+		doc = "Runs tests/scripts/*.cluau and checks them and tests/check/*.cluau with the built tool, comparing the output with the expected files, runs @std/http against a local server, cluau upgrade and install.sh against releases made for the test, drives the prompt in a terminal, and checks the installers' release keys and the third-party notices.",
 		needs = { `build:{name}` },
-		run = { "ctest", "--test-dir", dir, "-R", "^(script|check|repl|http):", "--output-on-failure" },
+		run = { "ctest", "--test-dir", dir, "-R", "^((script|check|repl|http|upgrade|installer):|release-keys$|notices$)", "--output-on-failure" },
 		findings = hamr.findings.failLines("script", "FAIL"),
 		timeout = 300,
 		budget = 10,
@@ -213,7 +213,7 @@ suite:step("host", {
 		const cache = host.read(host.join(release, "CMakeCache.txt")) or ""
 		const configure = { "cmake", "-S", "cmake/host", "-B", "build-hamr-host", "-G", "Ninja", `-DCMAKE_CXX_COMPILER={cxx}`,
 			"-DCLUAU_BUILD_RUNTIME=ON" }
-		for (_, name in { "luau", "curl", "mbedtls", "sqlite", "miniz", "pcre2" }) {
+		for (_, name in { "luau", "curl", "mbedtls", "sqlite", "miniz", "pcre2", "monocypher" }) {
 			const upper = string.upper(name)
 			const given = string.match(cache, `FETCHCONTENT_SOURCE_DIR_{upper}:PATH=([^\n]*)`)
 			const dir = if (given != nil && given != "") given else host.join(release, "_deps", `{name}-src`)
