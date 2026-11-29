@@ -145,6 +145,12 @@ When `dev` has gathered enough for a release:
    notes, and publishes the VS Code extension to the Marketplace and Open VSX.
 7. Delete the streams the release took in.
 
+To publish a tag that is already pushed (one whose push did not start the
+workflow, or a run to do again), run the Release workflow by hand with
+`tag` set to it, `publish` on, and **Use workflow from** set to the tag
+itself, not a branch: the `release` environment accepts only a run from a
+`v*` tag, and a run from a branch stops at its first step, saying so.
+
 The release key is the `MINISIGN_SECRET_KEY` secret in the repository's `release`
 environment, which only `v*` tags may use. Its public half, and a spare's that is kept
 offline, are in `installer/release-keys.pub`. Should the release key ever have to be

@@ -5,9 +5,12 @@
 # those packages on each platform, and all of it published as a GitHub
 # release whose notes are the tag's message. A tag pushed from here on
 # releases by itself; an existing tag (one made before this workflow) is
-# released by running the workflow by hand with its name. A run by hand with
-# `publish` off builds and tests everything (from `ref`, a branch, when
-# given) and publishes nothing: a release's dry run. A release is always
+# released by running the workflow by hand with its name and with "Use
+# workflow from" set to that tag, not a branch: the `release` environment,
+# which holds the signing key, accepts only a run from a v* tag (a run from
+# a branch stops at once, saying so). A run by hand with `publish` off
+# builds and tests everything (from `ref`, a branch, when given; from any
+# branch) and publishes nothing: a release's dry run. A release is always
 # built from its tag.
 name: Release
 
@@ -38,9 +41,11 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+# REF is the tag by its full name (refs/tags/vX.Y.Z), so that a branch of
+# the same name is not checked out in its place.
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
-  REF: ${{ inputs.ref || inputs.tag || github.ref_name }}
+  REF: ${{ inputs.ref || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
 
 jobs:
   build:
@@ -67,12 +72,24 @@ jobs:
       run:
         shell: bash
     steps:
-      # A published release is what its tag holds: another ref is for a dry run.
+      # A published release is what its tag holds: another ref is for a dry
+      # run. And a run that publishes must start from the tag itself ("Use
+      # workflow from"), or the `signed` job, whose environment accepts only
+      # tags, would stop it after everything else was built.
       - name: Check what is built
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.ref != '' && inputs.ref != inputs.tag
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GIVEN_REF: ${{ inputs.ref }}
+          RUN_FROM: ${{ github.ref }}
         run: |
-          echo "a release is built from its tag ($TAG), not from $REF: run with publish off for a dry run of $REF"
-          exit 1
+          if [ -n "$GIVEN_REF" ] && [ "$GIVEN_REF" != "$TAG" ]; then
+            echo "::error::a release is built from its tag ($TAG), not from $GIVEN_REF: run with publish off for a dry run of $GIVEN_REF"
+            exit 1
+          fi
+          if [ "$RUN_FROM" != "refs/tags/$TAG" ]; then
+            echo "::error::publishing $TAG needs the run to start from the tag: run the workflow again with \"Use workflow from\" set to the tag $TAG (this run is from $RUN_FROM; the release environment, which signs the release, accepts only v* tags)"
+            exit 1
+          fi
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -598,7 +615,9 @@ jobs:
           fi
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           {
-            git tag -l --format='%(contents)' "$TAG"
+            # The message without a signature (%(contents) would have a
+            # signed tag's signature at its end).
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG"
             echo
             echo "Install on Linux or macOS:"
             echo
