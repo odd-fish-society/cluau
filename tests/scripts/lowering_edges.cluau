@@ -144,3 +144,14 @@ do {
 	laps++
 } while (false) || (laps < 3)
 print("laps", laps)
+
+// A parameter's default is translated where it stands: super in a method's.
+class Sized {
+	static Default = 5
+}
+class Grown extends Sized {
+	function Grow(by: number = super.Default): number {
+		return by
+	}
+}
+print("default", Grown():Grow(), Grown():Grow(2))

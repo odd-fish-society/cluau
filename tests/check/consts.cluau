@@ -25,3 +25,9 @@ helper = function(): number {
 }
 let free: number? = nil
 free ??= 1
+
+// A const in a parameter's default, and in a pattern's.
+function run(task: () -> () = function() { const tries = 1; tries = 2 }) {
+	task()
+}
+const { after = function() { const n = 1; n += 1 } } = {} :: { after: (() -> ())? }

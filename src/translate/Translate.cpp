@@ -27,6 +27,11 @@ namespace cluau {
 		// line, before a local named `error` can hide it.
 		constexpr std::string_view kRaiseHead = "local __cluau_error = error; ";
 
+		// Around a default's translation in generated text, with its number
+		// and \x03 after each: where Emit puts it (DefaultValue).
+		constexpr std::string_view kValueOpen = "\x02" "cluau:";
+		constexpr std::string_view kValueClose = "\x02" "/cluau:";
+
 		// The functions some syntax is translated to calls of, defined on the
 		// first line of a chunk that uses them (in this order): `a ?? b` and
 		// `a?.b` where `a` is not a name (it is evaluated once; `b`, unless
@@ -66,10 +71,21 @@ namespace cluau {
 		// nested ones (`a ?? b ?? c`, `{ ...{ ...t } }`) are translated again
 		// inside each enclosing one, which without this doubles the work at
 		// each level. Kept from the outermost Translate call to its end.
+		struct SubValue
+		{
+			std::string Luau;                    // its translation
+			uint8_t Helpers = 0;                 // the helpers it calls
+			bool Raise = false;                  // it raises with __cluau_error
+			std::vector<Diagnostic> Diagnostics; // in its own text's positions (after "return ")
+			std::vector<Range> ConstNames;
+			std::vector<Range> Generated;
+			SourceMap Map;
+			int Removed = 0; // the bytes before Luau in the translation of its text (the chunk's head, "return ")
+		};
 		struct ValueCache
 		{
 			int Depth = 0;
-			std::map<std::string, std::pair<std::string, uint8_t>> Entries; // text -> (its translation, the helpers it uses)
+			std::map<std::string, SubValue> Entries; // text -> its translation
 		};
 		thread_local ValueCache t_Values;
 
@@ -373,7 +389,8 @@ namespace cluau {
 			// line's end) says its line break with `\n`, as does a long string
 			// spanning lines (quoted, on one line), and any other line
 			// break in a token, which only a mistake puts there, is a space).
-			std::string CodeText(size_t from, size_t to) const
+			// `at`: each token's offset in the text, and its index.
+			std::string CodeText(size_t from, size_t to, std::vector<std::pair<size_t, size_t>>* at = nullptr) const
 			{
 				std::string out;
 				size_t prevEnd = npos;
@@ -384,6 +401,8 @@ namespace cluau {
 						continue;
 					if (prevEnd != npos && t.Begin > prevEnd)
 						out += ' ';
+					if (at)
+						at->push_back({ out.size(), k });
 					if (t.Line == t.EndLine)
 						out.append(t.Text);
 					else if (t.Kind == TokenKind::LongString && !t.Open)
@@ -1801,7 +1820,7 @@ namespace cluau {
 			// A pattern's locals as statements, read from the local `base`. A
 			// default is evaluated only when its value is nil, and may use the
 			// locals before it.
-			std::string PatternLocals(const std::vector<PatternLeaf>& leaves, const std::string& base) const
+			std::string PatternLocals(const std::vector<PatternLeaf>& leaves, const std::string& base)
 			{
 				std::string out;
 				for (size_t n = 0; n < leaves.size(); n++)
@@ -1815,7 +1834,7 @@ namespace cluau {
 					{
 						const std::string value = "__cluau_d" + std::to_string(n + 1);
 						out += " local " + value + " = " + read + "; local " + name + " = if " + value + " ~= nil then " + value + " else " +
-							TranslateValue(leaf.Default, leaf.DefaultEnd, true) + ";";
+							DefaultValue(leaf.Default, leaf.DefaultEnd) + ";";
 					}
 					else
 						out += " local " + name + " = " + read + ";";
@@ -2157,7 +2176,7 @@ namespace cluau {
 					const size_t last = PrevSig(p.End);
 					if (m_Toks[first].Line != m_Toks[last].EndLine)
 						Error(m_Toks[p.Eq], "a parameter's default is written on one line");
-					const std::string value = TranslateValue(first, p.End, true);
+					const std::string value = DefaultValue(first, p.End);
 					for (size_t k = p.Eq; k < p.End; k++)
 						Blank(k);
 					std::string type;
@@ -2486,7 +2505,7 @@ namespace cluau {
 				for (const Open& open : m_Stack)
 					if (open.Kind == Frame::Class)
 						return true;
-				return false;
+				return m_InClassContext;
 			}
 
 			// In a subclass's methods: `super:Method(args)` calls the base's
@@ -2548,42 +2567,96 @@ namespace cluau {
 			std::string TypeValue(size_t begin, size_t end) const { return TranslateText(CodeText(begin, end), true); }
 
 			// cluau text translated as an expression.
-			std::string TranslateText(const std::string& text, bool typeOnly = false) const
+			std::string TranslateText(const std::string& text, bool typeOnly = false) const { return Translated(text, typeOnly).Luau; }
+
+			// ... and all its translation gives. In a class, `super` there is
+			// the class's base. The helpers it calls, and Luau's error when it
+			// raises, are this chunk's to define.
+			const SubValue& Translated(const std::string& text, bool typeOnly) const
 			{
-				const std::string key = std::string(m_Options.Script ? "s" : "-") + (m_Options.Manifest ? "m" : "-") + (typeOnly ? "t" : "-") + text;
-				if (auto known = t_Values.Entries.find(key); known != t_Values.Entries.end())
-				{
-					m_Helpers |= known->second.second;
-					return known->second.first;
-				}
-				const uint8_t helpers = m_Helpers;
-				m_Helpers = 0;
-				std::string value = TranslateTextOnce(text, typeOnly);
-				t_Values.Entries[key] = { value, m_Helpers };
-				m_Helpers |= helpers;
-				return value;
+				std::string key = std::string(m_Options.Script ? "s" : "-") + (m_Options.Manifest ? "m" : "-") + (typeOnly ? "t" : "-");
+				if (InClass())
+					key += "c" + m_ClassName + "\x01" + m_ClassBase + "\x01";
+				key += text;
+				auto known = t_Values.Entries.find(key);
+				if (known == t_Values.Entries.end())
+					known = t_Values.Entries.emplace(key, TranslateTextOnce(text, typeOnly)).first;
+				m_Helpers |= known->second.Helpers;
+				m_RaiseUsed = m_RaiseUsed || known->second.Raise;
+				return known->second;
 			}
 
-			std::string TranslateTextOnce(const std::string& text, bool typeOnly) const
+			SubValue TranslateTextOnce(const std::string& text, bool typeOnly) const
 			{
 				TranslateOptions options;
 				options.Script = m_Options.Script;
 				options.Manifest = m_Options.Manifest;
 				const std::string prefix = "return ";
-				const TranslateResult r = Translator(prefix + text, options, typeOnly).Run();
+				const std::string source = prefix + text;
+				Translator sub(source, options, typeOnly);
+				sub.m_ClassName = m_ClassName;
+				sub.m_ClassBase = m_ClassBase;
+				sub.m_InClassContext = InClass();
+				TranslateResult r = sub.Run();
+				SubValue value;
 				std::string_view luau = r.Luau;
 				if (luau.substr(0, kRaiseHead.size()) == kRaiseHead)
+				{
 					luau.remove_prefix(kRaiseHead.size());
-				// The helpers it calls are this chunk's to define.
+					value.Raise = true;
+				}
 				for (size_t h = 0; h < std::size(kHelperText); h++)
 					if (luau.substr(0, kHelperText[h].size()) == kHelperText[h])
 					{
 						luau.remove_prefix(kHelperText[h].size());
-						m_Helpers |= (uint8_t)(1u << h);
+						value.Helpers |= (uint8_t)(1u << h);
 					}
 				if (luau.substr(0, prefix.size()) == prefix)
 					luau.remove_prefix(prefix.size());
-				return Trim(luau);
+				while (!luau.empty() && (luau.front() == ' ' || luau.front() == '\t' || luau.front() == '\r' || luau.front() == '\n'))
+					luau.remove_prefix(1);
+				value.Removed = (int)(r.Luau.size() - luau.size());
+				value.Luau = Trim(luau);
+				value.Diagnostics = std::move(r.Diagnostics);
+				value.ConstNames = std::move(r.ConstNames);
+				value.Generated = std::move(r.Generated);
+				value.Map = std::move(r.Map);
+				return value;
+			}
+
+			// A default's tokens [begin, end) (a parameter's, a pattern's), to
+			// be evaluated elsewhere on one line: translated on their own,
+			// with what that reports at their positions, and marked for Emit,
+			// which maps the positions of their translation where it is put.
+			std::string DefaultValue(size_t begin, size_t end)
+			{
+				MovedValue moved;
+				const std::string code = CodeText(begin, end, &moved.Tokens);
+				const SubValue& value = Translated(code, false);
+				auto toSource = [&](Position at) -> Position {
+					const size_t offset = (size_t)std::max(0, at.Col - 7); // after "return "
+					size_t n = 0;
+					while (n + 1 < moved.Tokens.size() && moved.Tokens[n + 1].first <= offset)
+						n++;
+					if (moved.Tokens.empty())
+						return { m_Toks[begin].Line, m_Toks[begin].Col };
+					const Token& t = m_Toks[moved.Tokens[n].second];
+					const int into = (int)(offset - std::min(offset, moved.Tokens[n].first));
+					return t.Line == t.EndLine ? Position{ t.Line, std::min(t.Col + into, t.EndCol) } : Position{ t.Line, t.Col };
+				};
+				for (const Diagnostic& d : value.Diagnostics)
+				{
+					Diagnostic at = d;
+					at.At = { toSource(d.At.Begin), toSource(d.At.End) };
+					m_R.Diagnostics.push_back(std::move(at));
+				}
+				for (const Range& r : value.ConstNames)
+					m_R.ConstNames.push_back({ toSource(r.Begin), toSource(r.End) });
+				moved.Value = &value;
+				moved.Line = m_Toks[begin].Line;
+				m_Moved.push_back(std::move(moved));
+				const std::string id = std::to_string(m_Moved.size() - 1);
+				return std::string(kValueOpen) + id + "\x03" + value.Luau + std::string(kValueClose) + id + "\x03";
 			}
 
 			void Class(size_t i)
@@ -4269,6 +4342,96 @@ namespace cluau {
 
 			// ---- the emit pass -------------------------------------------
 
+			// Generated text holding defaults translated on their own, put at
+			// `col` on `line` (Emit): the text without the markers around them
+			// (m_Unmarked), and the generated ranges. A default that stays on
+			// its line is not generated text but the source's (the rules check
+			// it, except for what its own translation generated), and the map
+			// takes its positions there.
+			void PutWithValues(std::string_view text, int line, size_t from, size_t length, int col)
+			{
+				m_Unmarked.clear();
+				std::vector<size_t> unmarked(text.size() + 1, 0); // an offset in `text` -> in m_Unmarked
+				struct Span
+				{
+					size_t Id = 0, Begin = 0, End = 0;
+				};
+				std::vector<Span> spans, open;
+				for (size_t c = 0; c < text.size();)
+				{
+					unmarked[c] = m_Unmarked.size();
+					const bool opens = text.substr(c, kValueOpen.size()) == kValueOpen;
+					const bool closes = text.substr(c, kValueClose.size()) == kValueClose;
+					const size_t digits = c + (opens ? kValueOpen.size() : kValueClose.size());
+					const size_t end = opens || closes ? text.find('\x03', digits) : npos;
+					if (end == npos)
+					{
+						m_Unmarked += text[c++];
+						continue;
+					}
+					const size_t id = (size_t)std::stoul(std::string(text.substr(digits, end - digits)));
+					if (opens)
+						open.push_back({ id, m_Unmarked.size(), 0 });
+					else if (!open.empty())
+					{
+						spans.push_back({ open.back().Id, open.back().Begin, m_Unmarked.size() });
+						open.pop_back();
+					}
+					for (size_t k = c; k <= end; k++)
+						unmarked[k] = m_Unmarked.size();
+					c = end + 1;
+				}
+				unmarked[text.size()] = m_Unmarked.size();
+				std::vector<std::pair<size_t, size_t>> generated;
+				if (from != npos)
+					generated.push_back({ unmarked[std::min(from, text.size())], unmarked[std::min(from + length, text.size())] });
+				for (const Span& span : spans)
+				{
+					if (span.Id >= m_Moved.size() || m_Moved[span.Id].Line != line)
+						continue; // moved to another line: generated, as a whole
+					const MovedValue& moved = m_Moved[span.Id];
+					const SubValue& value = *moved.Value;
+					std::vector<std::pair<size_t, size_t>> rest;
+					for (const auto& [a, b] : generated)
+					{
+						if (b <= span.Begin || a >= span.End)
+						{
+							rest.push_back({ a, b });
+							continue;
+						}
+						if (a < span.Begin)
+							rest.push_back({ a, span.Begin });
+						if (b > span.End)
+							rest.push_back({ span.End, b });
+					}
+					generated = std::move(rest);
+					const int begin = col + (int)span.Begin;
+					for (const Range& g : value.Generated)
+						if (g.Begin.Line == 0 && g.End.Col > value.Removed)
+							m_R.Generated.push_back({ { line, begin + std::max(0, g.Begin.Col - value.Removed) }, { line, begin + g.End.Col - value.Removed } });
+					SourceMap::Segment segment;
+					segment.Line = line;
+					segment.LuauBegin = begin;
+					segment.LuauEnd = col + (int)span.End;
+					segment.SourceBegin = INT32_MAX;
+					auto luauCol = [&](size_t offset) { return value.Map.ToLuau({ 0, 7 + (int)offset }).Col - value.Removed + begin; }; // after "return "
+					for (const auto& [offset, k] : moved.Tokens)
+					{
+						const Token& t = m_Toks[k];
+						if (t.Line != line || t.EndLine != line)
+							continue;
+						segment.Anchors.push_back({ t.Col, luauCol(offset) });
+						segment.Anchors.push_back({ t.EndCol, luauCol(offset + (t.End - t.Begin)) });
+						segment.SourceBegin = std::min(segment.SourceBegin, t.Col);
+						segment.SourceEnd = std::max(segment.SourceEnd, t.EndCol);
+					}
+					m_R.Map.AddSegment(std::move(segment));
+				}
+				for (const auto& [a, b] : generated)
+					if (b > a)
+						m_R.Generated.push_back({ { line, col + (int)a }, { line, col + (int)b } });
+			}
+
 			void Emit()
 			{
 				std::string& out = m_R.Luau;
@@ -4279,6 +4442,19 @@ namespace cluau {
 					for (char c : text)
 						outCol = c == '\n' ? 0 : outCol + 1;
 					out.append(text);
+				};
+				// Text the translation adds on `line`, its part [from, from +
+				// length) generated (npos: none).
+				auto put = [&](std::string_view text, int line, size_t from, size_t length) {
+					if (text.find(kValueOpen) == std::string_view::npos)
+					{
+						if (from != npos)
+							m_R.Generated.push_back({ { line, outCol + (int)from }, { line, outCol + (int)(from + length) } });
+						append(text);
+						return;
+					}
+					PutWithValues(text, line, from, length, outCol);
+					append(m_Unmarked);
 				};
 				if (m_RaiseUsed)
 				{
@@ -4347,20 +4523,17 @@ namespace cluau {
 					{
 						if (isWord(m_Before[i].front()) && !out.empty() && isWord(out.back()))
 							append(" ");
-						m_R.Generated.push_back({ { t.Line, outCol }, { t.Line, outCol + (int)m_Before[i].size() } });
-						append(m_Before[i]);
+						put(m_Before[i], t.Line, 0, m_Before[i].size());
 						m_R.Map.AddAnchor(t.Line, t.Col, outCol);
 					}
 					if (!text.empty() && isWord(text.front()) && !out.empty() && isWord(out.back()))
 						append(" ");
 					if (auto gen = m_GeneratedAt.find(i); gen != m_GeneratedAt.end())
-						m_R.Generated.push_back({ { t.Line, outCol + (int)gen->second.first }, { t.Line, outCol + (int)(gen->second.first + gen->second.second) } });
-					append(text);
+						put(text, t.Line, gen->second.first, gen->second.second);
+					else
+						put(text, t.Line, npos, 0);
 					if (!m_After[i].empty())
-					{
-						m_R.Generated.push_back({ { t.EndLine, outCol }, { t.EndLine, outCol + (int)m_After[i].size() } });
-						append(m_After[i]);
-					}
+						put(m_After[i], t.EndLine, 0, m_After[i].size());
 					// A token spanning lines that is replaced (a long string an
 					// error drops) keeps its line breaks, so every line after it
 					// stays on its line.
@@ -4458,6 +4631,17 @@ namespace cluau {
 			size_t m_PrevSig = npos;
 			size_t m_MethodHeaderEnd = npos;
 			mutable bool m_RaiseUsed = false; // host mode: the chunk takes Luau's `error` as __cluau_error
+			bool m_InClassContext = false;    // the chunk is a value in a class (a default's), where `super` is the class's base
+			// The defaults translated on their own (DefaultValue), which the
+			// generated text holds between markers.
+			struct MovedValue
+			{
+				const SubValue* Value = nullptr;
+				std::vector<std::pair<size_t, size_t>> Tokens; // each token's offset in the text translated, and its index
+				int Line = 0;                                  // the line they are on
+			};
+			std::vector<MovedValue> m_Moved;
+			std::string m_Unmarked; // PutWithValues's text
 			mutable uint8_t m_Helpers = 0;    // the Helper functions the chunk calls
 			bool m_TypeOnly = false;          // the chunk is an expression a typeof reads (never run)
 			std::string m_Tail;
@@ -4473,8 +4657,44 @@ namespace cluau {
 		m_Lines[line].push_back({ sourceCol, luauCol });
 	}
 
+	void SourceMap::AddSegment(Segment segment)
+	{
+		if (!segment.Anchors.empty())
+			m_Segments[segment.Line].push_back(std::move(segment));
+	}
+
+	namespace {
+
+		// A column through a segment's anchors (source to Luau, or back with
+		// `back`): from the last anchor at or before it, clamped to the next
+		// one where the text between them was replaced.
+		int ThroughSegment(const SourceMap::Segment& segment, int col, bool back)
+		{
+			auto from = [&](const std::pair<int, int>& a) { return back ? a.second : a.first; };
+			auto to = [&](const std::pair<int, int>& a) { return back ? a.first : a.second; };
+			size_t k = 0;
+			for (size_t i = 0; i < segment.Anchors.size(); i++)
+				if (from(segment.Anchors[i]) <= col)
+					k = i;
+			const std::pair<int, int>& a = segment.Anchors[k];
+			int result = to(a) + std::max(0, col - from(a));
+			if (k + 1 < segment.Anchors.size())
+			{
+				const std::pair<int, int>& b = segment.Anchors[k + 1];
+				if (from(b) - from(a) != to(b) - to(a))
+					result = std::min(result, to(b));
+			}
+			return std::max(0, result);
+		}
+
+	} // namespace
+
 	Position SourceMap::ToLuau(Position source) const
 	{
+		if (auto moved = m_Segments.find(source.Line); moved != m_Segments.end())
+			for (const Segment& s : moved->second)
+				if (source.Col >= s.SourceBegin && source.Col < s.SourceEnd)
+					return { source.Line, ThroughSegment(s, source.Col, false) };
 		auto it = m_Lines.find(source.Line);
 		if (it == m_Lines.end() || it->second.empty())
 			return source;
@@ -4500,6 +4720,10 @@ namespace cluau {
 
 	Position SourceMap::FromLuau(Position luau) const
 	{
+		if (auto moved = m_Segments.find(luau.Line); moved != m_Segments.end())
+			for (const Segment& s : moved->second)
+				if (luau.Col >= s.LuauBegin && luau.Col < s.LuauEnd)
+					return { luau.Line, ThroughSegment(s, luau.Col, true) };
 		auto it = m_Lines.find(luau.Line);
 		if (it == m_Lines.end() || it->second.empty())
 			return luau;

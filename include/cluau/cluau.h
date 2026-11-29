@@ -55,6 +55,19 @@ namespace cluau {
 
 		void AddAnchor(int line, int sourceCol, int luauCol);
 
+		// Source text the translation moved along its line (a parameter's
+		// default, evaluated where the function's body starts), with
+		// anchors of its own (source column, Luau column) that take
+		// positions in it to where it is and back.
+		struct Segment
+		{
+			int Line = 0;
+			int SourceBegin = 0, SourceEnd = 0; // its columns in the source
+			int LuauBegin = 0, LuauEnd = 0;     // and in the Luau
+			std::vector<std::pair<int, int>> Anchors;
+		};
+		void AddSegment(Segment segment);
+
 	private:
 		struct Anchor
 		{
@@ -62,6 +75,7 @@ namespace cluau {
 			int Luau = 0;
 		};
 		std::map<int, std::vector<Anchor>> m_Lines;
+		std::map<int, std::vector<Segment>> m_Segments;
 	};
 
 	// An `// allow-any: <reason>` comment (the strict rules' line exemption).

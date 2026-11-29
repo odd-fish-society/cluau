@@ -1260,6 +1260,34 @@ TEST("optional chains and ??: the text grows in proportion to a long chain")
 										 "function(__cluau_v_2: typeof(assert(__cluau_v.a))) return __cluau_v_2.b end) end)") != std::string::npos);
 }
 
+TEST("defaults: translated as where they stand, and what that reports is reported")
+{
+	cluau::TranslateOptions script;
+	script.Script = true;
+	CHECK(Luau("class A {\n}\nclass B extends A {\n\tfunction F(x = super.D) { }\n}\n", script).find("if x == nil then A.D else x;") != std::string::npos);
+	// A host's: the throw's error is taken on the first line.
+	CHECK(Luau("function f(cb = function() { throw \"x\" }) {}").rfind("local __cluau_error = error; function f(", 0) == 0);
+	// Errors at their place in the default.
+	const cluau::TranslateResult r = cluau::Translate("function h(w = function(n) { switch (n) { case 1: break } }) {}");
+	CHECK(HasError(r, "a case ends on its own"));
+	CHECK_EQ(r.Diagnostics.size(), (size_t)1);
+	CHECK_EQ(r.Diagnostics[0].At.Begin.Col, 50); // `break`
+	CHECK(HasError(cluau::Translate("const { a = function() { if (c) then } } = t"), "'then' is Luau syntax"));
+	// A const in it is found where its translation is.
+	const std::string source = "function g(cb = function() { const x = 1; x = 2 }) {}";
+	const cluau::TranslateResult c = cluau::Translate(source);
+	CHECK_EQ(c.ConstNames.size(), (size_t)1);
+	CHECK_EQ(c.ConstNames[0].Begin.Col, (int)source.find("x = 1"));
+	const cluau::Position luau = c.Map.ToLuau(c.ConstNames[0].Begin);
+	CHECK_EQ(c.Luau.substr((size_t)luau.Col, 5), std::string("x = 1"));
+	CHECK_EQ(c.Map.FromLuau(luau).Col, c.ConstNames[0].Begin.Col);
+	// The default's own text is not generated; the lowering around it is.
+	const size_t value = c.Luau.find("function()");
+	CHECK(std::none_of(c.Generated.begin(), c.Generated.end(), [&](const cluau::Range& g) { return g.Begin.Col <= (int)value && (int)value < g.End.Col; }));
+	const size_t test = c.Luau.find("if cb == nil");
+	CHECK(std::any_of(c.Generated.begin(), c.Generated.end(), [&](const cluau::Range& g) { return g.Begin.Col <= (int)test && (int)test < g.End.Col; }));
+}
+
 TEST("optional chains: a ( starting a line after a value is ambiguous")
 {
 	CHECK(HasError(cluau::Translate("y\n(a)?.b()"), "ambiguous: this ( could call what the line before ends with"));

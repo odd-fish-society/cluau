@@ -2,5 +2,7 @@ consts.cluau:5:2: 'i' is const and cannot be assigned
 consts.cluau:9:2: 'v' is const and cannot be assigned
 consts.cluau:17:1: 'limit' is const and cannot be assigned
 consts.cluau:23:1: 'helper' is const and cannot be assigned
-cluau check: 4 error(s), 0 warning(s)
+consts.cluau:30:61: 'tries' is const and cannot be assigned
+consts.cluau:33:43: 'n' is const and cannot be assigned
+cluau check: 6 error(s), 0 warning(s)
 exit: 1
