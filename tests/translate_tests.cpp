@@ -1139,3 +1139,10 @@ TEST("fields named like cluau's keywords are fields")
 	CHECK_EQ(Luau("local t = { let = 1, const = 2, class = 3, export = 4 }"), std::string("local t = { let = 1, const = 2, class = 3, export = 4 }"));
 	CHECK_EQ(Luau("type T = { let: number, class: string }"), std::string("type T = { let: number, class: string }"));
 }
+
+TEST("classes: a method's function-typed parameter keeps the parameters after it")
+{
+	const std::string luau = Luau("class C {\n\tfunction Init(cb: () -> (), y) { }\n\tfunction Run(f: (number) -> string, ...: number) { }\n}\n");
+	CHECK(luau.find("Init: (self: C, cb: () -> (), y: any) -> ()") != std::string::npos);
+	CHECK(luau.find("Run: (self: C, f: (number) -> string, ...number) -> ()") != std::string::npos);
+}

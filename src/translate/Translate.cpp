@@ -2682,7 +2682,9 @@ namespace cluau {
 				for (size_t k = 0; k < params.size(); k++)
 				{
 					const char c = params[k];
-					if (c == '(' || c == '{' || c == '<' || c == '[')
+					if (c == '-' && k + 1 < params.size() && params[k + 1] == '>')
+						k++; // a function type's `->`, not a closing `>`
+					else if (c == '(' || c == '{' || c == '<' || c == '[')
 						depth++;
 					else if (c == ')' || c == '}' || c == '>' || c == ']')
 						depth--;

@@ -1,0 +1,18 @@
+// Corners of the translation: each block is code that once translated
+// wrongly.
+
+// A method's parameter of a function type, and parameters after it.
+class Callbacks {
+	function Init(cb: () -> (), ...: number) {
+		cb()
+	}
+	function Run(f: (number) -> string, y: number): string {
+		return f(y)
+	}
+}
+const callbacks = Callbacks(function() {
+	print("init called")
+}, 1, 2)
+print(callbacks:Run(function(n: number): string {
+	return tostring(n * 2)
+}, 21))
