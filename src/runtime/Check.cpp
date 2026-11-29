@@ -18,6 +18,7 @@
 #include "Luau/ToString.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <map>
 #include <set>
@@ -753,6 +754,71 @@ return m :: {
 			return text;
 		}
 
+		// A cyclic type as it prints (`t2 where t1 = A ; t2 = B & t1`) with
+		// each other naming of its parts: Luau names them in the order of
+		// where the types are in memory, which can differ between the type
+		// a message prints and the class's own (it is one of these).
+		std::vector<std::string> CycleNamings(const std::string& printed)
+		{
+			constexpr std::string_view kWhere = " where ";
+			const size_t where = printed.find(kWhere);
+			if (where == std::string::npos)
+				return { printed };
+			std::vector<std::string> parts{ printed.substr(0, where) }; // the root, then each `tN = ...`
+			for (size_t at = where + kWhere.size();;)
+			{
+				const size_t semi = printed.find(" ; ", at);
+				parts.push_back(printed.substr(at, semi == std::string::npos ? std::string::npos : semi - at));
+				if (semi == std::string::npos)
+					break;
+				at = semi + 3;
+			}
+			std::vector<std::string> names;
+			for (size_t i = 1; i < parts.size(); i++)
+				names.push_back(parts[i].substr(0, parts[i].find(' ')));
+			if (names.size() < 2 || names.size() > 4)
+				return { printed };
+			auto rename = [&](const std::string& text, const std::map<std::string, std::string>& to) {
+				std::string out;
+				for (size_t i = 0; i < text.size();)
+				{
+					const bool start = text[i] == 't' && (i == 0 || !(std::isalnum((unsigned char)text[i - 1]) || text[i - 1] == '_'));
+					size_t end = i + 1;
+					while (start && end < text.size() && std::isdigit((unsigned char)text[end]))
+						end++;
+					if (start && end > i + 1 && (end == text.size() || !(std::isalnum((unsigned char)text[end]) || text[end] == '_')))
+						if (auto it = to.find(text.substr(i, end - i)); it != to.end())
+						{
+							out += it->second;
+							i = end;
+							continue;
+						}
+					out += text[i++];
+				}
+				return out;
+			};
+			std::vector<std::string> out;
+			std::vector<std::string> order = names;
+			std::sort(order.begin(), order.end());
+			do
+			{
+				std::map<std::string, std::string> to;
+				for (size_t i = 0; i < names.size(); i++)
+					to[names[i]] = order[i];
+				std::vector<std::string> defs;
+				for (size_t i = 1; i < parts.size(); i++)
+					defs.push_back(rename(parts[i], to));
+				std::sort(defs.begin(), defs.end(), [](const std::string& a, const std::string& b) {
+					return a.substr(0, a.find(' ')) < b.substr(0, b.find(' '));
+				});
+				std::string text = rename(parts[0], to) + std::string(kWhere);
+				for (size_t i = 0; i < defs.size(); i++)
+					text += (i ? " ; " : "") + defs[i];
+				out.push_back(std::move(text));
+			} while (std::next_permutation(order.begin(), order.end()));
+			return out;
+		}
+
 		// A subclass's type prints as its whole structure (Luau names an
 		// intersection by its parts): each class's type as it prints (plain,
 		// longest first), with the class's name, so messages can say the name.
@@ -774,9 +840,11 @@ return m :: {
 							// Its structure, as a copy of the type in another module prints.
 							Luau::ToStringOptions structural;
 							structural.ignoreSyntheticName = true;
+							structural.maxTypeLength = 0; // whole, so that a message's cut one matches it
 							const std::string printed = Luau::toString(it->second.type, structural);
 							if (printed != c.Name)
-								classNames.emplace_back(Plain(printed), c.Name);
+								for (const std::string& naming : CycleNamings(Plain(printed)))
+									classNames.emplace_back(naming, c.Name);
 						}
 			}
 			std::sort(classNames.begin(), classNames.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
@@ -899,6 +967,7 @@ return m :: {
 	{
 		Luau::ToStringOptions structural;
 		structural.ignoreSyntheticName = true;
+		structural.maxTypeLength = 0;
 		const std::string printed = Plain(Luau::toString(type, structural));
 		for (const auto& [classType, className] : ClassTypeNames(*m->Frontend, m->Files))
 			if (classType == printed)
@@ -1009,6 +1078,22 @@ return m :: {
 				const std::string key = std::to_string(begin.Line) + ":" + std::to_string(begin.Col) + ":" + f.Message;
 				if (seen.insert(key).second)
 					out.push_back(std::move(f));
+			}
+		// A class's header (its type, on the class's line) repeats its fields'
+		// types, which each field's line names too: an error there that a
+		// field's line reports is reported only at the field.
+		if (translation)
+			for (const ClassInfo& c : translation->Classes)
+			{
+				auto atName = [&](const CheckFinding& f) {
+					return f.Code == "TypeError" && f.At.Begin.Line == c.At.Begin.Line && c.At.Begin.Col <= f.At.Begin.Col && f.At.Begin.Col <= c.At.End.Col;
+				};
+				std::set<std::string> elsewhere;
+				for (const CheckFinding& f : out)
+					if (f.Code == "TypeError" && !atName(f))
+						elsewhere.insert(f.Message);
+				out.erase(
+					std::remove_if(out.begin(), out.end(), [&](const CheckFinding& f) { return atName(f) && elsewhere.count(f.Message); }), out.end());
 			}
 		const Luau::SourceModule* source = frontend.getSourceModule(name);
 		if (options.Lint && source && source->root && module)

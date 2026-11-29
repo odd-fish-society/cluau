@@ -177,7 +177,9 @@ namespace cluau {
 		// The statement a field lowers to (on the field's line). Arguments:
 		// the field and the class name. Returning "" drops the field from
 		// the module table (it is still part of the type). The default
-		// lowering is "$Class.Fields.<Name> = <Default>". A lowering that
+		// lowering is "$Class.Fields.<Name> = <Default>", the Default passed
+		// through a function taking the field's type (so that the checker
+		// checks it against the type). A lowering that
 		// contains the Default as it is keeps the default's own tokens in
 		// place (so a default spanning lines keeps them); one that does not
 		// must fit on the field's line.

@@ -90,6 +90,16 @@ namespace cluau {
 		};
 		thread_local ValueCache t_Values;
 
+		// A class field's default, checked against the field's type (when
+		// it has one) as the argument of a function taking that type, so a
+		// mismatch is reported at the default.
+		std::string CheckedDefault(const std::string& type, const std::string& value)
+		{
+			if (type.empty())
+				return value;
+			return "(function(value: (" + type + ")): (" + type + ") return value end)(" + value + ")";
+		}
+
 		// Interp: an interpolated string's segment (its tokens are an expression).
 		enum class Frame : uint8_t { Paren, Bracket, Table, Block, Class, Interp };
 		enum class BlockKind : uint8_t { Plain, If, Else, Loop, Function, Repeat, Method, Try, Catch, Finally, Switch };
@@ -2585,6 +2595,7 @@ namespace cluau {
 			{
 				size_t Begin = 0;
 				size_t End = 0; // exclusive
+				size_t TypeBegin = npos;  // the type's first token
 				size_t ValueBegin = npos; // the default's tokens [ValueBegin, ValueEnd)
 				size_t ValueEnd = npos;
 				ClassField Field;
@@ -2988,6 +2999,7 @@ namespace cluau {
 					if (m_Toks[k].Is(":"))
 					{
 						const size_t typeBegin = Sig(k + 1);
+						span.TypeBegin = typeBegin;
 						const size_t typeEnd = SkipType(typeBegin);
 						span.Field.Type = CodeText(typeBegin, typeEnd);
 						k = Sig(typeEnd);
@@ -3282,12 +3294,32 @@ namespace cluau {
 						field.Default = value;
 						if (m_Profile->LowerField)
 							return m_Profile->LowerField(field, m_ClassName, error);
-						return value.empty() ? std::string() : m_ClassName + ".Fields." + field.Name + " = " + value;
+						if (value.empty())
+							return std::string();
+						const std::string type = m_Profile->FieldType ? m_Profile->FieldType(field) : field.Type;
+						return m_ClassName + ".Fields." + field.Name + " = " + CheckedDefault(type, value);
 					};
 					std::string error;
 					const std::string lowered = lower(span.Field.Default, error);
 					if (!error.empty())
 						Error(m_Toks[i], error);
+					// The field's line also names its type (an alias nothing uses),
+					// and the generated text stands at the type: a mistake in the
+					// type (or a default that does not match it) is reported there,
+					// not only in the class's header, on the class's line.
+					const std::string luauType = m_Profile->FieldType ? m_Profile->FieldType(span.Field) : span.Field.Type;
+					const bool atType = span.TypeBegin != npos && m_Toks[span.TypeBegin].Line == m_Toks[i].Line &&
+						(span.ValueBegin == npos || span.TypeBegin < span.ValueBegin) && luauType.find('\n') == std::string::npos;
+					const std::string alias = atType && !luauType.empty() ? "type __cluau_field_" + m_ClassName + "_" + span.Field.Name + " = " + luauType + "; " : "";
+					auto place = [&](const std::string& text) {
+						if (!atType)
+						{
+							Generate(i, text);
+							return;
+						}
+						m_Repl[i] = "";
+						AddBefore(span.TypeBegin, text);
+					};
 					// A lowering that holds the default as it is (where a stand-in for
 					// it lands, the rest unchanged): the default's own tokens stay in
 					// place and the main pass translates them (so its lines stay on
@@ -3309,13 +3341,13 @@ namespace cluau {
 					}
 					if (at != std::string::npos)
 					{
-						m_Repl[i] = lowered.substr(0, at);
 						for (size_t k = i + 1; k <= span.ValueBegin; k++)
 						{
 							m_DropGap[k] = 1;
 							if (!m_Toks[k].IsComment() && k < span.ValueBegin)
 								Blank(k);
 						}
+						place(alias + lowered.substr(0, at));
 						AddAfter(PrevSig(span.ValueEnd), after, i);
 						m_ValueEnd = span.ValueEnd;
 						m_PrevSig = PrevSig(span.ValueBegin);
@@ -3323,10 +3355,13 @@ namespace cluau {
 					}
 					if (lowered.find('\n') != std::string::npos)
 						Error(m_Toks[i], "this host's class profile lowers " + span.Field.Name + " on one line: write its default on one line");
-					m_Repl[i] = lowered;
 					for (size_t k = i + 1; k < span.End; k++)
 						if (!m_Toks[k].IsComment())
 							Blank(k);
+					if (alias.empty())
+						m_Repl[i] = lowered;
+					else
+						place(alias + lowered);
 					m_PrevSig = span.End > 0 ? span.End - 1 : i;
 					return;
 				}
@@ -4811,11 +4846,19 @@ namespace cluau {
 			ClassProfile p;
 			// The class table: its instances' metatable, callable through the
 			// runtime's shared `__cluau_meta` (the cast types the call with
-			// Init's parameters), naming its base. `__instance` is a
-			// type-only member: the instance type, which a subclass's type
-			// starts from. Instances: their fields, with a metatable whose
-			// __index is the class table (methods and statics) and which
-			// carries the metamethods, so `a + b` and `tostring(a)` check too.
+			// Init's parameters), naming its base. The runtime's data in it
+			// (`Fields`, `__name`, `__base`, ...) is set through an untyped
+			// alias, so that it is no member of the class's type or its
+			// instances' (the alias is a cast: a value the class table is
+			// assigned to would take its type apart); the field defaults go
+			// in `__cluau_fields`. The
+			// metatable's type-only `__instance` is the instance type, which
+			// a subclass's type starts from (`getmetatable(Base).__instance`:
+			// a member of the metatable is not one of the class table, so
+			// instances do not see it either). Instances: their fields, with
+			// a metatable whose __index is the class table (methods and
+			// statics) and which carries the metamethods, so `a + b` and
+			// `tostring(a)` check too.
 			p.Inheritance = true;
 			p.Header = [](const ClassInfo& info, const ClassMembers& members) {
 				const bool derived = !info.Base.empty();
@@ -4832,15 +4875,20 @@ namespace cluau {
 						abstracts += (abstracts.empty() ? "" : ", ") + std::string("\"") + m.Name + "\"";
 				std::string meta;
 				if (!info.Abstract)
-					meta = "__call: " + members.CtorGenerics + "(unknown" + ctor + ") -> $Class";
+					meta = "__call: " + members.CtorGenerics + "(unknown" + ctor + ") -> $Class, ";
 				if (derived)
-					meta += (meta.empty() ? "" : ", ") + std::string("__index: typeof(") + info.Base + ")";
+					meta += "__index: typeof(" + info.Base + "), ";
 				// `for (name, value in Class)`: the class's own statics and
 				// methods, by name (the runtime's __iter).
-				meta += (meta.empty() ? "" : ", ") + std::string("__iter: (unknown) -> ((unknown, string?) -> (string?, unknown), unknown)");
-				h.TableInit = "setmetatable({ Fields = {}, __name = \"$Class\"" + (derived ? ", __base = " + info.Base : std::string()) +
-					(info.Abstract ? ", __abstract = true" : "") + (abstracts.empty() ? "" : ", __abstracts = { " + abstracts + " }") +
-					", __instance = (nil :: any) :: $Class }, __cluau_meta :: { " + meta + " })";
+				meta += "__iter: (unknown) -> ((unknown, string?) -> (string?, unknown), unknown), __instance: $Class";
+				const bool defaults =
+					std::any_of(info.Fields.begin(), info.Fields.end(), [](const ClassField& f) { return !f.Default.empty(); });
+				h.TableInit = "setmetatable({}, __cluau_meta :: { " + meta + " }); " +
+					(defaults ? "local __cluau_fields: { [string]: () -> unknown } = {}; " : "") + "do local __cluau_class = ($Class :: unknown) :: any; " +
+					(defaults ? "__cluau_class.Fields = __cluau_fields; " : "") + "__cluau_class.__name = \"$Class\"; " +
+					(derived ? "__cluau_class.__base = " + info.Base + "; " : std::string()) +
+					(info.Abstract ? "__cluau_class.__abstract = true; " : "") +
+					(abstracts.empty() ? "" : "__cluau_class.__abstracts = { " + abstracts + " }; ") + "end";
 				// Instances find their methods and statics in the class table
 				// (`__index`: its type, which the methods and statics after
 				// this line extend), and their metamethods in their metatable.
@@ -4849,16 +4897,16 @@ namespace cluau {
 					if (m.Name.rfind("__", 0) == 0)
 						metamethods += m.Name + ": " + m.Generics + "(self: $Class" + m.ParamTypes + ") -> " + m.ReturnType + ", ";
 				// A subclass's instances are its base's and its own.
-				h.Types = "export type $Class = " + (derived ? "typeof(" + info.Base + ".__instance) & " : std::string()) +
+				h.Types = "export type $Class = " + (derived ? "typeof(getmetatable(" + info.Base + ").__instance) & " : std::string()) +
 					"typeof(setmetatable({} :: { " + members.Fields + "}, {} :: { __index: typeof($Class), " + metamethods + "}))";
 				return h;
 			};
 			// A default is evaluated for each instance (a `{}` default is
 			// each instance's own table).
-			p.LowerField = [](const ClassField& field, const std::string& className, std::string&) {
+			p.LowerField = [](const ClassField& field, const std::string&, std::string&) {
 				if (field.Default.empty())
 					return std::string();
-				return className + ".Fields." + field.Name + " = function() return " + field.Default + " end";
+				return "__cluau_fields." + field.Name + " = function() return " + CheckedDefault(field.Type, field.Default) + " end";
 			};
 			return p;
 		}();

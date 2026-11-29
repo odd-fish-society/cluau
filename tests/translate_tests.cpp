@@ -103,11 +103,12 @@ TEST("classes: header, fields, methods, the return")
 	CHECK_EQ(r.Class->Methods.size(), (size_t)2);
 	CHECK(r.Luau.find("local Player = { Fields = {} }; export type Player = { Speed: number, VelocityY: number, "
 		"OnStart: (self: Player) -> (), Step: (self: Player, dt: number) -> number, }") != std::string::npos);
-	CHECK(r.Luau.find("\tPlayer.Fields.Speed = 4") != std::string::npos);
+	// A default is checked against the field's type.
+	CHECK(r.Luau.find("\ttype __cluau_field_Player_Speed = number; Player.Fields.Speed = (function(value: (number)): (number) return value end)(4)\n") != std::string::npos);
 	CHECK(r.Luau.find("\tfunction Player.OnStart(self: Player) \n") != std::string::npos);
 	CHECK(r.Luau.find("function Player.Step(self: Player, dt: number): number ") != std::string::npos);
 	CHECK(r.Luau.find("\nreturn Player\n") != std::string::npos);
-	CHECK_EQ(r.Generated.size(), (size_t)1);
+	CHECK_EQ(r.Generated.size(), (size_t)5); // the type, and each default's lowering before and after it
 }
 
 TEST("classes: a host profile lowers fields")
@@ -172,7 +173,7 @@ TEST("classes: static members are module-table members, translated as code")
 	CHECK(r.Luau.find("Reset = function(self: Keeper, caller: Entity?) \n") != std::string::npos);
 	CHECK(r.Luau.find("if (caller ~= nil) then self.Score = 0 end") != std::string::npos);
 	CHECK(r.Luau.find("\t\tend,\n") != std::string::npos);
-	CHECK(r.Luau.find("Keeper.Fields.Score = 0") != std::string::npos);
+	CHECK(r.Luau.find("Keeper.Fields.Score = (function(value: (number)): (number) return value end)(0)") != std::string::npos);
 	CHECK_EQ(r.Class->Statics.size(), (size_t)2);
 	CHECK(r.Luau.find("export type Keeper = { Score: number, }") != std::string::npos);
 }
@@ -204,7 +205,7 @@ TEST("if-expressions: if (c) a else b where an expression is expected")
 	const std::string multi = "let v = if (a)\n\t1\nelse if (b)\n\t2\nelse\n\t3\n";
 	CHECK_EQ(Luau(multi), std::string("local v = if (a) then\n\t1\nelseif  (b) then\n\t2\nelse\n\t3\n"));
 	// Field defaults and interpolation segments translate theirs too.
-	CHECK(Luau("class C {\n\tY: number = if (a) 1 else 2\n}\n").find("C.Fields.Y = if (a) then 1 else 2") != std::string::npos);
+	CHECK(Luau("class C {\n\tY: number = if (a) 1 else 2\n}\n").find("return value end)(if (a) then 1 else 2)") != std::string::npos);
 	CHECK_EQ(Luau("s = `{if (a) \"x\" else \"y\"}`"), std::string("s = `{if (a) then \"x\" else \"y\"}`"));
 }
 
@@ -286,7 +287,7 @@ TEST("scripts: script mode allows several classes, each a local the code after i
 	CHECK(!r.HasErrors());
 	CHECK_EQ(r.Classes.size(), (size_t)2);
 	CHECK_EQ(r.Class->Name, std::string("A"));
-	CHECK(r.Luau.find("return") == std::string::npos);
+	CHECK(r.Luau.find("return A") == std::string::npos);
 	CHECK_EQ(Lines(r.Luau), 6);
 	// A file whose last statement is a class still returns it (a module).
 	CHECK(Luau("class A {\n}\nclass B {\n};\n", options).find("return B;") != std::string::npos);
@@ -300,15 +301,22 @@ TEST("scripts: the script profile constructs instances and evaluates each defaul
 	options.Script = true;
 	options.Profile = &cluau::ScriptProfile();
 	const std::string luau = Luau("class P {\n\tTags: {string} = {}\n\tN: number\n}\n", options);
-	CHECK(luau.rfind("local P = setmetatable({ Fields = {}, __name = \"P\", __instance = (nil :: any) :: P }, __cluau_meta :: { __call: (unknown) -> P, __iter: (unknown) -> ((unknown, string?) -> (string?, unknown), unknown) }); ", 0) == 0);
+	// The runtime's data in the class table is set through an untyped alias:
+	// it is no member of the class's type.
+	CHECK(luau.rfind("local P = setmetatable({}, __cluau_meta :: { __call: (unknown) -> P, __iter: (unknown) -> ((unknown, string?) -> (string?, "
+					 "unknown), unknown), __instance: P }); local __cluau_fields: { [string]: () -> unknown } = {}; do local __cluau_class = "
+					 "(P :: unknown) :: any; __cluau_class.Fields = __cluau_fields; __cluau_class.__name = \"P\"; end; ",
+			  0) == 0);
 	CHECK(luau.find("export type P = typeof(setmetatable({} :: { Tags: {string}, N: number, }, {} :: { __index: typeof(P), }))") != std::string::npos);
 	// Init's parameters type the constructor; metamethods are the instances' metatable's.
 	const std::string vec = Luau("class V {\n\tfunction Init(x: number) { }\n\tfunction __add(o: V): V { return o }\n\tfunction Len(): number { return 1 }\n}\n", options);
 	CHECK(vec.find("__call: (unknown, x: number) -> V, __iter: ") != std::string::npos);
 	CHECK(vec.find("{} :: { __index: typeof(V), __add: (self: V, o: V) -> V, }") != std::string::npos);
 	CHECK_EQ(Lines(vec), 5);
-	CHECK(luau.find("P.Fields.Tags = function() return {} end") != std::string::npos);
-	CHECK(luau.find("P.Fields.N") == std::string::npos);
+	CHECK(vec.find("__cluau_fields") == std::string::npos); // no defaults
+	CHECK(luau.find("__cluau_fields.Tags = function() return (function(value: ({string})): ({string}) return value end)({}) end") !=
+		std::string::npos);
+	CHECK(luau.find("__cluau_fields.N") == std::string::npos);
 }
 
 TEST("scripts: REPL mode makes top-level declarations globals")
@@ -343,8 +351,9 @@ TEST("scripts: a class extends another; super calls the base's methods")
 	CHECK_EQ(r.Classes[2].Base, std::string("lib.Base"));
 	CHECK_EQ(Lines(r.Luau), 8);
 	// B inherits A's constructor; its instances are A's and its own.
-	CHECK(r.Luau.find("__base = A, __instance = (nil :: any) :: B }, __cluau_meta :: { __call: (unknown, n: number) -> B, __index: typeof(A), __iter: ") != std::string::npos);
-	CHECK(r.Luau.find("export type B = typeof(A.__instance) & typeof(setmetatable(") != std::string::npos);
+	CHECK(r.Luau.find("__cluau_meta :: { __call: (unknown, n: number) -> B, __index: typeof(A), __iter: ") != std::string::npos);
+	CHECK(r.Luau.find("__cluau_class.__base = A; ") != std::string::npos);
+	CHECK(r.Luau.find("export type B = typeof(getmetatable(A).__instance) & typeof(setmetatable(") != std::string::npos);
 	CHECK(r.Luau.find("return A.Get(self) + A.Count") != std::string::npos);
 	// Another module's base: its constructor's parameters are unknown.
 	CHECK(r.Luau.find("__call: (unknown, ...any) -> C, __index: typeof(lib.Base), __iter: ") != std::string::npos);
@@ -573,11 +582,12 @@ TEST("language: abstract classes and methods")
 	CHECK(!r.HasErrors());
 	CHECK(r.Classes[0].Abstract);
 	CHECK(r.Classes[0].Methods[0].Abstract);
-	CHECK(r.Luau.find("__abstract = true, __abstracts = { \"Area\", \"Scale\" }") != std::string::npos);
+	CHECK(r.Luau.find("__cluau_class.__abstract = true; __cluau_class.__abstracts = { \"Area\", \"Scale\" }; ") != std::string::npos);
 	CHECK(r.Luau.find("function Shape.Area(self: Shape): number return __cluau_abstract(\"Shape\", \"Area\") end") != std::string::npos);
 	CHECK(r.Luau.find("function Shape.Scale(self: Shape, by: number) __cluau_abstract(\"Shape\", \"Scale\") end") != std::string::npos);
 	// An abstract class is not callable to the checker.
-	CHECK(r.Luau.find("__cluau_meta :: { __iter: (unknown) -> ((unknown, string?) -> (string?, unknown), unknown) })") != std::string::npos);
+	CHECK(r.Luau.find("__cluau_meta :: { __iter: (unknown) -> ((unknown, string?) -> (string?, unknown), unknown), __instance: Shape })") !=
+		std::string::npos);
 
 	CHECK(HasError(ScriptTranslation("abstract class A {\n\tabstract function F()\n}\nclass B extends A {\n}\n"),
 		"B does not define F, which A declares abstract"));
@@ -629,11 +639,15 @@ TEST("classes: field defaults are translated in place, every line on its line")
 	const cluau::TranslateResult r = cluau::Translate(source);
 	CHECK(!r.HasErrors());
 	CHECK_EQ(Lines(r.Luau), Lines(source));
-	CHECK(r.Luau.find("\tC.Fields.S = \"a    b\"\n") != std::string::npos);
-	CHECK(r.Luau.find("\tC.Fields.L = [[x\ny]]\n") != std::string::npos);
-	CHECK(r.Luau.find("\tC.Fields.T = {\n\t\t1, -- one, and\n\t\t2,\n\t}\n") != std::string::npos);
-	CHECK(r.Luau.find("\tC.Fields.Cb = function(): number  return 3 end\n") != std::string::npos);
-	CHECK(r.Luau.find("\tC.Fields.Y = 1 // 2 -- half\n") != std::string::npos);
+	// Each default is the argument of a function taking the field's type.
+	auto checked = [](const std::string& type) { return "(function(value: (" + type + ")): (" + type + ") return value end)("; };
+	// Each field's line names its type, in an alias nothing uses (a mistake in it is reported there).
+	auto named = [](const std::string& cls, const std::string& field, const std::string& type) { return "type __cluau_field_" + cls + "_" + field + " = " + type + "; "; };
+	CHECK(r.Luau.find("\t" + named("C", "S", "string") + "C.Fields.S = " + checked("string") + "\"a    b\")\n") != std::string::npos);
+	CHECK(r.Luau.find("\t" + named("C", "L", "string") + "C.Fields.L = " + checked("string") + "[[x\ny]])\n") != std::string::npos);
+	CHECK(r.Luau.find("\t" + named("C", "T", "{number}") + "C.Fields.T = " + checked("{number}") + "{\n\t\t1, -- one, and\n\t\t2,\n\t})\n") != std::string::npos);
+	CHECK(r.Luau.find("\t" + named("C", "Cb", "() -> number") + "C.Fields.Cb = " + checked("() -> number") + "function(): number  return 3 end)\n") != std::string::npos);
+	CHECK(r.Luau.find("\t" + named("C", "Y", "number") + "C.Fields.Y = " + checked("number") + "1 // 2) -- half\n") != std::string::npos);
 	// The method after them is on its own line (the 11th).
 	CHECK_EQ(Lines(r.Luau.substr(0, r.Luau.find("\tfunction C.F(self: C): number "))), 10);
 	// The profile gets the default translated.
@@ -642,7 +656,7 @@ TEST("classes: field defaults are translated in place, every line on its line")
 	// The script profile evaluates each default afresh, around the same tokens.
 	const cluau::TranslateResult s = ScriptTranslation("class D {\n\tQ: {number} = {\n\t\t1,\n\t}\n}\n");
 	CHECK(!s.HasErrors());
-	CHECK(s.Luau.find("\tD.Fields.Q = function() return {\n\t\t1,\n\t} end\n") != std::string::npos);
+	CHECK(s.Luau.find("\t" + named("D", "Q", "{number}") + "__cluau_fields.Q = function() return " + checked("{number}") + "{\n\t\t1,\n\t}) end\n") != std::string::npos);
 }
 
 TEST("classes: a static's function value is a function, comments in a method's parameters")
@@ -779,13 +793,14 @@ TEST("format: a generic's closing > ends a line, every line keeps its own line b
 
 TEST("classes: a field's default is placed by the lowering's shape, not found in its text")
 {
-	// The default's text occurs earlier in the lowered line (`3` in Vector3, `d` in Fields).
-	const std::string vec = ScriptTranslation("class Vector3 {\n\tZ: number = 3\n}\n").Luau;
-	CHECK(vec.find("\tVector3.Fields.Z = function() return 3 end\n") != std::string::npos);
+	// The default's text occurs earlier in the lowered line (`3` in Vector3, `d` in __cluau_fields, `value` in the check).
+	const std::string checked = "(function(value: (number)): (number) return value end)(";
+	const std::string vec = ScriptTranslation("class Vector3 {\n\tZ3: number = 3\n}\n").Luau;
+	CHECK(vec.find("\ttype __cluau_field_Vector3_Z3 = number; __cluau_fields.Z3 = function() return " + checked + "3) end\n") != std::string::npos);
 	const std::string box = ScriptTranslation("const d = 5\nclass Box {\n\tWidth: number = d\n}\n").Luau;
-	CHECK(box.find("\tBox.Fields.Width = function() return d end\n") != std::string::npos);
-	const std::string host = Luau("class Vec2 {\n\tY: number = 2\n}\n");
-	CHECK(host.find("\tVec2.Fields.Y = 2\n") != std::string::npos);
+	CHECK(box.find("\ttype __cluau_field_Box_Width = number; __cluau_fields.Width = function() return " + checked + "d) end\n") != std::string::npos);
+	const std::string host = Luau("class Vec2 {\n\tY: number = value\n}\n");
+	CHECK(host.find("\ttype __cluau_field_Vec2_Y = number; Vec2.Fields.Y = " + checked + "value)\n") != std::string::npos);
 	// A profile whose lowering does not hold the default as it is: one line.
 	cluau::ClassProfile upper;
 	upper.LowerField = [](const cluau::ClassField& field, const std::string& className, std::string&) {
@@ -793,7 +808,7 @@ TEST("classes: a field's default is placed by the lowering's shape, not found in
 	};
 	cluau::TranslateOptions options;
 	options.Profile = &upper;
-	CHECK(Luau("class P {\n\tS: string = \"abc\"\n}\n", options).find("\tP.Fields.S = 5 ") != std::string::npos);
+	CHECK(Luau("class P {\n\tS: string = \"abc\"\n}\n", options).find("\t type __cluau_field_P_S = string; P.Fields.S = 5 ") != std::string::npos);
 }
 
 TEST("classes: positions in a field's default map to the source")

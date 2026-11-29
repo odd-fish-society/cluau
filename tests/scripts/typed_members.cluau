@@ -1,0 +1,73 @@
+// Types that follow the values: a switch's cases narrow, an enum's loop
+// is typed, a class's defaults are checked and its instances hold only
+// what it declares, and a generator's iterator keeps giving nil.
+
+function describe(v: string | number): string {
+	switch (v) {
+		case "x":
+			const s: string = v // narrowed by the case
+			return `the letter {s}`
+		case 1, 2:
+			return "a small number"
+	}
+	return "something else"
+}
+print(describe("x"), describe(2), describe(9))
+
+type Command = "start" | "stop" | "status"
+function run(command: Command): string {
+	switch (command) {
+		case "start", "stop":
+			const action: "start" | "stop" = command
+			return action
+		default:
+			const query: "status" = command
+			return query
+	}
+}
+print(run("start"), run("stop"), run("status"))
+
+enum Color { Red, Green, Blue }
+enum Status {
+	Ok = 200
+	NotFound = 404
+}
+const names: { string } = {}
+for (name, value in Color) {
+	table.insert(names, `{name:lower()}={value:upper()}`)
+}
+table.sort(names)
+print(table.concat(names, " "))
+let total = 0
+for (name, code in Status) {
+	total += code + #name
+}
+print(total, table.isfrozen(Color))
+
+class Shelf {
+	Items: { string } = {}
+	Scale: (number) -> number = function(n) { return n * 2 }
+	Label: string? = nil
+
+	function Add(item: string): number {
+		table.insert(self.Items, item)
+		return #self.Items
+	}
+}
+const a = Shelf()
+const b = Shelf()
+a:Add("book")
+print(#a.Items, #b.Items, a.Scale(4), a.Label)
+const members: { string } = {}
+for (name, _ in Shelf) {
+	table.insert(members, name)
+}
+print(table.concat(members, " "))
+
+function* countdown(from: number): number {
+	for (i = from, 1, -1) {
+		yield i
+	}
+}
+const next = countdown(2)
+print(next(), next(), next(), next(), next())

@@ -402,6 +402,8 @@ class Player {
   (`@export`, ...) are passed to the host's class profile. The default is
   translated like any other expression (a `function (...) { ... }` value
   included) and may continue on the next lines while a bracket is open.
+  In a script, and for a host whose profile keeps cluau's lowering of
+  fields, the default is checked against the field's type.
 - A method is a `function` in the class body. Its `self` is the class type,
   added for you.
 - The class type has exactly the declared fields and methods (plus the
