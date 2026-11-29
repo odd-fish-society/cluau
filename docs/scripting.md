@@ -771,7 +771,11 @@ Luau's own libraries are all there: `string` (with `string.split`),
 `table`, `math`, `os` (`os.time`, `os.clock`, `os.date`), `coroutine`,
 `utf8`, `bit32`, `buffer`, `vector`, `debug`. On top of them, the globals
 `require`, `repr(value): string` and `input(prompt?): string?` (a line from
-standard input, `nil` at its end), and these modules:
+standard input, `nil` at its end), and the modules below. A module's
+fields whose names start with `_` (`task._run`, `websocket._accept`), and
+the fields of the objects it returns that this guide does not list (a tar
+`Archive`'s `Entries`), are the standard library's internals: they may
+change, or go, in any release.
 
 ### `@std/fs`
 
