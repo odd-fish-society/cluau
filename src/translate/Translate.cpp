@@ -49,7 +49,8 @@ namespace cluau {
 		constexpr std::string_view kHelperText[] = {
 			"local function __cluau_nil(value: any, fallback: () -> any): any if value ~= nil then return value end return fallback() end; ",
 			"local function __cluau_chain<T, U>(value: T?, f: (T) -> U): U? if value == nil then return nil end return f(value) end; ",
-			"local function __cluau_generator<T...>(body: ((T...) -> ()) -> ()): () -> T... return coroutine.wrap(function() body(coroutine.yield) end) :: any end; ",
+			"local function __cluau_generator<T..., A...>(body: ((T...) -> (), A...) -> (), ...: A...): () -> T... local args: any = table.pack(...) "
+			"return coroutine.wrap(function() body(coroutine.yield, table.unpack(args, 1, args.n)) end) :: any end; ",
 			"local function __cluau_or(value: any, fallback: any): any if value ~= nil then return value end return fallback end; ",
 			"local __cluau_task = require(\"@std/task\"); ",
 			"local function __cluau_spread(...: any): any local out = {} for i = 1, select(\"#\", ...) do local part = select(i, ...) "
@@ -2045,8 +2046,9 @@ namespace cluau {
 
 			// The parameters with defaults in [open, close): optional in the
 			// signature, and given their default at the start of the body
-			// `brace` opens (npos: a signature alone).
-			void Defaults(size_t open, size_t close, size_t brace)
+			// `brace` opens (npos: a signature alone, or a generator's, which
+			// puts the statements returned where its body starts).
+			std::string Defaults(size_t open, size_t close, size_t brace)
 			{
 				std::string start;
 				for (const Param& p : ParseParams(open, close))
@@ -2086,6 +2088,7 @@ namespace cluau {
 				}
 				if (!start.empty() && brace != npos)
 					AddAfter(brace, start);
+				return start;
 			}
 
 			// A generator's declared type (what it yields, `T` or `(A, B)`) as
@@ -2244,11 +2247,22 @@ namespace cluau {
 				if (generator)
 				{
 					// The body runs as a coroutine, its yields typed by what the
-					// generator declares it yields.
-					const std::string opener = rest + " return __cluau_generator(function(__cluau_yield" + (yields.empty() ? "" : ": " + yields) + ")";
+					// generator declares it yields. The defaults are given at the
+					// call, and the function's `...` is passed on when the body
+					// uses it.
+					const std::string defaults = Defaults(paramsOpen, close, npos);
+					const bool varargs = UsesVarargs(k, MatchClose(k));
+					std::string varargType;
+					for (size_t p = Sig(paramsOpen + 1); p < close; p = Sig(p + 1))
+						if (m_Toks[p].Is("...") && m_Toks[Sig(p + 1)].Is(":"))
+							varargType = CodeText(Sig(Sig(p + 1) + 1), SkipType(Sig(p + 1) + 1));
+					const std::string opener = rest + defaults + " return __cluau_generator(function(__cluau_yield" + (yields.empty() ? "" : ": " + yields) +
+						(varargs ? ", ..." + (varargType.empty() ? "" : ": " + varargType) : "") + ")";
 					MarkBlock(k, method ? BlockKind::Method : BlockKind::Function, opener);
 					m_GeneratedAt[k] = { 0, opener.size() };
 					m_GeneratorBrace.insert(k);
+					if (varargs)
+						m_AsyncBrace[k] = "end, ...) end";
 					m_Helpers |= kHelperGenerator;
 				}
 				else if (async && !m_Options.Script)
@@ -2283,7 +2297,8 @@ namespace cluau {
 					if (!rest.empty())
 						m_GeneratedAt[k] = { 0, rest.size() };
 				}
-				Defaults(paramsOpen, close, k);
+				if (!generator)
+					Defaults(paramsOpen, close, k);
 				// Its `...: T`, for a try inside that passes them on.
 				for (size_t p = Sig(j + 1); p < close; p = Sig(p + 1))
 					if (m_Toks[p].Is("...") && m_Toks[Sig(p + 1)].Is(":"))
@@ -4107,7 +4122,7 @@ namespace cluau {
 			std::vector<uint8_t> m_StatementStart; // the token starts a statement
 			std::set<size_t> m_CaseColon;          // a switch case's `:`
 			std::set<size_t> m_GeneratorBrace;     // a generator's body's `{`
-			std::map<size_t, std::string> m_AsyncBrace; // an async function's body's `{` -> what its `}` becomes
+			std::map<size_t, std::string> m_AsyncBrace; // an async function's body's `{` (or a generator's passing on its `...`) -> what its `}` becomes
 			std::map<size_t, std::vector<size_t>> m_TableSpreads; // a table's `{` -> its spreads' `...`
 			std::vector<size_t> m_Awaits;          // the `await` tokens
 			bool m_AsyncNext = false;              // the next function is async

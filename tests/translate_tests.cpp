@@ -1153,3 +1153,13 @@ TEST("switch: a case's colon ends an optional chain")
 		std::string("do local __cluau_switch0 = (v)  if v == ( (if a == nil then nil else a.b)) then print(\"x\") end end"));
 	CHECK(Luau("switch (v) { case 1: a?:m() }").find("if v == ( 1) then if a ~= nil then a:m() end end end") != std::string::npos);
 }
+
+TEST("generators: defaults are given at the call, and the body gets the function's ...")
+{
+	CHECK(Luau("function* g(a = f()): number { yield a }")
+			  .find("function g(a  ): () -> number?  local a = if a == nil then f() else a; return __cluau_generator(function(__cluau_yield: (number) -> ()) ") !=
+		std::string::npos);
+	const std::string luau = Luau("function* g(...: number): number {\n\tyield select(\"#\", ...)\n}\n");
+	CHECK(luau.find("return __cluau_generator(function(__cluau_yield: (number) -> (), ...: number)\n") != std::string::npos);
+	CHECK(luau.find("\nend, ...) end\n") != std::string::npos);
+}

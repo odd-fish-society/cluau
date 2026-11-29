@@ -1,4 +1,13 @@
 init called
 42
 show	1
+each	4
+each	5
+each	6
+count	2
+count	2
+defaults ran	1
+10	1
+aa
+bb
 exit: 0

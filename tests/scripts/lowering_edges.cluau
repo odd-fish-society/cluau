@@ -29,3 +29,45 @@ switch (1) {
 	case point?.x: point?:show()
 	default: print("no match")
 }
+
+// A generator's body uses its function's ..., and its parameters' defaults
+// are given at the call, not when the loop first asks for a value.
+function* each(...: number): number {
+	for (_, v in { ... }) {
+		yield v
+	}
+}
+for (v in each(4, 5, 6)) {
+	print("each", v)
+}
+function* count(...: number): number {
+	yield select("#", ...)
+	try {
+		yield select("#", ...)
+	} catch (e) {
+	}
+}
+for (n in count(1, 2)) {
+	print("count", n)
+}
+let calls = 0
+local function start(): number {
+	calls++
+	return 10
+}
+function* from(first: number = start()): number {
+	yield first
+}
+const it = from()
+print("defaults ran", calls)
+print(it(), calls)
+class Seq {
+	function* Items(n: number = 2, ...: string): string {
+		for (_, s in { ... }) {
+			yield s:rep(n)
+		}
+	}
+}
+for (s in Seq():Items(nil, "a", "b")) {
+	print(s)
+}
