@@ -358,8 +358,8 @@ from_base64() { openssl base64 -d -A; }
 
 # Whether SHA256SUMS ($1) is signed by $2 (a minisign public key) in $3
 # (the .minisig), with OpenSSL 3: the signature is Ed25519, of the file's
-# BLAKE2b-512 hash ("ED") or of the file itself ("Ed"); the trusted comment
-# is signed with it. Prints the trusted comment.
+# BLAKE2b-512 hash ("ED"); the trusted comment is signed with it. Prints the
+# trusted comment.
 verify_openssl() {
 	v="$work/verify"
 	rm -rf "$v"
@@ -385,7 +385,6 @@ verify_openssl() {
 	openssl pkey -pubin -inform DER -in "$v/key.der" -out "$v/key.pem" 2>/dev/null || return 1
 	case "$(cat "$v/algorithm")" in
 	ED) openssl dgst -blake2b512 -binary "$1" >"$v/message" 2>/dev/null || return 1 ;;
-	Ed) cp "$1" "$v/message" ;;
 	*) return 1 ;;
 	esac
 	openssl pkeyutl -verify -pubin -inkey "$v/key.pem" -rawin -in "$v/message" -sigfile "$v/ed25519" >/dev/null 2>&1 || return 1
@@ -420,6 +419,14 @@ check_signature() {
 		fi
 		fail "this installer carries no release key, so it cannot check cluau $version's signature: use the installer from a release"
 	fi
+	# Releases are signed over SHA256SUMS' BLAKE2b-512 hash ("ED", which is
+	# "RU" in base64). minisign's legacy kind, over the file itself ("Ed"), is
+	# refused: its signature does not cover which kind it is, so a hash
+	# signature relabelled as legacy would check out against the hash's bytes.
+	case "$(tr -d '\r' <"$work/SHA256SUMS.minisig" | sed -n 2p)" in
+	RU[QRST]*) ;;
+	*) fail "SHA256SUMS.minisig is not a signature of the kind releases are made with: not installing cluau $version" ;;
+	esac
 	comment=""
 	tool=""
 	if command -v minisign >/dev/null 2>&1; then

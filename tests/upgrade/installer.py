@@ -66,7 +66,7 @@ def check(name, condition, detail=""):
         failures.append(name)
 
 
-def make_release(directory, release_tag, signed=True):
+def make_release(directory, release_tag, signed=True, prehashed=True):
     """A release of the cluau under test, named `release_tag`, in `directory`."""
     os.makedirs(directory)
     folder = f"cluau-{release_tag}-{target}"
@@ -88,7 +88,7 @@ def make_release(directory, release_tag, signed=True):
         f.write(sums)
     if signed:
         with open(os.path.join(directory, "SHA256SUMS.minisig"), "w", newline="\n") as f:
-            f.write(key.sign(sums, f"cluau {release_tag}"))
+            f.write(key.sign(sums, f"cluau {release_tag}", prehashed=prehashed))
     return directory
 
 
@@ -112,6 +112,7 @@ def run(shell, args, env=None, home=None, clean=False):
 
 current = make_release(os.path.join(root, "releases", tag), tag)
 old = make_release(os.path.join(root, "releases", "v0.1.0"), "v0.1.0", signed=False)
+legacy = make_release(os.path.join(root, "releases", "legacy", tag), tag, prehashed=False)
 # A server answering the releases API, on the file system (file:// for curl).
 server = os.path.join(root, "server")
 repository = pathlib.Path(server).as_uri() + "/owner/cluau"
@@ -147,6 +148,12 @@ try:
         check(f"{name}: --version vfoo is refused", out.returncode == 1 and "is not a release's version" in out.stderr, out.stderr)
         out = run(shell, ["--version", "v0.1", "--prefix", prefix], {"CLUAU_DOWNLOAD_URL": current}, home)
         check(f"{name}: --version v0.1 is refused", out.returncode == 1 and "is not a release's version" in out.stderr, out.stderr)
+
+        # A signature of minisign's legacy kind (over the file, not its hash)
+        # is refused, whatever checks it.
+        out = run(shell, ["--version", tag, "--prefix", prefix, "--no-modify-path"], {"CLUAU_DOWNLOAD_URL": legacy}, home)
+        check(f"{name}: a signature of the legacy kind is refused", out.returncode == 1 and "not a signature of the kind" in out.stderr,
+              out.stdout + out.stderr)
 
         # A release from before releases were signed: only when named, and
         # said loudly.

@@ -309,6 +309,13 @@ RWSSR+4apzKIzwmg3BteW5k39DoO6uD65LamUlAngfyEXS1irNt1zVJZ
             }
             Fail "this installer carries no release key, so it cannot check cluau $Version's signature: use the installer from a release"
         }
+        # Releases are signed over SHA256SUMS' BLAKE2b-512 hash ("ED", which is
+        # "RU" in base64). minisign's legacy kind, over the file itself ("Ed"),
+        # is refused: its signature does not cover which kind it is.
+        $signatureLine = @(Get-Content -LiteralPath $signature)[1]
+        if ($null -eq $signatureLine -or $signatureLine -cnotmatch '^RU[QRST]') {
+            Fail "SHA256SUMS.minisig is not a signature of the kind releases are made with: not installing cluau $Version"
+        }
         $minisign = Get-Command minisign -ErrorAction SilentlyContinue
         if (-not $minisign) {
             Say 'the signature was not checked (that needs minisign): going by the checksum alone'
