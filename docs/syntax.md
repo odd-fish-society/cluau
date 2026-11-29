@@ -41,6 +41,8 @@ A UTF-8 byte order mark at the start of a file is ignored.
   `...`, and after a type such as `let best: string?` or
   `type T = Array<number>`, the next line starts a new statement.
 - `local` is accepted as a synonym for `let` (also in `for (local i = 1, n)`).
+  A loop's variables may be `const` (`for (const k, v in t)`): the body may
+  not assign them.
 - Luau's block words (`then`, `end`, `elseif`, `repeat`, `until`) are not
   used; writing one is an error.
 

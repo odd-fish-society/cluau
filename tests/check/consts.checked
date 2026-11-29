@@ -1,0 +1,4 @@
+consts.cluau:5:2: 'i' is const and cannot be assigned
+consts.cluau:9:2: 'v' is const and cannot be assigned
+cluau check: 2 error(s), 0 warning(s)
+exit: 1

@@ -180,6 +180,20 @@ namespace cluau::check {
 					m_Consts.insert(local);
 			}
 
+			// A loop's variables (`for (const i = 1, n)`).
+			bool visit(Luau::AstStatFor* stat) override
+			{
+				NoteLocal(stat->var);
+				return true;
+			}
+
+			bool visit(Luau::AstStatForIn* stat) override
+			{
+				for (Luau::AstLocal* local : stat->vars)
+					NoteLocal(local);
+				return true;
+			}
+
 			bool visit(Luau::AstStatLocal* stat) override
 			{
 				for (Luau::AstLocal* local : stat->vars)

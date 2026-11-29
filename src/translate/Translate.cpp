@@ -1388,8 +1388,18 @@ namespace cluau {
 				// The parentheses are not Luau: blank them (same width).
 				m_Repl[p] = " ";
 				m_Repl[q] = " ";
-				if (const size_t let = Sig(p + 1); m_Toks[let].Is("let") || m_Toks[let].Is("local"))
+				if (const size_t let = Sig(p + 1); m_Toks[let].Is("let") || m_Toks[let].Is("local") || m_Toks[let].Is("const"))
+				{
 					Blank(let);
+					// `for (const k, v in t)`: the body may not assign them.
+					for (size_t k = Sig(let + 1); m_Toks[let].Is("const") && IsPatternName(k); k = Sig(Sig(k + 1) + 1))
+					{
+						const Token& n = m_Toks[k];
+						m_R.ConstNames.push_back({ { n.Line, n.Col }, { n.EndLine, n.EndCol } });
+						if (!m_Toks[Sig(k + 1)].Is(","))
+							break;
+					}
+				}
 				// A pattern for a loop variable, `for (_, { name, size } in
 				// items)`: the loop's variable is a local of its own, and the
 				// pattern's locals are read from it as the body starts.

@@ -1,0 +1,13 @@
+// A const may not be assigned again, wherever it is declared.
+
+// A loop's const variables.
+for (const i = 1, 2) {
+	i = 5
+}
+for (const k, v in { "a" }) {
+	print(k)
+	v = "b"
+}
+for (let i = 1, 2) {
+	i = 5
+}

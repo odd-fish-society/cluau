@@ -1163,3 +1163,10 @@ TEST("generators: defaults are given at the call, and the body gets the function
 	CHECK(luau.find("return __cluau_generator(function(__cluau_yield: (number) -> (), ...: number)\n") != std::string::npos);
 	CHECK(luau.find("\nend, ...) end\n") != std::string::npos);
 }
+
+TEST("loops: a loop's variables may be const")
+{
+	const cluau::TranslateResult r = cluau::Translate("for (const i = 1, 3) { }\nfor (const k, v in t) { }");
+	CHECK_EQ(r.Luau, std::string("for   i = 1, 3  do end\nfor   k, v in t  do end"));
+	CHECK_EQ(r.ConstNames.size(), (size_t)3);
+}
