@@ -1,0 +1,7 @@
+std_types.cluau:16:19: Expected this to be 'number & {  }', but got 'number'
+caused by:
+  Not all intersection parts are compatible.
+Expected this to be '{  }', but got 'number'
+std_types.cluau:22:6: Expected this to be '"read" | "write"', but got 'string'; none of the union options are compatible (a string held in a variable is not one of the names to the checker: give the variable the type, `const name: Type = "..."`, or cast what was read, `name :: Type`)
+cluau check: 2 error(s), 0 warning(s)
+exit: 1

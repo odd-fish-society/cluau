@@ -1,0 +1,24 @@
+// The standard modules' types take what the modules take: numbers in a
+// socket's write and in a command list, and only tables for json's marks.
+const process = require("@std/process")
+const net = require("@std/net")
+const json = require("@std/json")
+
+function send(socket: net.Socket, count: number) {
+	socket:write("count=", count, "\n")
+}
+const pid = 42
+const command: { string | number } = { "kill", "-TERM", pid }
+const plain: { string } = { "echo", "a" }
+print(send, process.run(command).code, process.exec(plain), process.spawn("sleep 1"))
+
+print(json.object({ name = "a" }).name, #json.array({ 1, 2 }), json.object(), json.array())
+print(json.object(5))
+
+// A string variable where a union of names is wanted: the message says what to do.
+type Mode = "read" | "write"
+function open(mode: Mode) {}
+const mode = "read"
+open(mode)
+const typed: Mode = "write"
+open(typed)

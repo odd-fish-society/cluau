@@ -1002,7 +1002,7 @@ A command is a list or a string:
 - `{ "git", "commit", "-m", message }` starts the program with exactly these
   arguments. There is no shell in between, so spaces, quotes and `$` in an
   argument reach the program as they are: the safe form for anything built
-  from input.
+  from input. A number in the list is passed as its text.
 - `"ls *.txt | wc -l"` is a command line for the system shell (`/bin/sh`;
   `cmd.exe` on Windows), for pipes, globs and redirections.
 
@@ -1671,7 +1671,7 @@ and:
 | `readLine(limit?, keep?): string?` | the next line, without its line break (`\r\n` or `\n`); the last line may have none; `nil` at the end. With `limit`, a line longer than that many bytes (its line break aside) is an error (and stays unread): a server's guard against a client that never ends its line. With `keep` true, the line keeps its line break, so `\r\n` and `\n` (and a last line with none) can be told apart |
 | `lines()` | an iterator over the lines: `for (line in socket:lines()) { }` |
 | `readAll(): string` | the rest of the stream, until the other side closes it |
-| `write(...)` | sends the strings, in order |
+| `write(...)` | sends its arguments (text or numbers), in order |
 | `setTimeout(seconds?)` | how long each wait of a read or write may take (none, or 0: no limit); a peer that sends a byte now and then never trips it |
 | `setDeadline(seconds?)` | the time from now within which every read and write, those under way too, must end, however the data comes (an error then: `the time setDeadline gave has passed`); none: no deadline |
 | `close()` | ends the connection (a wait on it in another task ends with an error); what was read before is still given out, then reads are errors |
@@ -2099,6 +2099,13 @@ a `buffer`; a digest is lowercase hex, or its bytes (a string) with
 | `randomBytes(count): string` | `count` random bytes from the operating system (for keys, tokens, salts), at most 64 MiB |
 | `uuid(): string` | a random (version 4) UUID: `"9f1c...-....-4...-....-............"` (as `uuid.v4()` makes, which [`@std/uuid`](#stduuid) has in every build, with time-ordered ones) |
 | `equal(a, b): boolean` | whether two secrets (strings or buffers) are equal, compared in a time that does not depend on where they differ |
+
+`algorithm` is typed `crypto.Algorithm`, the union of those six names, so
+that `cluau check` catches a misspelt one. A name written in the call
+checks as it is; one held in a variable is a `string` to the checker, which
+the union does not take: give the variable the type
+(`const algo: crypto.Algorithm = "sha256"`), or cast where the name is read
+from elsewhere (`name :: crypto.Algorithm`, after checking it).
 
 ```
 const crypto = require("@std/crypto")

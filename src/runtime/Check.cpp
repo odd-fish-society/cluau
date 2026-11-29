@@ -95,6 +95,9 @@ return m :: {
 }
 )LUAU" },
 				{ "process", R"LUAU(
+-- A shell command line, or the program and its arguments (a number among
+-- them is passed as its text).
+export type Command = string | { string | number }
 export type RunOptions = {
 	input: string?,
 	cwd: string?,
@@ -126,9 +129,9 @@ return m :: {
 	environment: () -> { [string]: string },
 	cwd: () -> string,
 	chdir: (dir: string) -> (),
-	run: (command: string | { string }, options: RunOptions?) -> RunResult,
-	exec: (command: string | { string }, options: ExecOptions?) -> (number, boolean),
-	spawn: (command: string | { string }, options: SpawnOptions?) -> Child,
+	run: (command: Command, options: RunOptions?) -> RunResult,
+	exec: (command: Command, options: ExecOptions?) -> (number, boolean),
+	spawn: (command: Command, options: SpawnOptions?) -> Child,
 	sleep: (seconds: number) -> (),
 	exit: (code: number?) -> never,
 }
@@ -149,8 +152,8 @@ return m :: {
 	encode: (value: unknown, pretty: (boolean | number | string)?) -> string,
 	decode: (text: string, options: { null: unknown }?) -> unknown,
 	null: unknown,
-	object: (<T>(value: T) -> T) & (() -> { [string]: unknown }),
-	array: (<T>(value: T) -> T) & (() -> { unknown }),
+	object: (<T>(value: T & {}) -> T) & (() -> { [string]: unknown }),
+	array: (<T>(value: T & {}) -> T) & (() -> { unknown }),
 }
 )LUAU" },
 				{ "_jobs", R"LUAU(
@@ -192,7 +195,7 @@ export type Socket = {
 	readLine: (self: Socket, limit: number?, keep: boolean?) -> string?,
 	readAll: (self: Socket) -> string,
 	lines: (self: Socket) -> () -> string?,
-	write: (self: Socket, ...string) -> (),
+	write: (self: Socket, ...string | number) -> (),
 	setTimeout: (self: Socket, seconds: number?) -> (),
 	setDeadline: (self: Socket, seconds: number?) -> (),
 	close: (self: Socket) -> (),
@@ -520,6 +523,26 @@ return m :: {
 		}
 
 		bool IsCluau(const std::string& name) { return !StartsWith(name, "@") && !detail::IsLuauFile(fs::u8path(name)); }
+
+		// A union of string singletons (`"md5" | "sha1" | ...`, optional or not).
+		bool NamesOnly(Luau::TypeId type)
+		{
+			const Luau::UnionType* u = Luau::get<Luau::UnionType>(Luau::follow(type));
+			if (!u)
+				return false;
+			bool names = false;
+			for (Luau::TypeId part : u->options)
+			{
+				part = Luau::follow(part);
+				if (Luau::isNil(part))
+					continue;
+				const Luau::SingletonType* singleton = Luau::get<Luau::SingletonType>(part);
+				if (!singleton || !Luau::get<Luau::StringSingleton>(singleton))
+					return false;
+				names = true;
+			}
+			return names;
+		}
 
 		// A chunk with no `return` of its own (outside its functions):
 		// `require` gives `true` for it at run time.
@@ -971,6 +994,10 @@ return m :: {
 				}
 				if (Luau::get<Luau::ModuleHasCyclicDependency>(e))
 					unresolved = true;
+				if (const Luau::TypeMismatch* mismatch = Luau::get<Luau::TypeMismatch>(e); mismatch && NamesOnly(mismatch->wantedType) &&
+					Luau::isString(Luau::follow(mismatch->givenType)) && !Luau::get<Luau::SingletonType>(Luau::follow(mismatch->givenType)))
+					f.Message += " (a string held in a variable is not one of the names to the checker: give the variable the "
+								 "type, `const name: Type = \"...\"`, or cast what was read, `name :: Type`)";
 				Position begin{ (int)e.location.begin.line, (int)e.location.begin.column };
 				Position end{ (int)e.location.end.line, (int)e.location.end.column };
 				if (translation)
