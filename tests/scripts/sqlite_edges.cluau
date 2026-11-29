@@ -83,6 +83,56 @@ print("nul path", (pcall(sqlite.open, "nul\0.db")))
 
 // run() counts what this statement changed.
 print("changes", db:run("INSERT INTO t VALUES (3), (4)").changes, db:run("SELECT 1").changes, db:run("CREATE TABLE u (x)").changes)
+
+// A table of named parameters whose __index closes the statement, or the
+// database, while it is read: an error, not a use of what was closed.
+const closing = function(close: () -> ()): { [string]: string } {
+	const params = setmetatable({}, {
+		__index = function(t: unknown, k: string): string {
+			if (k == "a") {
+				close()
+			}
+			return string.rep("x", 100)
+		},
+	})
+	return (params :: unknown) :: { [string]: string }
+}
+const named = db:prepare("SELECT :a AS a, :b AS b")
+const closedStatement, closedStatementWhy = pcall(function() {
+	return named:first(closing(function() {
+		named:close()
+	}))
+})
+print("closed while binding", closedStatement, string.find(tostring(closedStatementWhy), "closed while its parameters were read", 1, true) != nil)
+const sql = "SELECT :a AS a, :b AS b"
+const throughIndex: { b: string }? = db:first(sql, closing(function() {}))
+print("named through __index", throughIndex != nil && throughIndex.b == string.rep("x", 100))
+const calls: { [string]: (database: sqlite.Database, params: { [string]: string }) -> () } = {
+	query = function(database: sqlite.Database, params: { [string]: string }) {
+		database:query(sql, params)
+	},
+	first = function(database: sqlite.Database, params: { [string]: string }) {
+		database:first(sql, params)
+	},
+	run = function(database: sqlite.Database, params: { [string]: string }) {
+		database:run(sql, params)
+	},
+	rows = function(database: sqlite.Database, params: { [string]: string }) {
+		database:rows(sql, params)
+	},
+	prepared = function(database: sqlite.Database, params: { [string]: string }) {
+		database:prepare(sql):run(params)
+	},
+}
+for (_, name in { "query", "first", "run", "rows", "prepared" }) {
+	const db2 = sqlite.open(":memory:")
+	const ok, why = pcall(function() {
+		calls[name](db2, closing(function() {
+			db2:close()
+		}))
+	})
+	print("db closed while binding", name, ok, string.find(tostring(why), "closed while its parameters were read", 1, true) != nil)
+}
 db:close()
 
 // Closing a database lets go of the read lock a rows() loop left early

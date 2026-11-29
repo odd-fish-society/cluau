@@ -148,8 +148,11 @@ namespace cluau::runtime::detail {
 		}
 
 		// The parameters from `first` on: values for `?`, or one table of
-		// named ones (its keys without the `:`, `@` or `$`).
-		void Bind(lua_State* L, sqlite3* db, sqlite3_stmt* statement, int first, const char* fn)
+		// named ones (its keys without the `:`, `@` or `$`). Reading a name
+		// runs the table's __index, if it has one: script code, which may
+		// close the statement (`statement` is nulled then) or its database,
+		// so both are checked again after each.
+		void Bind(lua_State* L, Connection& c, sqlite3_stmt* const& statement, int first, const char* fn)
 		{
 			sqlite3_reset(statement);
 			sqlite3_clear_bindings(statement);
@@ -163,7 +166,9 @@ namespace cluau::runtime::detail {
 					if (!name)
 						luaL_error(L, "%s: parameter %d has no name, but the parameters are a table of names", fn, slot);
 					lua_getfield(L, first, name + 1);
-					BindValue(L, db, statement, slot, -1, fn);
+					if (!statement || !c.Db)
+						luaL_error(L, "%s: the statement (or its database) was closed while its parameters were read", fn);
+					BindValue(L, c.Db, statement, slot, -1, fn);
 					lua_pop(L, 1);
 				}
 				return;
@@ -172,7 +177,7 @@ namespace cluau::runtime::detail {
 			if (given != wanted)
 				luaL_error(L, "%s: the SQL takes %d parameter(s), and %d were given", fn, wanted, given);
 			for (int slot = 1; slot <= wanted; slot++)
-				BindValue(L, db, statement, slot, first + slot - 1, fn);
+				BindValue(L, c.Db, statement, slot, first + slot - 1, fn);
 		}
 
 		// The row the statement stands on, as a table.
@@ -224,9 +229,11 @@ namespace cluau::runtime::detail {
 		// first, or the changes it made.
 		enum class Want { All, First, Changes };
 
-		int RunStatement(lua_State* L, sqlite3* db, sqlite3_stmt* statement, int first, Want want, const char* fn)
+		int RunStatement(lua_State* L, Connection& c, sqlite3_stmt* const& slot, int first, Want want, const char* fn)
 		{
-			Bind(L, db, statement, first, fn);
+			Bind(L, c, slot, first, fn);
+			sqlite3* db = c.Db;
+			sqlite3_stmt* statement = slot;
 			if (want == Want::All)
 			{
 				lua_newtable(L);
@@ -276,7 +283,7 @@ namespace cluau::runtime::detail {
 			size_t len = 0;
 			const char* sql = luaL_checklstring(L, 2, &len);
 			Once once{ Prepare(L, c, sql, len, "db:query") };
-			return RunStatement(L, c.Db, once.Statement, 3, Want::All, "db:query");
+			return RunStatement(L, c, once.Statement, 3, Want::All, "db:query");
 		}
 
 		int DatabaseFirst(lua_State* L)
@@ -285,7 +292,7 @@ namespace cluau::runtime::detail {
 			size_t len = 0;
 			const char* sql = luaL_checklstring(L, 2, &len);
 			Once once{ Prepare(L, c, sql, len, "db:first") };
-			return RunStatement(L, c.Db, once.Statement, 3, Want::First, "db:first");
+			return RunStatement(L, c, once.Statement, 3, Want::First, "db:first");
 		}
 
 		int DatabaseRun(lua_State* L)
@@ -294,7 +301,7 @@ namespace cluau::runtime::detail {
 			size_t len = 0;
 			const char* sql = luaL_checklstring(L, 2, &len);
 			Once once{ Prepare(L, c, sql, len, "db:run") };
-			return RunStatement(L, c.Db, once.Statement, 3, Want::Changes, "db:run");
+			return RunStatement(L, c, once.Statement, 3, Want::Changes, "db:run");
 		}
 
 		// db:exec(sql): every statement in the text, without parameters or results.
@@ -374,7 +381,7 @@ namespace cluau::runtime::detail {
 			size_t len = 0;
 			const char* sql = luaL_checklstring(L, 2, &len);
 			Once guard{ Prepare(L, c, sql, len, "db:rows") };
-			Bind(L, c.Db, guard.Statement, 3, "db:rows");
+			Bind(L, c, guard.Statement, 3, "db:rows");
 			sqlite3_stmt* statement = guard.Statement;
 			guard.Statement = nullptr; // the iterator's now
 			PushRows(L, *NewStatement(L, *db->Shared, statement));
@@ -490,28 +497,28 @@ namespace cluau::runtime::detail {
 		{
 			StatementBox& s = CheckStatement(L, "statement:query");
 			s.Runs++;
-			return RunStatement(L, (*s.Owner)->Db, s.Statement, 2, Want::All, "statement:query");
+			return RunStatement(L, **s.Owner, s.Statement, 2, Want::All, "statement:query");
 		}
 
 		int StatementFirst(lua_State* L)
 		{
 			StatementBox& s = CheckStatement(L, "statement:first");
 			s.Runs++;
-			return RunStatement(L, (*s.Owner)->Db, s.Statement, 2, Want::First, "statement:first");
+			return RunStatement(L, **s.Owner, s.Statement, 2, Want::First, "statement:first");
 		}
 
 		int StatementRun(lua_State* L)
 		{
 			StatementBox& s = CheckStatement(L, "statement:run");
 			s.Runs++;
-			return RunStatement(L, (*s.Owner)->Db, s.Statement, 2, Want::Changes, "statement:run");
+			return RunStatement(L, **s.Owner, s.Statement, 2, Want::Changes, "statement:run");
 		}
 
 		int StatementRows(lua_State* L)
 		{
 			StatementBox& s = CheckStatement(L, "statement:rows");
 			s.Runs++;
-			Bind(L, (*s.Owner)->Db, s.Statement, 2, "statement:rows");
+			Bind(L, **s.Owner, s.Statement, 2, "statement:rows");
 			lua_pushvalue(L, 1);
 			PushRows(L, s);
 			return 1;

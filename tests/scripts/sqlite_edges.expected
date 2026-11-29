@@ -13,5 +13,12 @@ nul in query	false	true
 second statement	false	true
 nul path	false
 changes	2	0	0
+closed while binding	false	true
+named through __index	true
+db closed while binding	query	false	true
+db closed while binding	first	false	true
+db closed while binding	run	false	true
+db closed while binding	rows	false	true
+db closed while binding	prepared	false	true
 write after close	true
 exit: 0
