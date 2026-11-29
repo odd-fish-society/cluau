@@ -56,6 +56,11 @@ namespace cluau::runtime::detail {
 	// compares it with the count when its work began.
 	unsigned InterruptCount();
 
+	// An environment variable's value (false when it is not set), read with
+	// the environment's lock held: process.setEnv on another thread may be
+	// changing it.
+	bool EnvironmentValue(const char* name, std::string& value);
+
 	// Pushes @std/http's table (when the runtime is built with it).
 	void OpenHttp(lua_State* L);
 	// Pushes @std/regex's table (when the runtime is built with it).

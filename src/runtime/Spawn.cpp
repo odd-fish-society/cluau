@@ -557,8 +557,14 @@ namespace cluau::runtime::detail {
 			std::wstring line;
 			if (request.Shell)
 			{
-				const wchar_t* comspec = _wgetenv(L"ComSpec");
-				line = L"\"" + std::wstring(comspec ? comspec : L"cmd.exe") + L"\" /d /s /c \"" + Wide(request.Args[0]) + L"\"";
+				std::wstring comspec = L"cmd.exe";
+				{
+					// Not while process.setEnv on another thread changes the environment.
+					std::lock_guard<std::mutex> environment(EnvironmentLock());
+					if (const wchar_t* value = _wgetenv(L"ComSpec"))
+						comspec = value;
+				}
+				line = L"\"" + comspec + L"\" /d /s /c \"" + Wide(request.Args[0]) + L"\"";
 			}
 			else
 			{

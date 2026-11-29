@@ -61,13 +61,14 @@ namespace cluau::runtime::detail {
 		// Escape sequences on (Windows' console takes them once told).
 		bool Colors(int fd)
 		{
-			if (const char* force = std::getenv("FORCE_COLOR"); force && *force && std::strcmp(force, "0") != 0)
+			std::string value;
+			if (EnvironmentValue("FORCE_COLOR", value) && !value.empty() && value != "0")
 				return true;
-			if (const char* none = std::getenv("NO_COLOR"); none && *none)
+			if (EnvironmentValue("NO_COLOR", value) && !value.empty())
 				return false;
 			if (!Terminal(fd))
 				return false;
-			if (const char* term = std::getenv("TERM"); term && std::strcmp(term, "dumb") == 0)
+			if (EnvironmentValue("TERM", value) && value == "dumb")
 				return false;
 #ifdef _WIN32
 			// Standard input's console reads; escape sequences are an

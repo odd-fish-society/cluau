@@ -1,0 +1,4 @@
+set
+set
+environment read	1500	times
+exit: 0

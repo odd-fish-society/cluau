@@ -1,4 +1,5 @@
 #include "Tls.h"
+#include "Spawn.h"
 
 #include <mbedtls/error.h>
 #include <mbedtls/ssl.h>
@@ -124,12 +125,21 @@ namespace cluau::runtime::detail {
 		static const Certificates found = [] {
 			Certificates c;
 			std::error_code ec;
-			if (const char* file = std::getenv("SSL_CERT_FILE"); file && *file)
+			std::string file, dir;
+			{
+				// Not while process.setEnv on another thread changes the environment.
+				std::lock_guard<std::mutex> environment(EnvironmentLock());
+				if (const char* value = std::getenv("SSL_CERT_FILE"))
+					file = value;
+				if (const char* value = std::getenv("SSL_CERT_DIR"))
+					dir = value;
+			}
+			if (!file.empty())
 			{
 				c.File = file;
-				c.Where = std::string("SSL_CERT_FILE (") + file + ")";
+				c.Where = "SSL_CERT_FILE (" + file + ")";
 			}
-			if (const char* dir = std::getenv("SSL_CERT_DIR"); dir && *dir)
+			if (!dir.empty())
 			{
 				c.Dir = dir;
 				c.Where += (c.Where.empty() ? "" : ", ") + std::string("SSL_CERT_DIR (") + dir + ")";

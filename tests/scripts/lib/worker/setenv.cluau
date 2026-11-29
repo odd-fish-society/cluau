@@ -1,0 +1,15 @@
+// Changes environment variables (TZ among them) over and over while the
+// script that started it reads the environment and the local time.
+const process = require("@std/process")
+
+const zones = { "UTC", "EST5EDT", "CET-1CEST" }
+for (i = 1, 20000) {
+	process.setEnv("CLUAU_WORKER_ENV_" .. (i % 200), string.rep("v", i % 300))
+	if (i % 100 == 0) {
+		process.setEnv("TZ", zones[i ~/ 100 % 3 + 1])
+	}
+}
+for (i = 0, 199) {
+	process.setEnv("CLUAU_WORKER_ENV_" .. i, nil)
+}
+return "set"

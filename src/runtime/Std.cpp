@@ -1215,63 +1215,47 @@ namespace cluau::runtime::detail {
 		int ProcessEnv(lua_State* L)
 		{
 			const std::string name = EnvName(L, "process.env");
-#ifdef _WIN32
-			// The wide form: the value in UTF-8, as every other string is,
-			// not in the system's code page.
-			const std::wstring wname = Wide(name);
-			SetLastError(0);
-			std::wstring value(GetEnvironmentVariableW(wname.c_str(), nullptr, 0), L'\0');
-			if (value.empty())
-			{
-				if (GetLastError() == ERROR_ENVVAR_NOT_FOUND)
-					lua_pushnil(L);
-				else
-					lua_pushliteral(L, "");
-				return 1;
-			}
-			value.resize(GetEnvironmentVariableW(wname.c_str(), value.data(), (DWORD)value.size()));
-			const std::string text = Narrow(value);
-			lua_pushlstring(L, text.data(), text.size());
-#else
-			const char* value = std::getenv(name.c_str());
-			if (value)
-				lua_pushstring(L, value);
+			std::string value;
+			if (EnvironmentValue(name.c_str(), value))
+				lua_pushlstring(L, value.data(), value.size());
 			else
 				lua_pushnil(L);
-#endif
 			return 1;
 		}
 
 		// process.environment(): every environment variable ({ NAME = value }).
 		int ProcessEnvironment(lua_State* L)
 		{
-			lua_newtable(L);
+			// Copied with the lock held (process.setEnv on another thread
+			// changes the list), then made into the table.
+			std::vector<std::pair<std::string, std::string>> vars;
+			{
+				std::lock_guard<std::mutex> environment(EnvironmentLock());
 #ifdef _WIN32
-			if (wchar_t* block = GetEnvironmentStringsW())
-			{
-				for (const wchar_t* p = block; *p; p += wcslen(p) + 1)
+				if (wchar_t* block = GetEnvironmentStringsW())
 				{
-					const std::wstring entry = p;
-					const size_t eq = entry.find(L'=', 1);
-					if (eq == std::wstring::npos)
-						continue;
-					const std::string name = Narrow(entry.substr(0, eq)), value = Narrow(entry.substr(eq + 1));
-					lua_pushlstring(L, value.data(), value.size());
-					lua_setfield(L, -2, name.c_str());
+					for (const wchar_t* p = block; *p; p += wcslen(p) + 1)
+					{
+						const std::wstring entry = p;
+						const size_t eq = entry.find(L'=', 1);
+						if (eq != std::wstring::npos)
+							vars.emplace_back(Narrow(entry.substr(0, eq)), Narrow(entry.substr(eq + 1)));
+					}
+					FreeEnvironmentStringsW(block);
 				}
-				FreeEnvironmentStringsW(block);
-			}
 #else
-			for (char** e = environ; e && *e; e++)
+				for (char** e = environ; e && *e; e++)
+					if (const char* eq = std::strchr(*e, '='))
+						vars.emplace_back(std::string(*e, (size_t)(eq - *e)), std::string(eq + 1));
+#endif
+			}
+			lua_createtable(L, 0, (int)vars.size());
+			for (const auto& [name, value] : vars)
 			{
-				const char* eq = std::strchr(*e, '=');
-				if (!eq)
-					continue;
-				lua_pushlstring(L, *e, (size_t)(eq - *e));
-				lua_pushstring(L, eq + 1);
+				lua_pushlstring(L, name.data(), name.size());
+				lua_pushlstring(L, value.data(), value.size());
 				lua_rawset(L, -3);
 			}
-#endif
 			return 1;
 		}
 
@@ -2201,11 +2185,15 @@ namespace cluau::runtime::detail {
 			else
 			{
 				const std::time_t whole = (std::time_t)m.Seconds;
+				// The C library reads TZ for it: not while process.setEnv
+				// on another thread changes the environment.
+				std::unique_lock<std::mutex> environment(EnvironmentLock());
 #ifdef _WIN32
 				const bool ok = localtime_s(&m.Fields, &whole) == 0;
 #else
 				const bool ok = localtime_r(&whole, &m.Fields) != nullptr;
 #endif
+				environment.unlock();
 				if (!ok)
 					luaL_error(L, "%s: the system has no local time for %s (utc = true works)", fn, NumberText(t).c_str());
 			}
@@ -2220,6 +2208,8 @@ namespace cluau::runtime::detail {
 		{
 			fields.tm_isdst = -1;
 			const std::tm asked = fields;
+			// As Breakdown's: mktime reads TZ.
+			std::lock_guard<std::mutex> environment(EnvironmentLock());
 			const std::time_t t = std::mktime(&fields);
 			if (t == (std::time_t)-1)
 			{
@@ -2780,6 +2770,32 @@ namespace cluau::runtime::detail {
 		}
 
 	} // namespace
+
+	bool EnvironmentValue(const char* name, std::string& value)
+	{
+		std::lock_guard<std::mutex> environment(EnvironmentLock());
+#ifdef _WIN32
+		// The wide form: the value in UTF-8, as every other string is, not
+		// in the system's code page.
+		const std::wstring wname = Wide(name);
+		SetLastError(0);
+		std::wstring wide(GetEnvironmentVariableW(wname.c_str(), nullptr, 0), L'\0');
+		if (wide.empty())
+		{
+			value.clear();
+			return GetLastError() != ERROR_ENVVAR_NOT_FOUND;
+		}
+		wide.resize(GetEnvironmentVariableW(wname.c_str(), wide.data(), (DWORD)wide.size()));
+		value = Narrow(wide);
+		return true;
+#else
+		const char* found = std::getenv(name);
+		if (!found)
+			return false;
+		value = found;
+		return true;
+#endif
+	}
 
 	std::string JsonEncodeValue(lua_State* L, int index)
 	{

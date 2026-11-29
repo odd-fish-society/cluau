@@ -1702,10 +1702,16 @@ end
 #ifdef _WIN32
 			// The variable and the history file's name in the ANSI code page,
 			// as isocline opens it.
-			if (const char* home = std::getenv("USERPROFILE"))
-				ic_set_history((std::string(home) + "\\.cluau_history").c_str(), -1);
+			std::string home;
+			{
+				std::lock_guard<std::mutex> environment(detail::EnvironmentLock());
+				if (const char* value = std::getenv("USERPROFILE"))
+					home = value;
+			}
+			if (!home.empty())
+				ic_set_history((home + "\\.cluau_history").c_str(), -1);
 #else
-			if (const char* home = std::getenv("HOME"))
+			if (std::string home; detail::EnvironmentValue("HOME", home))
 				ic_set_history(ToUtf8(fs::u8path(home) / ".cluau_history").c_str(), -1);
 #endif
 		}

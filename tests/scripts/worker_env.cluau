@@ -1,0 +1,23 @@
+// Workers share the process's environment: reading it (and the local time,
+// which the C library works out from TZ) while another worker changes it
+// is safe.
+const worker = require("@std/worker")
+const process = require("@std/process")
+const time = require("@std/time")
+
+const setters = { worker.start("lib/worker/setenv"), worker.start("lib/worker/setenv") }
+let reads = 0
+for (i = 1, 1500) {
+	const all = process.environment()
+	if (all.PATH != nil || all.Path != nil) {
+		reads += 1
+	}
+	process.env("CLUAU_WORKER_ENV_7")
+	time.parts(i * 86400)
+	time.format(i * 86400, "%Y %Z")
+	time.parse("2026-03-29T02:30:00")
+}
+for (_, setter in setters) {
+	print(setter:join())
+}
+print("environment read", reads, "times")
