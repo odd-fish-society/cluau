@@ -99,3 +99,9 @@ print(json.encode({ 1 }, "\t"))
 const last = time.parse("9999-12-31T23:59:59.999999999999999999999Z")
 print(last < time.parse("9999-12-31T23:59:59Z") + 1, time.iso(last, { utc = true }))
 print(math.floor(time.parse("2026-11-28T10:00:00.9999999999999999999Z")) == time.parse("2026-11-28T10:00:00Z"))
+
+// An error that reads "interrupted" is an error of the script's, not a
+// Ctrl-C (exit status 130).
+for (_, code in { 'throw "interrupted"', 'error("interrupted", 0)' }) {
+	print(process.run({ process.executable, "-e", code }, { stderr = "capture" }).code)
+}

@@ -168,7 +168,8 @@ __cluau_meta = {
 		static_assert(std::atomic<int>::is_always_lock_free && std::atomic<unsigned>::is_always_lock_free);
 
 		// The message of the error a Ctrl-C raises: a run that ends in it
-		// (however it was caught and raised again) exits with status 130.
+		// (however it was caught and raised again) exits with status 130,
+		// when a Ctrl-C came during the run.
 		constexpr const char* kInterrupted = "interrupted";
 
 		void Interrupt(lua_State* L, int gc);
@@ -626,6 +627,9 @@ __cluau_meta = {
 			if (Opts.CatchInterrupt && Threads.empty())
 				g_Interrupt = 0;
 			Interrupted = false;
+			// The Ctrl-Cs so far: a run ends as a Ctrl-C's only when one came
+			// during it (a script's own error("interrupted") is an error).
+			const unsigned interrupts = g_Interrupts;
 			// A debugger keeps the interrupt callback, and a thread it breaks
 			// out of the VM (to step) is resumed where it stopped.
 			if (!Debug)
@@ -684,7 +688,7 @@ __cluau_meta = {
 					lua_pop(L, 1);
 				}
 			}
-			Interrupted = status != LUA_YIELD && message == kInterrupted;
+			Interrupted = status != LUA_YIELD && message == kInterrupted && g_Interrupts != interrupts;
 			if (Debug)
 				Debug->OnUncaught(T, message);
 			std::fflush(stdout);
