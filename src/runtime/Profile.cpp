@@ -168,6 +168,9 @@ namespace cluau::runtime::detail {
 		std::vector<const Function*> functions;
 		for (const Function& fn : m_Functions)
 			functions.push_back(&fn);
+		// By their own time, then by their total: a function whose time is
+		// all in what it calls (a wrapper) comes after those with time of
+		// their own.
 		std::sort(functions.begin(), functions.end(), [](const Function* a, const Function* b) {
 			return a->Self != b->Self ? a->Self > b->Self : a->Total > b->Total;
 		});
@@ -175,8 +178,6 @@ namespace cluau::runtime::detail {
 		for (size_t i = 0; i < functions.size() && i < top; i++)
 		{
 			const Function& fn = *functions[i];
-			if (fn.Self == 0 && i > 0)
-				break;
 			std::snprintf(buffer, sizeof(buffer), "  %5.1f%%  %5.1f%%  %s (%s)\n", 100.0 * fn.Self / total, 100.0 * fn.Total / total, fn.Name.c_str(),
 				fn.Where.c_str());
 			out += buffer;
@@ -185,7 +186,7 @@ namespace cluau::runtime::detail {
 		std::vector<std::pair<std::string, long long>> lines(m_Lines.begin(), m_Lines.end());
 		std::sort(lines.begin(), lines.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
 		out += "\n   self  line\n";
-		for (size_t i = 0; i < lines.size() && i < std::max<size_t>(1, top / 2); i++)
+		for (size_t i = 0; i < lines.size() && i < top; i++)
 		{
 			std::snprintf(buffer, sizeof(buffer), "  %5.1f%%  %s\n", 100.0 * lines[i].second / total, lines[i].first.c_str());
 			out += buffer;

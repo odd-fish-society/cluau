@@ -595,6 +595,39 @@ TEST("profile: a blocking call's time goes to its line; a coroutine's body is it
 	CHECK_EQ(ReadText(folded).rfind("(anonymous) (", 0), size_t(0));
 }
 
+TEST("profile: a function whose time is all in what it calls is listed, and so are as many lines as functions")
+{
+	const std::string wrapped = Temp("wrapped.cluau", "function Busy() {\n"
+													  "\tlet stop = os.clock() + 0.1\n"
+													  "\twhile (os.clock() < stop) { }\n"
+													  "\tstop = os.clock() + 0.1\n"
+													  "\twhile (os.clock() < stop) { }\n"
+													  "}\n"
+													  "function Wrap() {\n"
+													  "\tBusy()\n"
+													  "}\n"
+													  "Wrap()\n");
+	const std::string report = Stderr([&] {
+		cluau::runtime::Options options;
+		options.Profile = true;
+		options.ProfileTop = 3;
+		cluau::runtime::Runtime runtime(options);
+		CHECK_EQ(runtime.RunFile(wrapped), 0);
+	});
+	CHECK(report.find("Busy (") != std::string::npos);
+	CHECK(report.find("Wrap (") != std::string::npos);
+	CHECK(report.find("(top level) (") != std::string::npos);
+	// Both loops' lines.
+	const size_t lines = report.find("self  line\n");
+	CHECK(lines != std::string::npos);
+	if (lines != std::string::npos)
+	{
+		const std::string table = report.substr(lines);
+		CHECK(table.find("wrapped.cluau:3") != std::string::npos);
+		CHECK(table.find("wrapped.cluau:5") != std::string::npos);
+	}
+}
+
 TEST("profile: runtimes profile on their own, one after another and on two threads")
 {
 	const std::string busy = Temp("busy2.cluau", "const stop = os.clock() + 0.1\n"

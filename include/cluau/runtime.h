@@ -54,8 +54,8 @@ namespace cluau::runtime {
 		bool Coverage = false;
 		// Sample where the time goes (`cluau profile`): when the runtime is
 		// destroyed (or the script calls process.exit) the report goes to
-		// stderr, with the `ProfileTop` busiest functions, and the folded
-		// stacks to the file `ProfileFolded` names (none for "").
+		// stderr, with the `ProfileTop` busiest functions and lines, and
+		// the folded stacks to the file `ProfileFolded` names (none for "").
 		bool Profile = false;
 		int ProfileTop = 20;
 		std::string ProfileFolded;

@@ -284,8 +284,10 @@ modules written in cluau (a `task.wait`). The wait at the script's end
 for tasks still running counts in the total time but in no function. A
 module's top level is
 `(top level)`, as the script's is; a coroutine's or a task's function is
-`(anonymous)` with its line, unless it has a name. `--top n` shows `n`
-functions (20 by default). `--folded file` writes the samples as folded
+`(anonymous)` with its line, unless it has a name. `--top n` shows the
+`n` busiest functions (20 by default), those with time of their own first
+and then those whose time is all in what they call, and the `n` busiest
+lines. `--folded file` writes the samples as folded
 stacks (`outer;inner count` per line, the count in microseconds), which
 flame graph tools (`flamegraph.pl`,
 speedscope, Inferno) draw. Native code is profiled as it runs; with
