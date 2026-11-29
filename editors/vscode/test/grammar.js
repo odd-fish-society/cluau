@@ -133,7 +133,7 @@ function tokenize(text) {
 	return tokens;
 }
 
-// [source, the token's text, its line (0-based), a scope it must have]
+// [source, the token's text, its line (0-based), a scope it must have (or, as !scope, must not)]
 const cases = [
 	["#!/usr/bin/env cluau\nprint(1)", "#!/usr/bin/env cluau", 0, "comment.line.shebang.cluau"],
 	["let x = 1 // a comment", "a comment", 0, "comment.line.double-slash.cluau"],
@@ -194,16 +194,70 @@ const cases = [
 	["async function load(url: string): string { return await get(url) }", "async", 0, "storage.type.cluau"],
 	["async function load(url: string): string { return await get(url) }", "load", 0, "entity.name.function.cluau"],
 	["async function load(url: string): string { return await get(url) }", "await", 0, "keyword.control.cluau"],
+	// `[[` in a pattern wherever it is: two brackets, not a long string.
+	["for (_, [[a, b], c] in pairs) { print(a) }", "print", 0, "support.function.builtin.cluau"],
+	["for (_, [[a, b], c] in pairs) { print(a) }", "in", 0, "keyword.control.cluau"],
+	["const { pos: [[x, y]] } = e\nlet n = 1", "let", 1, "storage.type.cluau"],
+	["const { pos: [[x, y]] } = e", "x", 0, "source.cluau"],
+	["print([[a long string]])", "a long string", 0, "string.quoted.other.multiline.cluau"],
+	// An interpolated string does not go on past its line.
+	["let s = `unterminated\nlet after = 1", "let", 1, "storage.type.cluau"],
+	["let s = `one {x}`\nlet after = 1", "let", 1, "storage.type.cluau"],
+	// A case's colon is not a type's; nor is a renamed field's.
+	["switch (x) {\n\tcase 1: stop()\n}", "stop", 1, "entity.name.function.call.cluau"],
+	["switch (x) {\n\tdefault: print(1)\n}", "print", 1, "support.function.builtin.cluau"],
+	["switch (x) {\n\tcase (item:kind()): stop()\n}", "stop", 1, "entity.name.function.call.cluau"],
+	["switch (x) {\n\tcase \"a:b\", 2: go()\n}", "go", 1, "entity.name.function.call.cluau"],
+	["switch (x) {\n\tdefault: print(1)\n}", "default", 1, "keyword.control.cluau"],
+	["const { name: who } = e", "who", 0, "source.cluau"],
+	["const { name: who } = e", "who", 0, "!entity.name.type.cluau"],
+	["let p: { name: string } = q", "string", 0, "entity.name.type.cluau"],
+	// The words that are keywords only where they start what they name.
+	["coroutine.yield(1)", "yield", 0, "entity.name.function.call.cluau"],
+	["task.await(t)", "await", 0, "!keyword.control.cluau"],
+	["let static = 2", "static", 0, "!storage.type.cluau"],
+	["\tstatic Count = 0", "static", 0, "storage.modifier.static.cluau"],
+	// Type parameters and arguments are brackets, not comparisons.
+	["type Pair<T> = { T }", "<", 0, "punctuation.definition.type-parameters.cluau"],
+	["type Pair<T> = { T }", "Pair", 0, "entity.name.type.alias.cluau"],
+	["type Map<K, V = Array<number>> = { [K]: V }", "Map", 0, "entity.name.type.alias.cluau"],
+	["type Map<K, V = Array<number>> = { [K]: V }", ">", 0, "!keyword.operator.comparison.cluau"],
+	["let n = f<<number>>(1)", "<<", 0, "punctuation.definition.type-arguments.cluau"],
+	["let n = f<<number>>(1)", "f", 0, "entity.name.function.call.cluau"],
+	["let n = f<<number>>(1)", "number", 0, "entity.name.type.cluau"],
+	["if (a < b && c > d) { }", "<", 0, "keyword.operator.comparison.cluau"],
 ];
 
+// A scope written `!scope`: the token is there, and has not that scope.
 let failures = 0;
 for (const [source, text, line, scope] of cases) {
 	const tokens = tokenize(source).filter((t) => t.line === line && t.text.trim() === text);
-	if (!tokens.some((t) => t.scopes.includes(scope))) {
+	const ok = scope.startsWith("!")
+		? tokens.length > 0 && !tokens.some((t) => t.scopes.includes(scope.slice(1)))
+		: tokens.some((t) => t.scopes.includes(scope));
+	if (!ok) {
 		failures++;
 		const found = tokens.map((t) => t.scopes.join(" ")).join(" | ") || "(no such token)";
 		console.error(`FAIL ${JSON.stringify(source)}: ${JSON.stringify(text)} should be ${scope}; got ${found}`);
 	}
 }
-console.log(`grammar: ${cases.length} case(s), ${failures} failure(s)`);
+// The language configuration's indentation: the line after these is indented.
+const configuration = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "language-configuration.json"), "utf8"));
+const indents = new RegExp(configuration.indentationRules.increaseIndentPattern);
+const indentation = [
+	["if (ready) {", true],
+	["print(f(", true],
+	["\tcase 1:", true],
+	["\tcase \"a:b\", 2: // the pair", true],
+	["\tdefault:", true],
+	["\tcase 1: stop()", false],
+	["\tdefault: print(1)", false],
+	["let s = \"{\"", false],
+];
+for (const [line, expected] of indentation)
+	if (indents.test(line) !== expected) {
+		failures++;
+		console.error(`FAIL the line after ${JSON.stringify(line)} should ${expected ? "" : "not "}be indented`);
+	}
+console.log(`grammar: ${cases.length + indentation.length} case(s), ${failures} failure(s)`);
 process.exit(failures ? 1 : 0);

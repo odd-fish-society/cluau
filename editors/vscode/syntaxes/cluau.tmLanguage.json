@@ -10,6 +10,7 @@
 		{ "include": "#patterns" },
 		{ "include": "#strings" },
 		{ "include": "#declarations" },
+		{ "include": "#labels" },
 		{ "include": "#keywords" },
 		{ "include": "#attributes" },
 		{ "include": "#numbers" },
@@ -21,12 +22,29 @@
 	],
 	"repository": {
 		"patterns": {
-			"comment": "A destructuring pattern's `[[` (const [[a, b], c] = pairs) is two brackets, not a long string.",
-			"match": "\\b(let|const|local)\\s*(\\[)(?=\\[)",
-			"captures": {
-				"1": { "name": "storage.type.cluau" },
-				"2": { "name": "punctuation.section.brackets.cluau" }
-			}
+			"comment": "A destructuring pattern (`const [[a, b], c] = pairs`, `const { pos: [[x, y]] } = e`, `for (_, [[a, b], c] in list)`): its `[[` is two brackets, not a long string, and `field: name` renames, it is not a type.",
+			"patterns": [
+				{
+					"begin": "\\b(let|const|local)\\s*(?=[\\[{])",
+					"end": "(?==)|$",
+					"beginCaptures": { "1": { "name": "storage.type.cluau" } },
+					"patterns": [{ "include": "#pattern-parts" }]
+				},
+				{
+					"begin": "\\b(for)\\s*(\\()(?=[^=]*\\bin\\b)",
+					"end": "\\bin\\b",
+					"beginCaptures": { "1": { "name": "keyword.control.cluau" }, "2": { "name": "punctuation.section.parens.cluau" } },
+					"endCaptures": { "0": { "name": "keyword.control.cluau" } },
+					"patterns": [{ "include": "#pattern-parts" }]
+				}
+			]
+		},
+		"pattern-parts": {
+			"patterns": [
+				{ "match": "[\\[\\]]", "name": "punctuation.section.brackets.cluau" },
+				{ "match": "(?<=\\w)\\s*(:)(?!:)", "captures": { "1": { "name": "punctuation.separator.key-value.cluau" } } },
+				{ "include": "$self" }
+			]
 		},
 		"shebang": {
 			"match": "\\A#!.*$",
@@ -75,8 +93,9 @@
 					"patterns": [{ "include": "#escapes" }]
 				},
 				{
+					"comment": "Like a quoted string, it ends with its line unless a backslash continues it.",
 					"begin": "`",
-					"end": "`",
+					"end": "`|(?<!\\\\|\\\\\\n|\\\\z|\\\\z\\n)$",
 					"name": "string.interpolated.cluau",
 					"beginCaptures": { "0": { "name": "punctuation.definition.string.begin.cluau" } },
 					"endCaptures": { "0": { "name": "punctuation.definition.string.end.cluau" } },
@@ -147,11 +166,13 @@
 					}
 				},
 				{
-					"match": "\\b(?:(export)\\s+)?(type)\\s+([A-Za-z_]\\w*)(?=\\s*(?:<[^>]*>)?\\s*=)",
+					"comment": "Its type parameters may have defaults that are generic themselves (`type Map<K, V = Array<number>>`).",
+					"match": "\\b(?:(export)\\s+)?(type)\\s+([A-Za-z_]\\w*)\\s*(<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)?(?=\\s*=)",
 					"captures": {
 						"1": { "name": "storage.modifier.export.cluau" },
 						"2": { "name": "storage.type.type.cluau" },
-						"3": { "name": "entity.name.type.alias.cluau" }
+						"3": { "name": "entity.name.type.alias.cluau" },
+						"4": { "name": "meta.type.parameters.cluau", "patterns": [{ "include": "#type-parameters" }] }
 					}
 				},
 				{
@@ -163,21 +184,63 @@
 				}
 			]
 		},
+		"type-arguments": {
+			"patterns": [
+				{ "match": "[A-Za-z_][\\w.]*", "name": "entity.name.type.cluau" },
+				{ "match": "[<>]", "name": "punctuation.definition.type-arguments.cluau" },
+				{ "match": ",", "name": "punctuation.separator.cluau" }
+			]
+		},
+		"labels": {
+			"comment": "A switch's `case values:` and `default:`: the colon ends the label (what follows is code, not a type).",
+			"patterns": [
+				{
+					"begin": "(?<![.:])\\b(case)\\b",
+					"end": "(:)(?!:)",
+					"beginCaptures": { "1": { "name": "keyword.control.cluau" } },
+					"endCaptures": { "1": { "name": "punctuation.separator.case.cluau" } },
+					"patterns": [
+						{
+							"begin": "\\(",
+							"end": "\\)",
+							"beginCaptures": { "0": { "name": "punctuation.section.parens.cluau" } },
+							"endCaptures": { "0": { "name": "punctuation.section.parens.cluau" } },
+							"patterns": [{ "include": "$self" }]
+						},
+						{ "include": "$self" }
+					]
+				},
+				{
+					"match": "(?<![.:])\\b(default)\\s*(:)(?!:)",
+					"captures": { "1": { "name": "keyword.control.cluau" }, "2": { "name": "punctuation.separator.case.cluau" } }
+				}
+			]
+		},
 		"type-parameters": {
 			"patterns": [
 				{ "match": "[A-Za-z_]\\w*", "name": "entity.name.type.parameter.cluau" },
 				{ "match": "[<>]", "name": "punctuation.definition.type-parameters.cluau" },
-				{ "match": ",", "name": "punctuation.separator.cluau" }
+				{ "match": ",", "name": "punctuation.separator.cluau" },
+				{ "match": "=", "name": "keyword.operator.assignment.cluau" }
 			]
 		},
 		"keywords": {
+			"comment": "A member's name is not a keyword (`coroutine.yield`, `task.await`), nor is a local's (`let static = 2`); `static` is one before a member's name.",
 			"patterns": [
 				{
-					"match": "\\b(?:if|else|while|for|do|in|return|break|continue|try|catch|finally|throw|switch|case|default|yield|await)\\b",
+					"match": "\\b(let|const|local)\\s+(static|async|abstract|signal|extends|yield|await|try|catch|finally|throw|switch|case|default)\\b",
+					"captures": { "1": { "name": "storage.type.cluau" }, "2": { "name": "variable.other.cluau" } }
+				},
+				{
+					"match": "(?<![.:])\\b(?:if|else|while|for|do|in|return|break|continue|try|catch|finally|throw|switch|case|default|yield|await)\\b",
 					"name": "keyword.control.cluau"
 				},
 				{
-					"match": "\\b(?:let|const|local|function|class|enum|signal|extends|abstract|static|async)\\b",
+					"match": "(?<![.:])\\b(?:let|const|local|function|class|enum|signal|extends|abstract|async)\\b",
+					"name": "storage.type.cluau"
+				},
+				{
+					"match": "(?<![.:])\\bstatic\\b(?=\\s+[A-Za-z_])",
 					"name": "storage.type.cluau"
 				},
 				{
@@ -236,6 +299,16 @@
 				{
 					"match": "\\b(?:math|string|table|coroutine|bit32|utf8|os|debug|buffer|vector)\\b(?=\\s*\\.)",
 					"name": "support.constant.library.cluau"
+				},
+				{
+					"comment": "A call with explicit type arguments: `f<<number>>(x)`.",
+					"match": "\\b([A-Za-z_]\\w*)\\s*(<<)((?:[^<>]|<[^<>]*>)*)(>>)\\s*(?=\\()",
+					"captures": {
+						"1": { "name": "entity.name.function.call.cluau" },
+						"2": { "name": "punctuation.definition.type-arguments.cluau" },
+						"3": { "name": "meta.type.arguments.cluau", "patterns": [{ "include": "#type-arguments" }] },
+						"4": { "name": "punctuation.definition.type-arguments.cluau" }
+					}
 				},
 				{
 					"match": "(?<=:)([A-Za-z_]\\w*)\\s*(?=\\()",
