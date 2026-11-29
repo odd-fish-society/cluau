@@ -112,6 +112,14 @@ namespace cluau::runtime::detail {
 			std::abort(); // not reached
 		}
 
+		// A failure of a call with two paths (rename, copy): either may be
+		// the one at fault, so both are named.
+		[[noreturn]] void Fail(lua_State* L, const char* fn, const char* what, const fs::path& from, const fs::path& to, const std::string& why)
+		{
+			luaL_error(L, "%s: %s '%s' to '%s': %s", fn, what, S(from).c_str(), S(to).c_str(), why.c_str());
+			std::abort(); // not reached
+		}
+
 		// A system message as the rest of an error message: "no such file or
 		// directory" (lowercase, no closing full stop) on every platform.
 		std::string Lowered(std::string message)
@@ -375,7 +383,7 @@ namespace cluau::runtime::detail {
 				}
 			}
 			if (ec)
-				Fail(L, "fs.rename", "cannot rename", from, Message(ec));
+				Fail(L, "fs.rename", "cannot rename", from, to, Message(ec));
 			return 0;
 		}
 
@@ -393,6 +401,61 @@ namespace cluau::runtime::detail {
 			return !rel.empty() && *rel.begin() != "..";
 		}
 
+		// Copies what is at `from` to `to`, as std::filesystem::copy does
+		// with `recursive` and `overwrite_existing`, but a symbolic link in a
+		// directory copied is copied as a link (to where it points, as
+		// written), never followed: a link to `..` would copy the tree into
+		// itself. `top` (the path the script named) follows a link.
+		void CopyTree(const fs::path& from, const fs::path& to, bool top, std::error_code& ec)
+		{
+			const fs::file_status status = top ? fs::status(from, ec) : fs::symlink_status(from, ec);
+			if (ec)
+				return;
+			if (fs::is_symlink(status))
+			{
+				std::error_code ignored;
+				const fs::file_status there = fs::symlink_status(to, ignored);
+				if (fs::exists(there) && !fs::is_directory(there))
+					fs::remove(to, ec); // overwritten, as a file would be
+				if (!ec)
+					fs::copy_symlink(from, to, ec);
+				return;
+			}
+			if (fs::is_directory(status))
+			{
+				std::error_code ignored;
+				const fs::file_status there = fs::status(to, ignored);
+				if (fs::exists(there) && !fs::is_directory(there))
+				{
+					ec = std::make_error_code(std::errc::file_exists);
+					return;
+				}
+				if (!fs::exists(there))
+				{
+					fs::create_directory(to, from, ec);
+					if (ec)
+						return;
+				}
+				for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec))
+				{
+					CopyTree(it->path(), to / it->path().filename(), false, ec);
+					if (ec)
+						return;
+				}
+				return;
+			}
+			if (fs::is_regular_file(status))
+			{
+				// A file onto a directory goes into it.
+				std::error_code ignored;
+				const fs::path target = top && fs::is_directory(to, ignored) ? to / from.filename() : to;
+				fs::copy_file(from, target, fs::copy_options::overwrite_existing, ec);
+				return;
+			}
+			// A device, a pipe or a socket is not copied.
+			ec = std::make_error_code(std::errc::not_supported);
+		}
+
 		int FsCopy(lua_State* L)
 		{
 			const fs::path from = P(L, 1), to = P(L, 2);
@@ -400,10 +463,11 @@ namespace cluau::runtime::detail {
 			// A directory copied into itself would copy its copy again, until
 			// the path grows too long.
 			if (fs::is_directory(from, ec) && Within(to, from))
-				Fail(L, "fs.copy", "cannot copy", from, "the target is inside the directory copied");
-			fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+				Fail(L, "fs.copy", "cannot copy", from, to, "the target is inside the directory copied");
+			ec.clear();
+			CopyTree(from, to, true, ec);
 			if (ec)
-				Fail(L, "fs.copy", "cannot copy", from, Message(ec));
+				Fail(L, "fs.copy", "cannot copy", from, to, Message(ec));
 			return 0;
 		}
 
@@ -713,6 +777,7 @@ namespace cluau::runtime::detail {
 		struct FileBox
 		{
 			FILE* File = nullptr;
+			bool Reads = false; // opened "r" (else "w" or "a": it writes)
 		};
 
 		FILE* CheckFile(lua_State* L, int arg = 1)
@@ -721,6 +786,24 @@ namespace cluau::runtime::detail {
 			if (!box->File)
 				luaL_error(L, "the file is closed");
 			return box->File;
+		}
+
+		// A file to read from (or write to): the C library would drop what a
+		// file opened to write holds for a read, so the call is refused.
+		FILE* CheckReading(lua_State* L, const char* fn)
+		{
+			FILE* f = CheckFile(L);
+			if (!static_cast<FileBox*>(lua_touserdata(L, 1))->Reads)
+				luaL_error(L, "%s: the file is open to write (fs.open(path) opens one to read)", fn);
+			return f;
+		}
+
+		FILE* CheckWriting(lua_State* L, const char* fn)
+		{
+			FILE* f = CheckFile(L);
+			if (static_cast<FileBox*>(lua_touserdata(L, 1))->Reads)
+				luaL_error(L, "%s: the file is open to read (fs.open(path, \"w\") or \"a\" opens one to write)", fn);
+			return f;
 		}
 
 		// A line without its newline (nil at the end of the file).
@@ -743,7 +826,7 @@ namespace cluau::runtime::detail {
 
 		int FileRead(lua_State* L)
 		{
-			FILE* f = CheckFile(L);
+			FILE* f = CheckReading(L, "file:read");
 			std::string out;
 			if (lua_isnoneornil(L, 2))
 			{
@@ -792,7 +875,7 @@ namespace cluau::runtime::detail {
 
 		int FileReadLine(lua_State* L)
 		{
-			FILE* f = CheckFile(L);
+			FILE* f = CheckReading(L, "file:readLine");
 			std::string line;
 			if (!ReadFileLine(f, line))
 				lua_pushnil(L);
@@ -822,7 +905,7 @@ namespace cluau::runtime::detail {
 
 		int FileLines(lua_State* L)
 		{
-			CheckFile(L);
+			CheckReading(L, "file:lines");
 			lua_pushvalue(L, 1);
 			lua_pushboolean(L, 0);
 			lua_pushcclosure(L, FileLinesNext, "lines", 2);
@@ -831,7 +914,7 @@ namespace cluau::runtime::detail {
 
 		int FileWrite(lua_State* L)
 		{
-			FILE* f = CheckFile(L);
+			FILE* f = CheckWriting(L, "file:write");
 			const int n = lua_gettop(L);
 			for (int i = 2; i <= n; i++)
 			{
@@ -855,25 +938,25 @@ namespace cluau::runtime::detail {
 		int FileSeek(lua_State* L)
 		{
 			FILE* f = CheckFile(L);
-			const char* from = luaL_optstring(L, 3, "set");
+			// The offset is 0 when left out, as in Lua's file:seek; with
+			// neither it nor `from`, the position stays (seek() tells it).
+			const bool offsetGiven = !lua_isnoneornil(L, 2);
+			const char* from = luaL_optstring(L, 3, offsetGiven ? "set" : "current");
 			const int whence = std::strcmp(from, "set") == 0 ? SEEK_SET : std::strcmp(from, "current") == 0 ? SEEK_CUR
 				: std::strcmp(from, "end") == 0 ? SEEK_END : -1;
 			if (whence < 0)
 				luaL_error(L, "file:seek: from is \"set\", \"current\" or \"end\"");
-			if (!lua_isnoneornil(L, 2))
-			{
-				// 64-bit offsets (a long is 32 bits on Windows).
-				const double offset = luaL_checknumber(L, 2);
-				if (offset != std::floor(offset) || std::fabs(offset) > 9e15)
-					luaL_argerror(L, 2, "a whole number of bytes");
+			// 64-bit offsets (a long is 32 bits on Windows).
+			const double offset = offsetGiven ? luaL_checknumber(L, 2) : 0;
+			if (offset != std::floor(offset) || std::fabs(offset) > 9e15)
+				luaL_argerror(L, 2, "a whole number of bytes");
 #ifdef _WIN32
-				const int failed = _fseeki64(f, (int64_t)offset, whence);
+			const int failed = _fseeki64(f, (int64_t)offset, whence);
 #else
-				const int failed = fseeko(f, (off_t)offset, whence);
+			const int failed = fseeko(f, (off_t)offset, whence);
 #endif
-				if (failed != 0)
-					luaL_error(L, "file:seek: cannot seek there");
-			}
+			if (failed != 0)
+				luaL_error(L, "file:seek: cannot seek there");
 			lua_pushnumber(L, (double)Tell(f));
 			return 1;
 		}
@@ -908,7 +991,7 @@ namespace cluau::runtime::detail {
 			return 1;
 		}
 
-		void PushFile(lua_State* L, FILE* f)
+		void PushFile(lua_State* L, FILE* f, bool reads)
 		{
 			FileBox* box = static_cast<FileBox*>(lua_newuserdatadtor(L, sizeof(FileBox), [](lua_State*, void* p) {
 				FileBox* b = static_cast<FileBox*>(p);
@@ -916,6 +999,7 @@ namespace cluau::runtime::detail {
 					std::fclose(b->File);
 			}));
 			box->File = f;
+			box->Reads = reads;
 			luaL_getmetatable(L, kFileMeta);
 			lua_setmetatable(L, -2);
 		}
@@ -954,7 +1038,7 @@ namespace cluau::runtime::detail {
 			FILE* f = OpenFile(path, cmode);
 			if (!f)
 				Fail(L, "fs.open", "cannot open", path, ErrnoMessage(errno));
-			PushFile(L, f);
+			PushFile(L, f, mode == "r");
 			return 1;
 		}
 
@@ -963,7 +1047,7 @@ namespace cluau::runtime::detail {
 		{
 			const fs::path path = P(L, 1);
 			FILE* f = OpenToRead(L, "fs.lines", "cannot read", path);
-			PushFile(L, f);
+			PushFile(L, f, true);
 			lua_pushboolean(L, 1);
 			lua_pushcclosure(L, FileLinesNext, "lines", 2);
 			return 1;

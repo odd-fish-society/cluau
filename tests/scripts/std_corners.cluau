@@ -1,7 +1,76 @@
 // Corners of the standard modules: what each call does at the edge of
 // what it takes.
+const fs = require("@std/fs")
+const path = require("@std/path")
+const process = require("@std/process")
 const time = require("@std/time")
 
 // time.format's output can be as long as the pattern makes it.
 print(#time.format(0, string.rep("%Y", 100000), { utc = true }), time.format(0, "", { utc = true }) == "")
 print(time.format(0, string.rep("x", 300000) .. "%Y", { utc = true }):sub(-6))
+
+// In a directory of its own, so the paths in messages are short.
+const home = process.cwd()
+const dir = fs.tempFile("cluau-std-corners")
+fs.remove(dir)
+fs.mkdir(dir)
+process.chdir(dir)
+
+function Message(ok: boolean, message: unknown?): string {
+	return if (ok) "no error" else tostring(message)
+}
+
+// The message up to the system's reason (its words differ on Windows).
+function Failed(ok: boolean, message: unknown?): string {
+	return if (ok) "no error" else (string.match(tostring(message), "^(.*'): ") or tostring(message))
+}
+
+// A file open to write is not read (that would drop what it holds), nor
+// one open to read written.
+const written = "written.txt"
+const w = fs.open(written, "w")
+w:write("hello\n")
+print(Message(pcall(w.read, w)))
+print(Message(pcall(w.readLine, w)))
+print(Message(pcall(w.lines, w)))
+w:close()
+print(repr(fs.read(written)))
+const a = fs.open(written, "a")
+print(Message(pcall(a.read, a, 1)))
+a:write("again\n")
+a:close()
+const r = fs.open(written)
+print(Message(pcall(r.write, r, "x")))
+print(repr(r:read()))
+
+// seek's offset is 0 when left out: seek() tells the position, and
+// seek(nil, "end") moves to the end.
+print(r:seek(), r:seek(nil, "set"), r:seek(), r:read(5), r:seek(nil, "end"), r:read())
+r:close()
+
+// rename and copy name both paths when they fail.
+print(Failed(pcall(fs.rename, written, "nodir/y")))
+print(Failed(pcall(fs.copy, written, "nodir/y")))
+print(Failed(pcall(fs.copy, "none", "y")))
+
+// fs.copy copies a symbolic link inside the tree as a link, never into
+// what it points to (a link to `..` would copy the tree into itself).
+if (process.platform != "windows") {
+	const tree = "g"
+	fs.mkdir(path.join(tree, "a", "b"))
+	fs.write(path.join(tree, "a", "b", "f.txt"), "f")
+	process.run({ "ln", "-s", "..", path.join(tree, "a", "b", "loop") })
+	process.run({ "ln", "-s", "f.txt", path.join(tree, "a", "b", "alias") })
+	fs.copy(tree, "h")
+	fs.copy(tree, "h") // over the first copy
+	print(table.concat(fs.list(path.join("h", "a", "b")), " "))
+	print(fs.read(path.join("h", "a", "b", "alias")), fs.realpath(path.join("h", "a", "b", "loop")) == fs.realpath(path.join("h", "a")))
+	print(Message(pcall(fs.copy, path.join(tree, "a"), path.join(tree, "a", "b", "loop", "c"))))
+} else {
+	print("alias f.txt loop")
+	print("f", true)
+	print("fs.copy: cannot copy 'g/a' to 'g/a/b/loop/c': the target is inside the directory copied")
+}
+
+process.chdir(home)
+fs.remove(dir, true)

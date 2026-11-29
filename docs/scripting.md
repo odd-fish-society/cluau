@@ -832,14 +832,14 @@ change, or go, in any release.
 | `mkdir(path)` | creates a directory and its parents |
 | `remove(path, all?)` | removes a file or an empty directory; `all` removes a directory's contents too (a symbolic link inside is removed, not followed); a path that is not there is no error |
 | `rename(from, to)` | moves; to another file system, a file (or a directory, to a path that is free) is copied there, then removed |
-| `copy(from, to)` | copies; a directory recursively, a file onto a directory into it; a directory into itself is an error |
+| `copy(from, to)` | copies; a directory recursively, a file onto a directory into it; a directory into itself is an error. A symbolic link inside a directory copied is copied as a link, not followed (`from` itself is followed) |
 | `size(path): number`, `modified(path): number` | the size in bytes; the last change, in seconds since 1970 |
 | `tempDir(): string` | the system's temporary directory (`/tmp` when `TMPDIR` names none) |
 | `tempFile(prefix?): string` | a new, empty file of the script's own in the temporary directory (`prefix` is a name, without `/`) |
 | `realpath(path): string` | the absolute path with symbolic links, `.` and `..` resolved; the path must exist |
 | `glob(pattern): {string}` | the paths matching a pattern, sorted: `*`, `?` and `[a-z]` within a name (`?` is one character, UTF-8 included; Windows compares without case), `**` for any number of directories (`fs.glob("src/**/*.cluau")`); names starting with `.` match only a pattern that does; a pattern ending in `/` matches only directories, and a `[` with no closing `]` is an ordinary character |
 | `lines(path)` | the file's lines one by one, for a `for` loop (`for (line in fs.lines("log.txt")) { }`) |
-| `open(path, mode?): File` | a file to read (`"r"`, the default), write from empty (`"w"`) or add to (`"a"`); a directory is an error, as for `read` and `lines` |
+| `open(path, mode?): File` | a file to read (`"r"`, the default), write from empty (`"w"`) or add to (`"a"`); a directory is an error, as for `read` and `lines`. A file open to write is not read, nor one open to read written: either is an error |
 | `readBuffer(path): buffer`, `writeBuffer(path, bytes)` | the file's bytes as a Luau `buffer`, and back |
 
 A `File` reads and writes as it goes, bytes unchanged:
@@ -849,11 +849,13 @@ A `File` reads and writes as it goes, bytes unchanged:
 | `read(count?): string?` | `count` bytes (`nil` at the end; `read(0)` is `""` before it), or without a count everything left |
 | `readLine(): string?`, `lines()` | a line without its line break (`nil` at the end); every line, for a `for` loop |
 | `write(...)` | writes its arguments (text or numbers) |
-| `seek(offset?, from?): number` | moves to `offset` from `"set"` (the start, the default), `"current"` or `"end"`; the position |
+| `seek(offset?, from?): number` | moves to `offset` (0 when left out, as in Lua) from `"set"` (the start, the default), `"current"` or `"end"`: `seek(nil, "end")` moves to the end, and `seek()` alone stays where it is; the position |
 | `flush()`, `close()` | a file closes by itself once nothing refers to it; `close` does it now |
 
 A failure is an error naming the call, the path and why, in the system's
-words (`fs.read: cannot read 'x.txt': no such file or directory`); `pcall`
+words (`fs.read: cannot read 'x.txt': no such file or directory`), both
+paths for `rename` and `copy` (`fs.rename: cannot rename 'a.txt' to
+'nodir/a.txt': ...`); `pcall`
 it to handle it. A write the system refuses (a full disk) is an error too:
 at the call for `write`, `append` and `writeBuffer`, and at `flush` or
 `close` for a `File`, which keeps what it writes until then. A path holding
