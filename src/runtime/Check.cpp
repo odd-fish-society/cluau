@@ -950,7 +950,9 @@ return m :: {
 				return out; // the translation's Luau is not the script: its errors would mislead
 		}
 		std::set<std::string> seen;
-		std::set<int> unresolvedLines;
+		// A require that names no module, or one in a cycle: its value is
+		// any, and so is what the script takes from it.
+		bool unresolved = false;
 		if (module)
 			for (const Luau::TypeError& e : module->errors)
 			{
@@ -965,8 +967,10 @@ return m :: {
 					auto why = files.NotFound.find({ name, (int)e.location.begin.line });
 					if (why != files.NotFound.end())
 						f.Message = why->second;
-					unresolvedLines.insert((int)e.location.begin.line);
+					unresolved = true;
 				}
+				if (Luau::get<Luau::ModuleHasCyclicDependency>(e))
+					unresolved = true;
 				Position begin{ (int)e.location.begin.line, (int)e.location.begin.column };
 				Position end{ (int)e.location.end.line, (int)e.location.end.column };
 				if (translation)
@@ -1000,8 +1004,10 @@ return m :: {
 		if (translation && !options.Loose && source && module)
 			for (const check::Finding& c : check::Run(*source, *module, *translation))
 			{
-				// An unresolved require's value is any: the not-found error says it.
-				if (c.Code == "NoAny" && unresolvedLines.count(translation->Map.ToLuau(c.At.Begin).Line))
+				// An unresolved require's value is any, as are the values taken
+				// from it wherever they go: the require's error says why (an
+				// explicit any is still reported).
+				if (c.Code == "NoAny" && unresolved && c.Inferred)
 					continue;
 				out.push_back({ display, c.At, c.Code, c.Message, c.Warning });
 			}

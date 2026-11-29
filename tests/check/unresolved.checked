@@ -1,0 +1,6 @@
+lib/cycle_a.cluau:2:11: Cyclic module dependency: lib/cycle_b.cluau -> lib/cycle_a.cluau
+lib/cycle_b.cluau:2:11: Cyclic module dependency: lib/cycle_a.cluau -> lib/cycle_b.cluau
+unresolved.cluau:4:17: module './lib/not_there' not found (looked for lib/not_there[.cluau|.luau])
+unresolved.cluau:9:14: an explicit any - strict typing allows any only with a line exemption: // allow-any: <reason>
+cluau check: 4 error(s), 0 warning(s)
+exit: 1

@@ -538,7 +538,7 @@ TEST("runtime: a script linked from another directory requires the modules besid
 
 TEST("check: an any-typed expression is reported with the same range each time")
 {
-	const std::string file = Temp("anys.cluau", "const m = require(\"./nowhere\")\n"
+	const std::string file = Temp("anys.cluau", "const m: any = {} // allow-any: what the next line uses\n"
 												"const v = m.Vec(1, 2)\n"
 												"print(v)\n");
 	for (int i = 0; i < 10; i++)

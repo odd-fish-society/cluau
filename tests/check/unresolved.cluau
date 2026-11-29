@@ -1,0 +1,10 @@
+// A require that names no module, or one in a cycle: its value is any,
+// and so is what the script takes from it. The require's error says why;
+// an explicit any is still reported.
+const missing = require("./lib/not_there")
+const value = missing.value
+print(missing, value)
+const cycle = require("./lib/cycle_a")
+print(cycle.n)
+const loose: any = value
+print(loose)

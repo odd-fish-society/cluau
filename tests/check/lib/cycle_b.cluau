@@ -1,0 +1,4 @@
+// One of two modules that require each other (unresolved.cluau).
+const a = require("./cycle_a")
+print(a.n)
+return { n = 2 }
