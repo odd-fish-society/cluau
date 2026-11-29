@@ -570,7 +570,7 @@ namespace cluau::runtime::detail {
 				else if (code == CURLE_OPERATION_TIMEDOUT)
 					why = "no connection within " + std::to_string(kConnectTimeout) + " seconds (" + why + ")";
 				else if (outcome.Transfer.TooLarge)
-					why = "the body is larger than options.maxBody (" + std::to_string((long long)request.MaxBody) + " bytes)";
+					why = "the body is larger than options.maxBody (" + std::to_string((long long)(std::min)(request.MaxBody, 9.0e18)) + " bytes)";
 				else if (code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT_BADFILE)
 					why += system.Where.empty() && request.CaFile.empty()
 						? " (no trusted certificates were found on this system: set SSL_CERT_FILE to a CA bundle)"
