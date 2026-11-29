@@ -1503,8 +1503,12 @@ namespace cluau::runtime::detail {
 			struct Pending
 			{
 				std::atomic<int> State{ 0 }; // 0: waiting, 1: the read took its text, 2: given up
+				// The text, from the read's end on; a give-up after the read
+				// claimed its text gives it back (whichever of the two comes
+				// second does).
+				std::mutex Lock;
 				std::string Text;
-				bool Got = false;
+				bool Got = false, Finished = false, Dropped = false;
 			};
 			auto pending = std::make_shared<Pending>();
 			const unsigned interrupts = InterruptCount();
@@ -1513,7 +1517,18 @@ namespace cluau::runtime::detail {
 					int waiting = 0;
 					return pending->State.compare_exchange_strong(waiting, 1);
 				};
-				pending->Got = line ? child->ReadLine(pending->Text, interrupts, claim) : child->Read(pending->Text, interrupts, claim);
+				std::string text;
+				const bool got = line ? child->ReadLine(text, interrupts, claim) : child->Read(text, interrupts, claim);
+				bool giveBack = false;
+				{
+					std::lock_guard<std::mutex> lock(pending->Lock);
+					pending->Text = std::move(text);
+					pending->Got = got;
+					pending->Finished = true;
+					giveBack = got && pending->Dropped;
+				}
+				if (giveBack)
+					child->Unread(pending->Text);
 				return [pending, line](lua_State* L) {
 					if (!pending->Got)
 					{
@@ -1540,7 +1555,13 @@ namespace cluau::runtime::detail {
 				int waiting = 0;
 				if (pending->State.compare_exchange_strong(waiting, 2))
 					return; // the read, still waiting, will take nothing
-				if (pending->Got)
+				bool giveBack = false;
+				{
+					std::lock_guard<std::mutex> lock(pending->Lock);
+					pending->Dropped = true;
+					giveBack = pending->Finished && pending->Got;
+				}
+				if (giveBack)
 					child->Unread(pending->Text);
 			};
 			return Await(L, std::move(work), std::move(unclaimed));
@@ -1941,16 +1962,31 @@ namespace cluau::runtime::detail {
 			struct Pending
 			{
 				std::atomic<int> State{ 0 }; // 0: waiting, 1: the read took its line, 2: given up
+				// As AwaitRead's: whichever of the read's end and a give-up
+				// comes second gives a claimed line back.
+				std::mutex Lock;
 				std::string Line;
 				StdinRead Got = StdinRead::End;
+				bool Finished = false, Dropped = false;
 			};
 			auto pending = std::make_shared<Pending>();
 			const unsigned interrupts = InterruptCount();
 			auto work = [pending, interrupts]() -> JobResult {
-				pending->Got = ReadStdinLine(pending->Line, interrupts, [&pending] {
+				std::string line;
+				const StdinRead got = ReadStdinLine(line, interrupts, [&pending] {
 					int waiting = 0;
 					return pending->State.compare_exchange_strong(waiting, 1);
 				});
+				bool giveBack = false;
+				{
+					std::lock_guard<std::mutex> lock(pending->Lock);
+					pending->Line = std::move(line);
+					pending->Got = got;
+					pending->Finished = true;
+					giveBack = got == StdinRead::Data && pending->Dropped;
+				}
+				if (giveBack)
+					UnreadStdin(pending->Line);
 				return [pending](lua_State* L) {
 					if (pending->Got != StdinRead::Data)
 					{
@@ -1975,7 +2011,15 @@ namespace cluau::runtime::detail {
 			// A read whose task is cancelled takes nothing, or gives its line back.
 			auto unclaimed = [pending] {
 				int waiting = 0;
-				if (!pending->State.compare_exchange_strong(waiting, 2) && pending->Got == StdinRead::Data)
+				if (pending->State.compare_exchange_strong(waiting, 2))
+					return;
+				bool giveBack = false;
+				{
+					std::lock_guard<std::mutex> lock(pending->Lock);
+					pending->Dropped = true;
+					giveBack = pending->Finished && pending->Got == StdinRead::Data;
+				}
+				if (giveBack)
 					UnreadStdin(pending->Line);
 			};
 			return Await(L, std::move(work), std::move(unclaimed));
