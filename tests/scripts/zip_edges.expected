@@ -21,4 +21,15 @@ header checksum	hello	the gzip header's checksum does not match: the data is dam
 reserved flag	the gzip header has flags this reader does not know
 cut short	false
 level	false	false
+refused name	"a/x:y"	false	true	false	':'
+refused name	"con"	false	true	false	part
+refused name	"sub/NUL.txt"	false	true	false	part
+refused name	"Com1.log"	false	true	false	part
+refused name	"lpt9"	false	true	false	part
+refused name	"aux .txt"	false	true	false	part
+kept name	"console.txt"	true
+kept name	"com10"	true
+kept name	"a.con"	true
+kept name	"lpt"	true
+kept name	"nul_"	true
 exit: 0

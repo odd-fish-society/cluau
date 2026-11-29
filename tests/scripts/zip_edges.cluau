@@ -118,3 +118,31 @@ print("header checksum", gunzips(withCrc .. string.pack("<I2", crc)), gunzips(wi
 print("reserved flag", gunzips("\x1f\x8b\x08\x20\0\0\0\0\0\255"))
 print("cut short", (pcall(compress.gunzip, "\x1f\x8b\x08\x08\0\0\0\0\0\255" .. string.rep("n", 20))))
 print("level", (pcall(compress.deflate, "x", { level = math.huge })), (pcall(compress.deflate, "x", { level = 2 ^ 40 })))
+
+// Names Windows reads as something other than a file are refused on every
+// system: a ':' (a file's hidden stream there) and a device's name (CON,
+// NUL, COM1, in any case and with any extension).
+for (_, name in { "a/x:y", "con", "sub/NUL.txt", "Com1.log", "lpt9", "aux .txt" }) {
+	const adding = zip.create()
+	const added, addWhy = pcall(function() {
+		adding:add(name, "x")
+	})
+	// The same name in an archive made elsewhere: written as another name of
+	// its length, then renamed in the bytes.
+	const stand = string.rep("q", #name)
+	const made = zip.create()
+	made:add(stand, "x")
+	const bytes = string.gsub(made:finish() :: string, stand, name)
+	const dir = path.join(fs.tempDir(), `cluau-zip-names-{math.floor(os.clock() * 1e6)}`)
+	const extracted, extractWhy = pcall(function() {
+		zip.fromString(bytes):extract(dir)
+	})
+	print("refused name", repr(name), added, string.find(tostring(addWhy), "is not a name for an entry: it has", 1, true) != nil, extracted,
+		string.match(tostring(extractWhy), "' has a (%S+)"))
+	fs.remove(dir)
+}
+for (_, name in { "console.txt", "com10", "a.con", "lpt", "nul_" }) {
+	print("kept name", repr(name), (pcall(function() {
+		zip.create():add(name, "x")
+	})))
+}

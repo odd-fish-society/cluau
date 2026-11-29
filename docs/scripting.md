@@ -2132,8 +2132,12 @@ Entry names are matched exactly, case included; when two entries have one
 name, `read` gives the last, which is also the one `extract` leaves.
 An archive from anywhere is safe to open and extract: `extract` refuses an
 entry whose name would put it outside the directory (an absolute name, one
-through `..`, or one with a `\`), and opening refuses an archive whose
-entries share their data or name other files in their local headers, or
+through `..`, or one with a `\`) or that Windows would not read as a file's
+(one with a `:`, which there names a file's hidden stream, or with a part
+that is a device's name: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9` or
+`LPT0` to `LPT9`, in any case and with any extension), on every system so
+that an archive extracts the same everywhere; and opening refuses an
+archive whose entries share their data or name other files in their local headers, or
 whose entries claim more than 1,040 times the archive's size (and 64 KB)
 in all. So what `extract` writes, and what reading every entry once gives,
 is at most that (deflate itself expands at most about 1,032 times): check

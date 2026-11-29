@@ -12,6 +12,7 @@
 #include <miniz.h>
 
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <ctime>
 #include <cmath>
@@ -527,9 +528,51 @@ namespace cluau::runtime::detail {
 				(!relative.empty() && *relative.begin() == ".."));
 		}
 
+		// Whether a part of a name is one Windows gives a device (CON, NUL,
+		// COM1, ...: with any extension, in any case, before trailing
+		// spaces), which writing it would write to instead of a file.
+		bool IsDeviceName(std::string part)
+		{
+			part = part.substr(0, part.find('.'));
+			while (!part.empty() && part.back() == ' ')
+				part.pop_back();
+			for (char& c : part)
+				c = (char)std::toupper((unsigned char)c);
+			if (part == "CON" || part == "PRN" || part == "AUX" || part == "NUL" || part == "CONIN$" || part == "CONOUT$")
+				return true;
+			if (part.size() < 4 || (part.compare(0, 3, "COM") != 0 && part.compare(0, 3, "LPT") != 0))
+				return false;
+			const std::string number = part.substr(3);
+			// A digit, or a superscript one, two or three (in UTF-8).
+			return (number.size() == 1 && std::isdigit((unsigned char)number[0])) || number == "\xC2\xB9" || number == "\xC2\xB2" ||
+				number == "\xC2\xB3";
+		}
+
+		// Why extract would not write an entry of this name (nullptr: it
+		// would): one that leaves the directory, or one Windows reads as
+		// something other than a file: a ':' (an alternate data stream) or a
+		// device's name. Refused everywhere, so an archive extracts the same
+		// on every system.
+		const char* Refused(const std::string& name)
+		{
+			if (!StaysInside(name))
+				return "would be written outside the directory";
+			if (name.find(':') != std::string::npos)
+				return "has a ':' in it (on Windows, a file's hidden stream)";
+			for (size_t start = 0; start <= name.size();)
+			{
+				const size_t end = std::min(name.find('/', start), name.size());
+				if (IsDeviceName(name.substr(start, end - start)))
+					return "has a part that is a device's name on Windows (CON, NUL, COM1, ...)";
+				start = end + 1;
+			}
+			return nullptr;
+		}
+
 		// archive:extract(dir): every entry under dir (made when missing);
-		// an entry whose name would leave dir (absolute, or through "..") is
-		// refused. Returns the number of files written.
+		// an entry whose name would leave dir (absolute, or through ".."),
+		// or that Windows would not read as a file's, is refused. Returns
+		// the number of files written.
 		int ArchiveExtract(lua_State* L)
 		{
 			Archive& a = CheckArchive(L, "archive:extract");
@@ -545,8 +588,8 @@ namespace cluau::runtime::detail {
 					continue;
 				const std::string& name = a.Names[i];
 				const fs::path relative = fs::u8path(name).lexically_normal();
-				if (!StaysInside(name))
-					luaL_error(L, "archive:extract: '%s' would be written outside the directory: nothing more extracted", name.c_str());
+				if (const char* why = Refused(name))
+					luaL_error(L, "archive:extract: '%s' %s: nothing more extracted", name.c_str(), why);
 				const fs::path target = root / relative;
 				if (stat.m_is_directory)
 				{
@@ -640,6 +683,8 @@ namespace cluau::runtime::detail {
 				luaL_error(L, "%s: an entry has a name", fn);
 			if (!StaysInside(name))
 				luaL_error(L, "%s: '%s' is not a name for an entry (absolute, through '..', or with '\\' or a NUL byte)", fn, name.c_str());
+			if (const char* why = Refused(name))
+				luaL_error(L, "%s: '%s' is not a name for an entry: it %s", fn, name.c_str(), why);
 			// Names that extract would write to one file are one name.
 			const auto normal = fs::u8path(name).lexically_normal().generic_u8string();
 			const std::string key(normal.begin(), normal.end());
