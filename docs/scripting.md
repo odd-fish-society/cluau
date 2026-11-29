@@ -1304,7 +1304,7 @@ const args = require("@std/args")
 
 const cli = args.parser({ name = "resize", description = "Resizes images." })
 cli:flag("verbose", { short = "v", help = "say what is done" })
-cli:option("width", { short = "w", help = "the new width", default = "800", number = true })
+cli:option("width", { short = "w", help = "the new width", default = 800, number = true })
 cli:option("tag", { help = "a tag to add", many = true })
 cli:positional("files", { help = "the images", many = true, required = true })
 const options = cli:parse()
@@ -1320,7 +1320,11 @@ for (_, file in options:list("files")) {
 - `option(name, { short?, help?, default?, value?, many?, number? })` takes a
   value: `--width 640`, `--width=640`, `-w 640`, `-w640`. `many` keeps every
   value given; `number` refuses one that is not a number; `value` names it
-  in the help (`--width PIXELS`).
+  in the help (`--width PIXELS`). The `default` is text, or a number for a
+  `number` option (`get` gives it as text, as it gives every value). A
+  value in the next argument that starts with `-` is taken for a forgotten
+  value (`--out --verbose` is an error), unless it is `-` or a negative
+  number; `--out=-x` and `-o-x` give such a value.
 - `positional(name, { help?, many?, optional?, required? })` is an argument
   by its place: one (required unless `optional`), or with `many` every one
   left (none or more; one or more with `required`). After `--`, every
@@ -1331,17 +1335,20 @@ for (_, file in options:list("files")) {
   cannot be declared as a flag or option's name. A required positional
   cannot follow an optional one, and a `number` option's `default` must be
   a number. An argument like `-5` or `-1.5` is a negative number (a
-  positional argument or a value), unless a short flag of that name is
-  declared; `number` options take decimal numbers only (not `inf`, `nan`
-  or `0x10`).
+  positional argument or a value), unless a flag or an option with that
+  short name (`-5`) is declared; `number` options take decimal numbers only
+  (not `inf`, `nan` or `0x10`).
 - `parse(list?)` reads `process.args` (or `list`). With `--help` it prints
   the help and exits; with a mistake (an unknown option, a missing value, a
   value that is not a number, a missing positional) it prints the mistake
   and the usage to standard error and exits with status 2. `tryParse(list?)`
-  returns the result, or `nil` and the mistake, instead.
+  returns the result, or `nil` and the mistake, instead; with `--help` (or
+  `-h`) the result's `help` is `true`, with the defaults and what came
+  before it, and nothing after it is read or checked (a required
+  positional may be missing), for the script to print `help()` itself.
 - The result: `flag(name): boolean`, `get(name): string?` (an option's
   value or its default, or a single positional), `number(name): number?`,
-  `list(name): {string}`.
+  `list(name): {string}`, and `help` (above).
 - `usage()` and `help()` are the texts it prints.
 
 ### `@std/test`

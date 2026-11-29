@@ -14,13 +14,13 @@ du:flag("human", { short = "h", help = "human sizes" })
 for (_, given in { { "-h" }, { "-hh" }, { "--help" } }) {
 	const parsed = du:tryParse(given)
 	if (parsed != nil) {
-		print(given[1], "help", parsed.Help, "human", parsed:flag("human"))
+		print(given[1], "help", parsed.help, "human", parsed:flag("human"))
 	}
 }
 io.write(du:help())
 // Without one, -h is the help as before.
 const plain = args.parser():tryParse({ "-h" })
-print("-h", plain != nil && plain.Help)
+print("-h", plain != nil && plain.help)
 print(pcall(function() {
 	args.parser():flag("help")
 }))

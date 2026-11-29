@@ -134,7 +134,7 @@ for (_, list in lists) {
 		print("numbers:", table.concat(list, " "), "->", problem)
 	} else {
 		print("numbers:", table.concat(list, " "), "->", table.concat(result:list("values"), ","), result:get("width"),
-			result:flag("infinite"), result:flag("nothing"), result.Help)
+			result:flag("infinite"), result:flag("nothing"), result.help)
 	}
 }
 

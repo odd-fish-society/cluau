@@ -1,0 +1,51 @@
+// @std/args: what tryParse gives for --help, a number option's default
+// given as a number, and an option's value that starts with '-'.
+const args = require("@std/args")
+
+function Make(): args.Parser {
+	const cli = args.parser({ name = "resize" })
+	cli:flag("verbose", { short = "v" })
+	cli:option("width", { short = "w", default = 800, number = true })
+	cli:option("scale", { default = 0.5, number = true })
+	cli:option("tag", { short = "t", many = true })
+	cli:option("out", { default = "-" })
+	cli:positional("files", { many = true, required = true })
+	return cli
+}
+
+// --help: the result says so, with the defaults and what came before it;
+// the required positional is not asked for.
+for (_, list in { { "--help" }, { "-v", "--width", "640", "-h", "a" }, { "-vh" }, { "a" } }) {
+	const parsed = Make():tryParse(list) :: args.Parsed
+	print(table.concat(list, " "), parsed.help, parsed:flag("verbose"), parsed:get("width"), parsed:number("width"),
+		parsed:get("scale"), parsed:get("out"), #parsed:list("files"))
+}
+print(Make():tryParse({}))
+
+// A default given as a number is kept as its text, as every value is.
+const width: string? = Make():tryParse({ "a" })?:get("width")
+print(type(width), width)
+print(pcall(function() {
+	args.parser():option("n", { number = true, default = 0 / 0 })
+}))
+
+// A value that starts with '-' is an option's, unless it is '-' or a
+// negative number; written with = (or after a short name) it is the value.
+for (_, list in {
+	{ "--tag", "--verbose", "a" },
+	{ "-t", "-v", "a" },
+	{ "--out", "--", "a" },
+	{ "--tag=--verbose", "a" },
+	{ "-t-v", "a" },
+	{ "--out", "-", "a" },
+	{ "--width", "-5", "a" },
+	{ "-w", "-1.5", "a" },
+	{ "--tag", "-5", "a" },
+}) {
+	const parsed, problem = Make():tryParse(list)
+	if (parsed == nil) {
+		print(table.concat(list, " "), problem)
+	} else {
+		print(table.concat(list, " "), parsed:get("width"), table.concat(parsed:list("tag"), ","), parsed:get("out"), parsed:flag("verbose"))
+	}
+}

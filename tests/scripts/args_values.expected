@@ -1,0 +1,17 @@
+--help	true	false	800	800	0.5	-	0
+-v --width 640 -h a	true	true	640	640	0.5	-	0
+-vh	true	true	800	800	0.5	-	0
+a	false	false	800	800	0.5	-	1
+nil	missing files
+string	800
+false	args_values.cluau:29: args: --n takes a number, but its default is 'nan'
+--tag --verbose a	--tag needs a value, and '--verbose' starts with '-' as an option does (write --tag=--verbose for that value)
+-t -v a	-t needs a value, and '-v' starts with '-' as an option does (write -t-v for that value)
+--out -- a	--out needs a value, and '--' starts with '-' as an option does (write --out=-- for that value)
+--tag=--verbose a	800	--verbose	-	false
+-t-v a	800	-v	-	false
+--out - a	800		-	false
+--width -5 a	-5		-	false
+-w -1.5 a	-1.5		-	false
+--tag -5 a	800	-5	-	false
+exit: 0
