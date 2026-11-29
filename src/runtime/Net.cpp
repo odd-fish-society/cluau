@@ -498,8 +498,9 @@ namespace cluau::runtime::detail {
 			double timeout = 0;
 			if (!lua_isnil(L, -1))
 			{
-				if (!lua_isnumber(L, -1) || !(lua_tonumber(L, -1) > 0))
-					luaL_error(L, "%s: options.timeout is a number of seconds", fn);
+				// 0 is no limit, as it is for setTimeout.
+				if (!lua_isnumber(L, -1) || !(lua_tonumber(L, -1) >= 0))
+					luaL_error(L, "%s: options.timeout is a number of seconds (0: no limit)", fn);
 				timeout = lua_tonumber(L, -1);
 			}
 			lua_pop(L, 1);
@@ -1137,7 +1138,9 @@ namespace cluau::runtime::detail {
 
 		// A read whose task is cancelled gives back what it took: the next
 		// read gets it first.
-		int AwaitRead(lua_State* L, std::shared_ptr<Socket> socket, ReadKind kind, size_t count, const char* fn)
+		// `keep`: a line is given with its line break (none for a last line
+		// that has none).
+		int AwaitRead(lua_State* L, std::shared_ptr<Socket> socket, ReadKind kind, size_t count, const char* fn, bool keep = false)
 		{
 			// What the read took: its text, and a line's line break.
 			using Taken = std::pair<std::shared_ptr<std::string>, std::string>;
@@ -1154,7 +1157,7 @@ namespace cluau::runtime::detail {
 				if (taken.first)
 					socket->GiveBack(*taken.first + taken.second);
 			};
-			auto work = [socket, kind, count, fn, pending]() -> JobResult {
+			auto work = [socket, kind, count, fn, keep, pending]() -> JobResult {
 				std::lock_guard<std::mutex> reading(socket->Reading);
 				socket->TakeBack();
 				Use use(*socket);
@@ -1248,6 +1251,11 @@ namespace cluau::runtime::detail {
 						return [](lua_State*) { return 0; }; // never taken
 					}
 					pending->Done = true;
+					if (got && keep)
+					{
+						text->append(ending);
+						ending.clear();
+					}
 					if (got)
 						pending->Got = { text, ending };
 				}
@@ -1279,7 +1287,7 @@ namespace cluau::runtime::detail {
 				luaL_argerror(L, 2, "the longest line, a whole number of bytes (none: no limit)");
 			// One beyond any line a buffer could hold is no limit at all.
 			const size_t count = limit >= 9007199254740992.0 ? 0 : (size_t)limit;
-			return AwaitRead(L, socket, ReadKind::Line, count, "socket:readLine");
+			return AwaitRead(L, socket, ReadKind::Line, count, "socket:readLine", lua_toboolean(L, 3) != 0);
 		}
 
 		int SocketReadAll(lua_State* L) { return AwaitRead(L, Check(L, 1, kSocketMeta), ReadKind::All, 0, "socket:readAll"); }

@@ -189,7 +189,7 @@ export type Socket = {
 	remoteHost: string,
 	remotePort: number,
 	read: (self: Socket, count: number?) -> string?,
-	readLine: (self: Socket, limit: number?) -> string?,
+	readLine: (self: Socket, limit: number?, keep: boolean?) -> string?,
 	readAll: (self: Socket) -> string,
 	lines: (self: Socket) -> () -> string?,
 	write: (self: Socket, ...string) -> (),

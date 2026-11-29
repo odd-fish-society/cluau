@@ -84,6 +84,11 @@ const lines = Sending("abc\r\nabcd\r\nabc\n")
 	Try("connect timeout 0/0", function(): unknown {
 		return net.connect("127.0.0.1", lines.port, { timeout = 0 / 0 })
 	})
+	// A timeout of 0 is no limit, as it is for setTimeout.
+	Try("connect timeout 0", function(): unknown {
+		net.connect("127.0.0.1", lines.port, { timeout = 0 }):close()
+		return "connected"
+	})
 	socket:close()
 }
 
@@ -167,6 +172,17 @@ lines:close()
 	print("echo", staying:readLine())
 	staying:close()
 	listening:close()
+}
+
+// readLine(limit, true) gives a line with its line break, so that \r\n and
+// \n are told apart (and a last line without one).
+{
+	const sending = Sending("crlf\r\nlf\nlast")
+	const socket = net.connect("127.0.0.1", sending.port)
+	print("kept breaks", repr(socket:readLine(nil, true)), repr(socket:readLine(2, true)), repr(socket:readLine(nil, true)),
+		repr(socket:readLine(nil, true)))
+	socket:close()
+	sending:close()
 }
 
 // A host holding a NUL byte is refused: the system would read it only up to

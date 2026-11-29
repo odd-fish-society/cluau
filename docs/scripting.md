@@ -1636,11 +1636,12 @@ script serves many connections, or talks to many servers, at once.
 
 | function | is |
 |---|---|
-| `connect(host, port, options?): Socket` | a connection to `host` (a name or an address) on `port`; `options.timeout` limits the wait in seconds |
+| `connect(host, port, options?): Socket` | a connection to `host` (a name or an address) on `port`; `options.timeout` limits the wait in seconds, and stays the socket's timeout after it (each wait of a read or write, as `setTimeout` sets it); 0 or none: no limit |
 | `listen(host, port, options?): Server` | a server on `host` (`"127.0.0.1"` for this machine only, `"0.0.0.0"` or `"::"` for every network) and `port` (0: any free one); `options.backlog` is how many connections may wait to be accepted |
 
 A `Server` has `host` and `port` (the port it got), `accept(options?)`
-(the next connection; `options.timeout`) and `close()`.
+(the next connection; `options.timeout` limits the wait, 0 or none: no
+limit) and `close()`.
 
 A `Socket` has `localHost`, `localPort`, `remoteHost` and `remotePort`,
 and:
@@ -1648,7 +1649,7 @@ and:
 | method | is |
 |---|---|
 | `read(count?): string?` | what has arrived, up to `count` bytes (64 KiB by default), waiting for at least one; `nil` at the end of the stream |
-| `readLine(limit?): string?` | the next line, without its line break (`\r\n` or `\n`); the last line may have none; `nil` at the end. With `limit`, a line longer than that many bytes (its line break aside) is an error (and stays unread): a server's guard against a client that never ends its line |
+| `readLine(limit?, keep?): string?` | the next line, without its line break (`\r\n` or `\n`); the last line may have none; `nil` at the end. With `limit`, a line longer than that many bytes (its line break aside) is an error (and stays unread): a server's guard against a client that never ends its line. With `keep` true, the line keeps its line break, so `\r\n` and `\n` (and a last line with none) can be told apart |
 | `lines()` | an iterator over the lines: `for (line in socket:lines()) { }` |
 | `readAll(): string` | the rest of the stream, until the other side closes it |
 | `write(...)` | sends the strings, in order |

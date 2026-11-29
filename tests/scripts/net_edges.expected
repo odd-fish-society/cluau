@@ -6,7 +6,8 @@ readLine(0/0)	false	invalid argument #2 to 'readLine' (the longest line, a whole
 read(1.5)	false	invalid argument #2 to 'read' (a number of bytes from 1)
 setTimeout(0/0)	false	invalid argument #2 to 'setTimeout' (a number of seconds (none, or 0: no limit))
 setDeadline(-1)	false	invalid argument #2 to 'setDeadline' (a number of seconds (none: no deadline))
-connect timeout 0/0	false	net.connect: options.timeout is a number of seconds
+connect timeout 0/0	false	net.connect: options.timeout is a number of seconds (0: no limit)
+connect timeout 0	true	connected
 before close	first
 readLine after close	true	 line
 readLine after close	true	second, without a line break
@@ -16,6 +17,7 @@ deadline took about half a second	true
 no deadline	true	0123456789abcdefghijklmnopqrstuvwxyz
 long line	4194304	after
 echo	STILL HERE
+kept breaks	"crlf\r\n"	"lf\n"	"last"	nil
 nul host: connect	false	true
 nul host: listen	false	true
 exit: 0
