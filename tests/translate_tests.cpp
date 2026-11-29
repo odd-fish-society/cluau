@@ -408,6 +408,15 @@ TEST("format: a continued statement is one level in, once")
 	CHECK_EQ(Formatted("return 1\n+ 2\n"), std::string("return 1\n\t+ 2\n"));
 }
 
+TEST("format: many brackets on one line take linear time")
+{
+	std::string line = "const t = {";
+	for (int i = 0; i < 200000; i++)
+		line += "{a, b}, ";
+	line += "}\n";
+	CHECK_EQ(Formatted(line), line);
+}
+
 TEST("format: whitespace inside strings and comments that span lines stays")
 {
 	const std::string source = "let s = [[\n  keep   this   \n\tas is]]   \n/* a\n     comment */\nlet t = 1   \n";

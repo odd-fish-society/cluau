@@ -229,23 +229,21 @@ namespace cluau {
 					lineLevel++;
 				}
 			}
+			// A `{` ending a line that starts with `switch`.
+			const Token* first = nullptr;
+			const Token* last = nullptr;
+			for (const Token* c : toks)
+				if (!c->IsComment())
+				{
+					first = first ? first : c;
+					last = c;
+				}
 			for (const Token* t : toks)
 			{
 				if (t->IsComment())
 					continue;
 				if (IsOpener(*t))
-				{
-					// A `{` ending a line that starts with `switch`.
-					const Token* first = nullptr;
-					const Token* last = nullptr;
-					for (const Token* c : toks)
-						if (!c->IsComment())
-						{
-							first = first ? first : c;
-							last = c;
-						}
 					stack.push_back({ lineLevel, l, t->Is("{") && first->Is("switch") && t == last, false });
-				}
 				else if (IsCloser(*t) && !stack.empty())
 					stack.pop_back();
 				previousLast = t;
