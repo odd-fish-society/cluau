@@ -4,6 +4,8 @@ const fs = require("@std/fs")
 const path = require("@std/path")
 const process = require("@std/process")
 const time = require("@std/time")
+const encoding = require("@std/encoding")
+const json = require("@std/json")
 
 // time.format's output can be as long as the pattern makes it.
 print(#time.format(0, string.rep("%Y", 100000), { utc = true }), time.format(0, "", { utc = true }) == "")
@@ -74,3 +76,20 @@ if (process.platform != "windows") {
 
 process.chdir(home)
 fs.remove(dir, true)
+
+// Only the exact encoding decodes: padding past what the last group of
+// four needs is an error.
+for (_, text in { "QUJD", "QUI=", "QUJD====", "QUI==", "====", "QQ===" }) {
+	print(text, pcall(encoding.fromBase64, text))
+}
+
+// JSON is UTF-8 and its numbers are doubles: text that json.encode would
+// refuse to write again is refused when read. An indent is whitespace.
+print(pcall(json.decode, '"a\255b"'))
+print(json.encode(json.decode('["\xC3\xA9", "\xF0\x9F\x98\x80"]')))
+print(pcall(json.decode, '"\xED\xA0\x80"'))
+print(pcall(json.decode, "1e400"))
+print(pcall(json.decode, "-1e400"))
+print(json.decode("1e-400"), json.decode("1.7976931348623157e308"))
+print(pcall(json.encode, { 1, 2 }, "x"))
+print(json.encode({ 1 }, "\t"))

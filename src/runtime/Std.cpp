@@ -2965,7 +2965,15 @@ namespace cluau::runtime::detail {
 				indent.assign((size_t)spaces, ' ');
 			}
 			else if (lua_type(L, 2) == LUA_TSTRING)
-				indent = lua_tostring(L, 2);
+			{
+				// What goes between the tokens is JSON's whitespace, or the
+				// text is not JSON.
+				size_t len = 0;
+				const char* text = lua_tolstring(L, 2, &len);
+				indent.assign(text, len);
+				if (indent.find_first_not_of(" \t\r\n") != std::string::npos)
+					luaL_argerror(L, 2, "an indent string holds only spaces, tabs and line breaks");
+			}
 			else if (lua_toboolean(L, 2))
 				indent = "  ";
 			std::vector<const void*> seen;
@@ -3088,6 +3096,13 @@ namespace cluau::runtime::detail {
 					m_Pos = start;
 					Error("malformed number");
 				}
+				// Past a double's range (1e400): no number holds it, and
+				// json.encode would refuse the infinity it would round to.
+				if (std::isinf(d))
+				{
+					m_Pos = start;
+					Error("a number too large for a double");
+				}
 				lua_pushnumber(m_L, d);
 			}
 
@@ -3149,6 +3164,21 @@ namespace cluau::runtime::detail {
 						return out;
 					if ((unsigned char)c < 0x20)
 						Error("a control character in a string");
+					if ((unsigned char)c >= 0x80)
+					{
+						// JSON text is UTF-8: a character is taken whole, or the
+						// text is refused (as json.encode refuses such a string).
+						const size_t n = (unsigned char)c >> 5 == 6 ? 2 : (unsigned char)c >> 4 == 14 ? 3 : (unsigned char)c >> 3 == 30 ? 4 : 1;
+						const size_t at = m_Pos - 1;
+						if (at + n > m_Len || Utf8End(m_Text + at, n) != n)
+						{
+							m_Pos = at;
+							Error("a string is not UTF-8");
+						}
+						out.append(m_Text + at, n);
+						m_Pos = at + n;
+						continue;
+					}
 					if (c != '\\')
 					{
 						out += c;

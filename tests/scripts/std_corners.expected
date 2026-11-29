@@ -14,4 +14,20 @@ fs.copy: cannot copy 'none' to 'y'
 alias f.txt loop
 f	true
 fs.copy: cannot copy 'g/a' to 'g/a/b/loop/c': the target is inside the directory copied
+QUJD	true	ABC
+QUI=	true	AB
+QUJD====	false	encoding.fromBase64: the padding doesn't fill the last group of four
+QUI==	false	encoding.fromBase64: the padding doesn't fill the last group of four
+====	false	encoding.fromBase64: the padding doesn't fill the last group of four
+QQ===	false	encoding.fromBase64: the padding doesn't fill the last group of four
+false	json.decode: a string is not UTF-8 at line 1 column 3
+["é","😀"]
+false	json.decode: a string is not UTF-8 at line 1 column 2
+false	json.decode: a number too large for a double at line 1 column 1
+false	json.decode: a number too large for a double at line 1 column 1
+0	1.7976931348623157e+308
+false	invalid argument #2 to 'encode' (an indent string holds only spaces, tabs and line breaks)
+[
+	1
+]
 exit: 0

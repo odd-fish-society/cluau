@@ -1093,7 +1093,8 @@ error.
 ### `@std/json`
 
 `encode(value, pretty?): string` and `decode(text, options?): unknown`.
-`pretty` is `true` (two spaces), a number of spaces, or an indent string. Objects' keys are
+`pretty` is `true` (two spaces), a number of spaces, or an indent string
+(spaces, tabs and line breaks only, or the output would not be JSON). Objects' keys are
 written sorted, so the output is the same every run; a table whose keys are
 exactly `1..n` is an array (a table with gaps, or other keys too, is an
 object), and an empty table is `[]`. A value with no JSON form (a function,
@@ -1101,7 +1102,9 @@ a table that contains itself, NaN) is an error, and so is a table with two
 keys that would be the same JSON key (`[1]` and `["1"]`), and a string that
 is not UTF-8 (JSON text is: bytes go through `encoding.toBase64` first).
 `decode` reads arrays and objects up to 1000 inside one another, and reads
-a `\u` escape of a lone surrogate (half a pair) as U+FFFD.
+a `\u` escape of a lone surrogate (half a pair) as U+FFFD; a string that
+is not UTF-8, and a number too large for a double (`1e400`), are errors,
+as `encode` would refuse them.
 
 - `null` decodes to `nil`, so a key whose value is `null` is absent and an
   array's `null` leaves a gap: `[1,null,3]` encodes again as the object
@@ -2122,7 +2125,7 @@ is a string of the bytes.
 | function | is |
 |---|---|
 | `toBase64(data, options?): string` | base64, padded with `=` unless `options.padding` is false; `options.url` for the URL-safe alphabet (`-` and `_`, unpadded unless `options.padding`) |
-| `fromBase64(text): string` | the bytes, from either alphabet, padded or not (spaces and line breaks are skipped); text that isn't the exact encoding of its bytes (bits left over in the last character, padding that doesn't fill the last group of four) is an error |
+| `fromBase64(text): string` | the bytes, from either alphabet, padded or not (spaces and line breaks are skipped); text that isn't the exact encoding of its bytes (bits left over in the last character, padding that doesn't fill the last group of four exactly, or padding after a whole group) is an error |
 | `toHex(data): string` | lowercase hex |
 | `fromHex(text): string` | the bytes, from hex in either case |
 

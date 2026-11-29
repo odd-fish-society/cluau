@@ -135,10 +135,10 @@ namespace cluau::runtime::detail {
 				luaL_error(L, "encoding.fromBase64: the text ends in the middle of a byte");
 			// Only one text decodes to each value: the bits left over in the
 			// last character are zero, and padding, if any, fills the last
-			// group of four exactly.
+			// group of four exactly (none after a whole group).
 			if ((v & ((1u << bits) - 1)) != 0)
 				luaL_error(L, "encoding.fromBase64: the last character has bits that belong to no byte");
-			if (padding > 0 && (digits + padding) % 4 != 0)
+			if (padding > 0 && padding != (4 - digits % 4) % 4)
 				luaL_error(L, "encoding.fromBase64: the padding doesn't fill the last group of four");
 			lua_pushlstring(L, out.data(), out.size());
 			return 1;
