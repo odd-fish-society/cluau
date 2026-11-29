@@ -140,7 +140,9 @@ When `dev` has gathered enough for a release:
 5. Tag it with an annotated `v0.x.y` whose message is the changelog entry, headed
    `cluau 0.x.y: <summary>`.
 6. Push `main` and the tag. The tag starts the Release workflow, which builds and tests
-   everything again, signs `SHA256SUMS` with the release key, checks the signature as
+   everything again. Its signing job then waits for a maintainer to approve the
+   deployment to the `release` environment (**Review deployments** on the run's page).
+   Once approved, it signs `SHA256SUMS` with the release key, checks the signature as
    `cluau upgrade` will, publishes the GitHub release with the tag's message as its
    notes, and publishes the VS Code extension to the Marketplace and Open VSX.
 7. Delete the streams the release took in.
@@ -152,7 +154,9 @@ itself, not a branch: the `release` environment accepts only a run from a
 `v*` tag, and a run from a branch stops at its first step, saying so.
 
 The release key is the `MINISIGN_SECRET_KEY` secret in the repository's `release`
-environment, which only `v*` tags may use. Its public half, and a spare's that is kept
+environment, which only `v*` tags may use, and only once a maintainer approves the run
+(admins cannot skip the approval). A tag ruleset lets only admins create, move or delete
+`v*` tags, so a tag cannot be pushed, or an old one moved, to reach the key. Its public half, and a spare's that is kept
 offline, are in `installer/release-keys.pub`. Should the release key ever have to be
 replaced, the spare signs from then on: releases already installed trust it, because
 they carry both keys.
