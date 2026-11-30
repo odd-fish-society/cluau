@@ -2,6 +2,32 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## 0.36.0: cluau builds with Kiln
+
+cluau builds with Kiln as well as CMake, and a project built with Kiln can
+include cluau's workspace to embed the translator and the checker. Nothing
+changes in the language, the tool or the standard library.
+
+- `kiln.workspace.cluau` builds the translator, the converter, the
+  checker, the runtime with every optional module, the tool, the tests and
+  the fuzz targets on Linux, from the release archives the CMake build
+  fetches, checked against the same SHA-256. `--feature http=0` (and
+  `crypto`, `sqlite`, `compress`, `upgrade`, `regex`) leaves a module out
+  with its library, as the CMake options do.
+- A Kiln workspace that includes cluau's links `cluau/cluau` (the
+  translator and the converter) and `cluau/cluau_check` (the strict
+  rules). They reach Luau only through the `luau` plugin, so a host's own
+  `luau` plugin takes its place, and nothing else is fetched.
+- The tests are listed once (`cmake/tests.cmake`): the CMake build
+  registers them, and `tests/CMakeLists.txt` registers the same tests for
+  the binaries Kiln builds. Linux CI builds with Kiln in GCC, Clang and
+  under ASan and UBSan, and once with CMake; macOS and Windows build with
+  CMake as before.
+- The CMake build keeps its options and its downloads.
+- With Kiln, the fuzz targets are one binary, which runs the target
+  `CLUAU_FUZZ_TARGET` names.
+- `hamr run --set builder=kiln` runs cluau's hamr suite on Kiln's builds.
+
 ## 0.35.0: fixes across the language, the checker and the standard library
 
 A release of fixes: no new modules, but many corrections to how cluau
