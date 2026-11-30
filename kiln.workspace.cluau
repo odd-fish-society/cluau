@@ -15,9 +15,10 @@
 //
 // A workspace that includes this one and has a plugin of one of these names
 // uses its own instead and fetches nothing for it. A host that needs only the
-// translator and the checker links `cluau/cluau` and `cluau/cluau_check`,
-// which reach Luau only through the `luau` plugin, so its own Luau can take
-// that plugin's place.
+// translator and the checker enables the `cluau` and `luau` plugins in the
+// targets that use them (no plugin of cluau's is enabled by default) and
+// links `cluau/cluau` and `cluau/cluau_check`, which reach Luau only through
+// the `luau` plugin, so its own Luau can take that plugin's place.
 
 workspace "cluau" {
     kiln_version = ">=0.7",

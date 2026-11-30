@@ -6,10 +6,14 @@
 //                       type checker, reached only through the `luau`
 //                       plugin's luau_analysis, so a host's own Luau can
 //                       take that plugin's place
+//
+// Like every plugin of cluau's, it is off unless a target enables it, so a
+// workspace that includes this one builds none of cluau in its other targets.
 
 const flags = require "build/flags"
 
 plugin "cluau" {
+    enabled_by_default = false,
     public_deps = { "luau" },
 }
 

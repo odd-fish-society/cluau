@@ -275,10 +275,10 @@ host's CMake build (`cmake/host`). Each CMake build lives in its own
 Kiln instead.
 
 A host embeds the translator with `add_subdirectory` (CMake, linking
-`cluau_translator`), by including cluau's Kiln workspace (linking
-`cluau/cluau`, and `cluau/cluau_check` for the strict rules, which reach
-Luau through the `luau` plugin, so a host's own `luau` plugin takes its
-place), or with its own build manifest over `src/translate/*.cpp` (plus
+`cluau_translator`), by including cluau's Kiln workspace (enabling the
+`cluau` and `luau` plugins in its targets and linking `cluau/cluau`, and
+`cluau/cluau_check` for the strict rules, which reach Luau through the
+`luau` plugin, so a host's own `luau` plugin takes its place), or with its own build manifest over `src/translate/*.cpp` (plus
 `src/convert/*.cpp` for the converter), and supplies a `ClassProfile` for
 what its classes lower to. Under `add_subdirectory` the runtime is off (no Luau
 is fetched); `-DCLUAU_BUILD_RUNTIME=ON` adds it, against the host's own
