@@ -75,7 +75,8 @@ namespace cluau {
 		// default's value, the parts a typeof names), by their text and mode:
 		// nested ones (`a ?? b ?? c`, `{ ...{ ...t } }`) are translated again
 		// inside each enclosing one, which without this doubles the work at
-		// each level. Kept from the outermost Translate call to its end.
+		// each level. The outermost Translate call owns the cache, and the
+		// translations nested in it share it.
 		struct SubValue
 		{
 			std::string Luau;                    // its translation
@@ -87,12 +88,7 @@ namespace cluau {
 			SourceMap Map;
 			int Removed = 0; // the bytes before Luau in the translation of its text (the chunk's head, "return ")
 		};
-		struct ValueCache
-		{
-			int Depth = 0;
-			std::map<std::string, SubValue> Entries; // text -> its translation
-		};
-		thread_local ValueCache t_Values;
+		using ValueCache = std::map<std::string, SubValue>; // text -> its translation
 
 		// A class field's default, checked against the field's type (when
 		// it has one) as the argument of a function taking that type, so a
@@ -190,8 +186,8 @@ namespace cluau {
 		public:
 			// `typeOnly`: the text is read only for its type, inside a
 			// typeof (see TypeValue).
-			Translator(std::string_view source, const TranslateOptions& options, bool typeOnly = false)
-				: m_Src(source), m_Options(options), m_TypeOnly(typeOnly)
+			Translator(std::string_view source, const TranslateOptions& options, ValueCache& values, bool typeOnly = false)
+				: m_Src(source), m_Options(options), m_Values(values), m_TypeOnly(typeOnly)
 			{
 				m_Profile = options.Profile ? options.Profile : &m_DefaultProfile;
 				if (m_Options.Repl)
@@ -2638,9 +2634,9 @@ namespace cluau {
 				if (InClass())
 					key += "c" + m_ClassName + "\x01" + m_ClassBase + "\x01";
 				key += text;
-				auto known = t_Values.Entries.find(key);
-				if (known == t_Values.Entries.end())
-					known = t_Values.Entries.emplace(key, TranslateTextOnce(text, typeOnly)).first;
+				auto known = m_Values.find(key);
+				if (known == m_Values.end())
+					known = m_Values.emplace(key, TranslateTextOnce(text, typeOnly)).first;
 				m_Helpers |= known->second.Helpers;
 				m_RaiseUsed = m_RaiseUsed || known->second.Raise;
 				return known->second;
@@ -2653,7 +2649,7 @@ namespace cluau {
 				options.Manifest = m_Options.Manifest;
 				const std::string prefix = "return ";
 				const std::string source = prefix + text;
-				Translator sub(source, options, typeOnly);
+				Translator sub(source, options, m_Values, typeOnly);
 				sub.m_ClassName = m_ClassName;
 				sub.m_ClassBase = m_ClassBase;
 				sub.m_InClassContext = InClass();
@@ -4645,6 +4641,7 @@ namespace cluau {
 
 			std::string_view m_Src;
 			TranslateOptions m_Options;
+			ValueCache& m_Values; // the outermost translation's
 			ClassProfile m_DefaultProfile;
 			const ClassProfile* m_Profile = nullptr;
 			std::vector<Token> m_Toks;
@@ -4848,16 +4845,8 @@ namespace cluau {
 
 	TranslateResult Translate(std::string_view source, const TranslateOptions& options)
 	{
-		struct Scope
-		{
-			Scope() { t_Values.Depth++; }
-			~Scope()
-			{
-				if (--t_Values.Depth == 0)
-					t_Values.Entries.clear();
-			}
-		} scope;
-		return Translator(source, options).Run();
+		ValueCache values;
+		return Translator(source, options, values).Run();
 	}
 
 	const ClassProfile& ScriptProfile()
