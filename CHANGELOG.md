@@ -2,6 +2,20 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## 0.36.1: cluau's Kiln plugins are off by default, and the translator keeps no thread state
+
+- With Kiln, the `cluau` plugin is off unless a target enables it, like
+  the rest of cluau's plugins. A workspace that includes cluau's no longer
+  has cluau enabled in its other targets, which failed to build when they
+  didn't enable `luau` as well. A host enables `cluau` and `luau` in the
+  targets that link `cluau/cluau` or `cluau/cluau_check`.
+- The translator's cache of nested values (defaults, `??` and spreads
+  translated on their own) belongs to the outermost `Translate` call
+  instead of the thread. The translation is the same, and the library
+  holds no thread-local state.
+- Nothing else changes: the language, the tool, the standard library and
+  the CMake build are as in 0.36.0.
+
 ## 0.36.0: cluau builds with Kiln
 
 cluau builds with Kiln as well as CMake, and a project built with Kiln can

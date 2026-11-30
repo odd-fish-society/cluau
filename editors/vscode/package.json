@@ -2,7 +2,7 @@
 	"name": "cluau",
 	"displayName": "cluau",
 	"description": "cluau, C-syntax-flavoured Luau: highlighting, the checker's errors, completion, hover and navigation as you type, and the debugger.",
-	"version": "0.36.0",
+	"version": "0.36.1",
 	"publisher": "oddfishsociety",
 	"license": "SEE LICENSE IN LICENSE",
 	"repository": {
