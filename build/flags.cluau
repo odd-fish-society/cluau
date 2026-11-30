@@ -31,8 +31,7 @@ let features = config.features
 let fuzz = conf == "fuzz"
 
 // The sanitizer configs build at -O1, with debug info, as the sanitizers'
-// own guides suggest: -O0 runs the tests several times slower, past the time
-// limits some of them check.
+// own guides suggest: at -O0 the tests run several times slower.
 let sanitize: { string } =
     (conf == "dev-asan" && { "-fsanitize=address", "-fno-omit-frame-pointer", "-O1", "-g" })
     || (conf == "dev-tsan" && { "-fsanitize=thread", "-O1", "-g" })

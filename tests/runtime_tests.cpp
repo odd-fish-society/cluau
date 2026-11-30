@@ -1480,7 +1480,19 @@ TEST("lsp: semantic tokens for the uses of locals and parameters, quickly for a 
 	CHECK(at(0, 13).second == 1);                          // a, declared
 
 	// Each position is converted through its line, without reading the
-	// file from its start each time.
+	// file from its start each time: that would take minutes here, even
+	// built without the sanitizers, which run this several times slower.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+	const double limit = 30;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+	const double limit = 30;
+#else
+	const double limit = 5;
+#endif
+#else
+	const double limit = 5;
+#endif
 	std::string big;
 	for (int i = 0; i < 20000; i++)
 		big += "let v" + std::to_string(i) + " = " + std::to_string(i) + "\nprint(v" + std::to_string(i) + ")\n";
@@ -1490,7 +1502,7 @@ TEST("lsp: semantic tokens for the uses of locals and parameters, quickly for a 
 	found = tokens(uri);
 	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 	CHECK(found.size() >= 60000);
-	CHECK(seconds < 5);
+	CHECK(seconds < limit);
 }
 
 TEST("lsp: protocol errors are answered: text that is not JSON, a message too long to take")
