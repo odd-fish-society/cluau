@@ -1,0 +1,77 @@
+// The script runtime (include/cluau/runtime.h): the VM, require, the
+// standard library, the checker behind `cluau check`, the language server
+// and the debugger. The optional modules follow the features
+// build/flags.cluau describes; a module left out takes its library with it.
+
+const flags = require "build/flags"
+
+plugin "cluau_runtime" {
+    enabled_by_default = false,
+    public_deps = { "cluau", "luau" },
+    optional_deps = { "mbedtls", "curl", "pcre2", "sqlite", "miniz", "monocypher" },
+}
+
+const rt = "../../src/runtime/"
+
+let exclude: { string } = {}
+let defines: { string } = { "CLUAU_HAS_ISOCLINE" }
+let deps: { string } = {
+    "cluau/cluau_check",
+    "luau/luau_vm", "luau/luau_compiler", "luau/luau_bytecode", "luau/luau_analysis", "luau/luau_config",
+    "luau/luau_ast", "luau/luau_codegen", "luau/luau_common", "luau/isocline",
+}
+let embeds = { { name = "cluau_std", files = glob(rt .. "std/*.cluau") } }
+
+if (flags.compress) {
+    table.insert(defines, "CLUAU_HAS_COMPRESS")
+    table.insert(deps, "miniz/miniz")
+} else {
+    table.insert(exclude, rt .. "Compress.cpp")
+}
+if (flags.upgrade) {
+    table.insert(defines, "CLUAU_HAS_UPGRADE")
+    table.insert(deps, "monocypher/monocypher")
+    // The release keys `cluau upgrade` trusts.
+    table.insert(embeds, { name = "cluau_release_keys", files = { "../../installer/release-keys.pub" } })
+} else {
+    table.insert(exclude, rt .. "Release.cpp")
+}
+if (flags.sqlite) {
+    table.insert(defines, "CLUAU_HAS_SQLITE")
+    table.insert(deps, "sqlite/sqlite")
+} else {
+    table.insert(exclude, rt .. "Sqlite.cpp")
+}
+if (flags.regex) {
+    table.insert(defines, "CLUAU_HAS_REGEX")
+    table.insert(deps, "pcre2/pcre2")
+} else {
+    table.insert(exclude, rt .. "Regex.cpp")
+}
+if (flags.tls) {
+    table.insert(defines, "CLUAU_HAS_MBEDTLS")
+    table.insert(deps, "mbedtls/mbedtls")
+} else {
+    table.insert(exclude, rt .. "Tls.cpp")
+}
+if (flags.crypto) {
+    table.insert(defines, "CLUAU_HAS_CRYPTO")
+} else {
+    table.insert(exclude, rt .. "Crypto.cpp")
+}
+if (flags.http) {
+    table.insert(defines, "CLUAU_HAS_HTTP")
+    table.insert(deps, "curl/curl")
+} else {
+    table.insert(exclude, rt .. "Http.cpp")
+}
+
+module "runtime" {
+    sources = glob(rt .. "*.cpp"),
+    exclude = exclude,
+    public_includes = { "../../include" },
+    private_defines = defines,
+    deps = { public = { "cluau/cluau" }, private = deps },
+    embed = embeds,
+    flags = flags.flags,
+}

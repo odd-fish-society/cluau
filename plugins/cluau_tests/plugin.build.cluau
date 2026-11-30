@@ -1,0 +1,15 @@
+// The translator's, the formatter's and the converter's tests (cluau_tests).
+
+const flags = require "build/flags"
+
+plugin "cluau_tests" {
+    enabled_by_default = false,
+    public_deps = { "cluau" },
+}
+
+module "tests" {
+    sources = { "../../tests/main.cpp", "../../tests/translate_tests.cpp", "../../tests/convert_tests.cpp" },
+    deps = { private = { "cluau/cluau" } },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+}

@@ -507,7 +507,7 @@ TEST("language: every line stays on its line, with a string type continued on th
 	CHECK_EQ(Lines(r.Luau), Lines(continued));
 	CHECK(r.Luau.find("{ X: \"a\\nb\", }") != std::string::npos);
 	// A long string a mistake drops keeps its lines.
-	for (const std::string source : { std::string("class Square {\n[[x\ny\n"), std::string("class A {\n\tX: { string` = 1\n2`\n}\nlet b = 2\n") })
+	for (const std::string& source : { std::string("class Square {\n[[x\ny\n"), std::string("class A {\n\tX: { string` = 1\n2`\n}\nlet b = 2\n") })
 	{
 		CHECK_EQ(Lines(cluau::Translate(source).Luau), Lines(source));
 		CHECK_EQ(Lines(ScriptTranslation(source).Luau), Lines(source));

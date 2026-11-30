@@ -59,6 +59,21 @@ The tests are:
 
 `ctest --test-dir build -R <name>` runs only the tests whose names match.
 
+With [Kiln](https://github.com/odd-fish-society/kiln) 0.7 or later (Linux), the same
+tests run on the binaries Kiln builds; `tests/CMakeLists.txt` registers them, from the
+list the CMake build uses (`cmake/tests.cmake`):
+
+```sh
+kiln build cluau cluau_tests cluau_runtime_tests --feature werror=1
+cmake -S tests -B .kiln/tests -DBIN=$PWD/.kiln/out/linux-release/bin -DDEPS=$PWD/.kiln/deps
+ctest --test-dir .kiln/tests
+```
+
+CI builds with both on Linux, so a change to the build (a new source file, a new
+option) goes in both: `CMakeLists.txt`, and the manifests (`kiln.workspace.cluau`,
+`build/*.cluau`, `plugins/*/plugin.build.cluau`). A library's version is pinned in
+both too, at the same release.
+
 `.cluau` files are formatted with cluau itself; CI fails on one that isn't:
 
 ```sh
@@ -70,6 +85,7 @@ The tests are:
 the tool. `hamr run --only fuzz` builds the fuzz targets in `tests/fuzz` with clang and the
 sanitizers and runs each for a while: run it after a change to anything that reads
 input a script did not write (a parser, a decoder, an archive reader).
+`--set builder=kiln` makes the suite build with Kiln instead of CMake.
 
 ## What to keep in mind
 
@@ -85,9 +101,10 @@ The standard modules written in cluau (`src/runtime/std/*.cluau`) pass `cluau ch
 themselves, in strict mode; a test checks each one.
 
 A new library is a bigger decision than a new module: cluau is one file with everything
-in it, so each library is fetched at a pinned release by its hash, has an option that
-leaves it out, and has its licence in `THIRD_PARTY_NOTICES.md` (a test keeps that file
-in step). Open an issue before adding one.
+in it, so each library is fetched at a pinned release, checked against its hash (in
+`CMakeLists.txt` and in `kiln.workspace.cluau`), has an option that leaves it out, and
+has its licence in `THIRD_PARTY_NOTICES.md` (a test keeps that file in step). Open an
+issue before adding one.
 
 cluau builds and passes its tests on Linux, macOS and Windows. A change that only works
 on one of them isn't finished.

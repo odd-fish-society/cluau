@@ -1,4 +1,8 @@
-build/
-build-*/
+# CMake build folders. build/ holds the Kiln targets and flags (build/*.cluau);
+# anything else there is a CMake build.
+/build*/
+!/build/
+/build/*
+!/build/*.cluau
 .hamr/
 __pycache__/

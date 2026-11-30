@@ -1,0 +1,7 @@
+// The fuzz targets, in the fuzz config (build/flags.cluau).
+target "cluau_fuzz" {
+    platforms = { "linux" },
+    default_config = "fuzz",
+    enable_plugins = { "cluau_fuzz", "cluau_runtime", "cluau", "luau", "mbedtls", "curl", "pcre2", "sqlite", "miniz", "monocypher" },
+    link = { "cluau_fuzz/fuzz" },
+}

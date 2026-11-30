@@ -15,6 +15,9 @@
 #include "monocypher-ed25519.h"
 #include "monocypher.h"
 
+#include "cluau_release_keys.embed.h"
+
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -31,11 +34,40 @@ namespace cluau::runtime::detail {
 
 	namespace {
 
-		// The release keys, one minisign public key (its base64 line) each.
-		const char* const kReleaseKeys[] = {
-#include "cluau_release_keys.inc"
-			nullptr,
-		};
+		// The release keys: installer/release-keys.pub's minisign public
+		// keys (their base64 lines; spaces and a CR around one are
+		// ignored, so a checkout with CRLF line ends reads the same).
+		std::vector<std::string> ReleaseKeys()
+		{
+			std::vector<std::string> keys;
+			for (std::size_t i = 0; i < cluau_release_keys_count; i++)
+			{
+				const KilnEmbeddedFile& file = cluau_release_keys_files[i];
+				const std::string text(reinterpret_cast<const char*>(file.data), file.size);
+				for (size_t at = 0; at < text.size();)
+				{
+					size_t end = text.find('\n', at);
+					if (end == std::string::npos)
+						end = text.size();
+					size_t first = at, last = end;
+					while (first < last && (text[first] == ' ' || text[first] == '\t' || text[first] == '\r'))
+						first++;
+					while (last > first && (text[last - 1] == ' ' || text[last - 1] == '\t' || text[last - 1] == '\r'))
+						last--;
+					const std::string line = text.substr(first, last - first);
+					size_t base64 = 2;
+					while (base64 < line.size() && (std::isalnum(static_cast<unsigned char>(line[base64])) || line[base64] == '+' || line[base64] == '/'))
+						base64++;
+					size_t padding = base64;
+					while (padding < line.size() && line[padding] == '=')
+						padding++;
+					if (line.size() > 2 && line.compare(0, 2, "RW") == 0 && base64 > 2 && padding == line.size())
+						keys.push_back(line);
+					at = end + 1;
+				}
+			}
+			return keys;
+		}
 
 		// The release build this one is, as the downloads name it.
 		const char* Target()
@@ -260,10 +292,11 @@ namespace cluau::runtime::detail {
 		lua_pushcfunction(L, ReleaseMakeExecutable, "makeExecutable");
 		lua_setfield(L, -2, "makeExecutable");
 		lua_newtable(L);
-		for (int i = 0; kReleaseKeys[i]; i++)
+		const std::vector<std::string> keys = ReleaseKeys();
+		for (size_t i = 0; i < keys.size(); i++)
 		{
-			lua_pushstring(L, kReleaseKeys[i]);
-			lua_rawseti(L, -2, i + 1);
+			lua_pushlstring(L, keys[i].data(), keys[i].size());
+			lua_rawseti(L, -2, int(i + 1));
 		}
 		lua_setfield(L, -2, "keys");
 		lua_pushstring(L, Target());

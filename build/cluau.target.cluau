@@ -1,0 +1,6 @@
+// The command line, `cluau`.
+target "cluau" {
+    platforms = { "linux" },
+    enable_plugins = { "cluau_cli", "cluau_runtime", "cluau", "luau", "mbedtls", "curl", "pcre2", "sqlite", "miniz", "monocypher" },
+    link = { "cluau_cli/cli" },
+}

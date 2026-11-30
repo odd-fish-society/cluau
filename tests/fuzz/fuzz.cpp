@@ -3,12 +3,16 @@
 // formatter, and the standard library's decoders and parsers (archives,
 // @std/server's request reader and WebSocket frames among them). Each
 // target is this file built with CLUAU_FUZZ_TARGET set to its name (see
-// CMakeLists.txt, CLUAU_FUZZ). An error the input causes is fine; a crash,
-// a hang or a sanitizer's report is a bug.
+// CMakeLists.txt, CLUAU_FUZZ); built without it (Kiln's cluau_fuzz), the
+// CLUAU_FUZZ_TARGET environment variable names the target. An error the
+// input causes is fine; a crash, a hang or a sanitizer's report is a bug.
 //
 //   cmake -S . -B build-fuzz -DCLUAU_FUZZ=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 //   cmake --build build-fuzz
 //   build-fuzz/fuzz_gunzip -max_total_time=60 -max_len=4096
+//
+//   kiln build cluau_fuzz:linux-fuzz --tool cxx=clang++ --tool cc=clang
+//   CLUAU_FUZZ_TARGET=gunzip .kiln/out/linux-fuzz/bin/cluau_fuzz -max_total_time=60 -max_len=4096
 
 #include "cluau/cluau.h"
 #include "cluau/format.h"
@@ -61,10 +65,30 @@ namespace {
 							  "  return s\n"
 							  "end\n";
 
+	// The target this build runs: CLUAU_FUZZ_TARGET, from the build or
+	// else from the environment.
+	const std::string& TargetName()
+	{
+		static const std::string name = [] {
+#ifdef CLUAU_FUZZ_TARGET
+			return std::string(CLUAU_FUZZ_TARGET);
+#else
+			const char* name = std::getenv("CLUAU_FUZZ_TARGET");
+			if (!name || !*name)
+			{
+				std::fprintf(stderr, "cluau_fuzz: set CLUAU_FUZZ_TARGET to the target to run (json, gunzip, ...)\n");
+				std::exit(2);
+			}
+			return std::string(name);
+#endif
+		}();
+		return name;
+	}
+
 	// The Luau each target runs: a function of the input (errors caught).
 	std::string Script()
 	{
-		const std::string target = CLUAU_FUZZ_TARGET;
+		const std::string& target = TargetName();
 		if (target == "tar")
 			return "local tar = require('@std/tar') return function(s)\n"
 				   "  local ok, archive = pcall(tar.fromString, s)\n"
@@ -151,7 +175,10 @@ namespace {
 			t.Runtime = std::make_unique<cluau::runtime::Runtime>(options);
 			const std::string source = Script();
 			if (source.empty())
-				return t;
+			{
+				std::fprintf(stderr, "fuzz: there is no target named '%s'\n", TargetName().c_str());
+				std::exit(2);
+			}
 			lua_State* L = t.Runtime->State();
 			const std::string bytecode = Luau::compile(source);
 			if (luau_load(L, "=fuzz", bytecode.data(), bytecode.size(), 0) != 0 || lua_pcall(L, 0, 1, 0) != 0)
@@ -308,7 +335,7 @@ namespace {
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
 	const std::string input(reinterpret_cast<const char*>(data), size);
-	const std::string target = CLUAU_FUZZ_TARGET;
+	const std::string& target = TargetName();
 	if (target == "translate")
 	{
 		FuzzTranslate(input);

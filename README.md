@@ -68,9 +68,10 @@ for (_, file in fs.walk(process.args[1] or ".")) {
   Luau-to-cluau converter, `include/cluau/convert.h`) has no dependencies.
 - `cluau_runtime` (`include/cluau/runtime.h`, the script runner and checker
   behind the `cluau` tool) runs on Luau's VM, compiler and analysis, which
-  CMake fetches (or `-DCLUAU_LUAU_DIR=<a Luau checkout>`), and on the
-  libraries behind its optional modules, fetched and linked in too (see
-  [Building](#building) for the options that leave them out).
+  the build fetches (or `-DCLUAU_LUAU_DIR=<a Luau checkout>`, with Kiln
+  `--dependency luau=<dir>`), and on the libraries behind its optional
+  modules, fetched and linked in too (see [Building](#building) for the
+  options that leave them out).
 - `cluau_check` (the strict-typing rules: strict mode, no `any` without a
   line exemption, required annotations) runs over Luau's analysis and builds
   against the host's Luau.
@@ -177,6 +178,36 @@ A host that embeds the translator pins a tag and builds from source.
 
 ## Building
 
+cluau builds with [Kiln](https://github.com/odd-fish-society/kiln) (0.7 or
+later), or with CMake. Kiln fetches the libraries' release archives that
+`kiln.workspace.cluau` pins (the ones CMake fetches) into the checkout's own
+`.kiln/` folder, and builds them and cluau:
+
+```sh
+kiln build cluau
+./.kiln/out/linux-release/bin/cluau script.cluau args...
+kiln test                                        # the translator's tests
+```
+
+`kiln build cluau:linux-dev` is an unoptimised build with debug info, and
+`cluau:linux-dev-asan-ubsan` (or `dev-asan`, `dev-ubsan`, `dev-tsan`) one
+under the sanitizers; `--tool cxx=clang++ --tool cc=clang` builds with
+Clang. `--feature http=0` (and so on, the names below in lower case
+without `CLUAU_`) leaves a module out, with its library, and
+`--feature werror=1` makes warnings errors. Building `@std/http` runs
+libcurl's own CMake configure for its configuration header, so it needs
+`cmake` on `PATH`. The tests CMake's build runs are run on Kiln's binaries
+by `tests/CMakeLists.txt`:
+
+```sh
+kiln build cluau cluau_tests cluau_runtime_tests
+cmake -S tests -B .kiln/tests -DBIN=$PWD/.kiln/out/linux-release/bin -DDEPS=$PWD/.kiln/deps
+ctest --test-dir .kiln/tests
+```
+
+Kiln builds for Linux. With CMake, cluau builds on Linux, macOS and
+Windows:
+
 ```sh
 cmake -S . -B build && cmake --build build --config Release && ctest --test-dir build -C Release
 ./build/cluau script.cluau args...
@@ -206,9 +237,9 @@ The build fetches Luau 0.748 for the runtime and the checker (`-DCLUAU_LUAU_VERS
 `-DCLUAU_BUILD_RUNTIME=OFF` builds the translator and the tool's translate,
 convert and fmt commands with no Luau at all.
 
-Each library the standard modules use is fetched at a pinned release (by
-its hash) and linked in, so the tool stays one file. An option leaves one
-out, with the modules on it:
+Each library the standard modules use is fetched at a pinned release and
+linked in, so the tool stays one file. An option (with Kiln, a feature)
+leaves one out, with the modules on it:
 
 | option | builds | on |
 |---|---|---|
@@ -219,12 +250,14 @@ out, with the modules on it:
 | `CLUAU_COMPRESS` | `@std/compress`, `@std/zip` (and gzip in `@std/tar`) | miniz |
 | `CLUAU_UPGRADE` | `cluau upgrade` (which needs `CLUAU_HTTP`, `CLUAU_CRYPTO` and `CLUAU_COMPRESS` too) | Monocypher |
 
-Each is on by default; `-DCLUAU_HTTP=OFF` (and so on) turns one off. TLS in
-`@std/net` is built when either `CLUAU_HTTP` or `CLUAU_CRYPTO` is on; with
-both off, mbedTLS is not fetched at all. `cluau --help` lists the modules a
-build has, and `cluau check` reports requiring one it leaves out.
-`-DCLUAU_FUZZ=ON` (with clang, and `CLUAU_BUILD_TESTS`) builds the fuzz
-targets in `tests/fuzz`.
+Each is on by default; `-DCLUAU_HTTP=OFF` (with Kiln, `--feature http=0`)
+turns one off. TLS in `@std/net` is built when either `CLUAU_HTTP` or
+`CLUAU_CRYPTO` is on; with both off, mbedTLS is not built at all. `cluau
+--help` lists the modules a build has, and `cluau check` reports requiring
+one it leaves out. `-DCLUAU_FUZZ=ON` (with clang, and `CLUAU_BUILD_TESTS`)
+builds the fuzz targets in `tests/fuzz`; with Kiln,
+`kiln build cluau_fuzz:linux-fuzz --tool cxx=clang++ --tool cc=clang` builds
+them as one binary, which runs the target `CLUAU_FUZZ_TARGET` names.
 
 `ctest` runs the translator's
 tests, the script tests (`tests/scripts/*.cluau` against their `.expected`
@@ -237,13 +270,17 @@ and macOS the prompt driven in a pseudo-terminal (`tests/repl_terminal.py`).
 suite (`hamr.cluau`): the tests, the script tests and the checker's tests in
 a release and a debug build, the guides' and the README's examples through
 the tool (and the scripts that show their output, run), and cluau in a
-host's CMake build (`cmake/host`). Each build lives in its own
-`build-hamr-<name>` directory.
+host's CMake build (`cmake/host`). Each CMake build lives in its own
+`build-hamr-<name>` directory; `hamr run --set builder=kiln` builds with
+Kiln instead.
 
 A host embeds the translator with `add_subdirectory` (CMake, linking
-`cluau_translator`) or its own build manifest over `src/translate/*.cpp`
-(plus `src/convert/*.cpp` for the converter), and supplies a
-`ClassProfile` for what its classes lower to. Under `add_subdirectory` the runtime is off (no Luau
+`cluau_translator`), by including cluau's Kiln workspace (linking
+`cluau/cluau`, and `cluau/cluau_check` for the strict rules, which reach
+Luau through the `luau` plugin, so a host's own `luau` plugin takes its
+place), or with its own build manifest over `src/translate/*.cpp` (plus
+`src/convert/*.cpp` for the converter), and supplies a `ClassProfile` for
+what its classes lower to. Under `add_subdirectory` the runtime is off (no Luau
 is fetched); `-DCLUAU_BUILD_RUNTIME=ON` adds it, against the host's own
 Luau targets when they exist. Adding cluau leaves the host's own settings
 (`BUILD_SHARED_LIBS`, `BUILD_TESTING`, its build type and MSVC runtime)

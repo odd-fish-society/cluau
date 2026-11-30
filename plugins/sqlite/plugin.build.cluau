@@ -1,0 +1,21 @@
+// SQLite, the dependency of that name: its amalgamation, for @std/sqlite,
+// built as cluau's CMake build builds it, without loadable extensions.
+
+const flags = require "build/flags"
+
+plugin "sqlite" {
+    enabled_by_default = false,
+}
+
+// Built only with @std/sqlite (build/flags.cluau).
+if (flags.sqlite) {
+    module "sqlite" {
+        sources = { "dep:sqlite/sqlite3.c" },
+        public_includes = { "dep:sqlite" },
+        private_defines = {
+            "SQLITE_THREADSAFE=1", "SQLITE_DQS=0", "SQLITE_OMIT_LOAD_EXTENSION",
+            "SQLITE_ENABLE_FTS5", "SQLITE_ENABLE_MATH_FUNCTIONS", "SQLITE_DEFAULT_MEMSTATUS=0",
+        },
+        flags = flags.library_flags,
+    }
+}

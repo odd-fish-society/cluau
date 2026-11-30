@@ -1,0 +1,6 @@
+// The runtime's tests.
+target "cluau_runtime_tests" {
+    platforms = { "linux" },
+    enable_plugins = { "cluau_runtime_tests", "cluau_runtime", "cluau", "luau", "mbedtls", "curl", "pcre2", "sqlite", "miniz", "monocypher" },
+    link = { "cluau_runtime_tests/tests" },
+}

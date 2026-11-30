@@ -1,0 +1,21 @@
+// The fuzz targets (tests/fuzz/fuzz.cpp) as one binary, cluau_fuzz, which
+// runs the target CLUAU_FUZZ_TARGET names. Only in the fuzz config, with
+// Clang's libFuzzer:
+//
+//   kiln build cluau_fuzz:linux-fuzz --tool cxx=clang++ --tool cc=clang
+//   CLUAU_FUZZ_TARGET=json .kiln/out/linux-fuzz/bin/cluau_fuzz -max_total_time=60
+
+const flags = require "build/flags"
+
+plugin "cluau_fuzz" {
+    enabled_by_default = false,
+    supported_configs = { "fuzz" },
+    public_deps = { "cluau_runtime", "cluau", "luau" },
+}
+
+module "fuzz" {
+    sources = { "../../tests/fuzz/fuzz.cpp" },
+    deps = { private = { "cluau_runtime/runtime", "cluau/cluau", "luau/luau_vm", "luau/luau_compiler" } },
+    flags = flags.flags,
+    public_link_flags = { "-fsanitize=fuzzer", "-fsanitize=address,undefined" },
+}

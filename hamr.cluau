@@ -3,7 +3,9 @@
 // The translator's tests, the script tests and the checker's tests in a
 // release and a debug build (the builds fetch Luau for the runtime and the
 // checker), the command-line tool on the docs' examples, and cluau in a
-// host's CMake build.
+// host's CMake build. The builds are CMake's (CMakeLists.txt) or, with
+// `--set builder=kiln`, Kiln's (kiln.workspace.cluau); the tests are the same
+// either way (cmake/tests.cmake).
 
 const hamr = require("@hamr")
 type Context = hamr.Context
@@ -11,29 +13,59 @@ type Context = hamr.Context
 const suite = hamr.suite("cluau", { budgets = { fast = 60 } })
 const cxx = suite:var("cxx", "c++")
 
-const kPaths = { "include/**", "src/**", "tests/**", "tools/**", "CMakeLists.txt", "cmake/**", "THIRD_PARTY_NOTICES.md" }
+const kPaths = { "include/**", "src/**", "tests/**", "tools/**", "CMakeLists.txt", "cmake/**", "THIRD_PARTY_NOTICES.md",
+	"kiln.workspace.cluau", "build/**", "plugins/**" }
 
-for (_, c in { { "release", "Release" }, { "debug", "Debug" } }) {
+// "cmake" or "kiln" (the kiln variable: its program).
+const builder = suite:var("builder", "cmake")
+const kiln = suite:var("kiln", "kiln")
+
+// Where each build's binaries are, and the folder CTest runs its tests in.
+function BinDir(name: string): string {
+	if (builder == "kiln") {
+		return if (name == "release") ".kiln/out/linux-release/bin" else ".kiln/out/linux-dev/bin"
+	}
+	return `build-hamr-{name}`
+}
+function TestDir(name: string): string {
+	return if (builder == "kiln") `build-hamr-{name}-tests` else `build-hamr-{name}`
+}
+
+for (_, c in { { "release", "Release", "release" }, { "debug", "Debug", "dev" } }) {
 	const name = c[1]
-	const dir = `build-hamr-{name}`
+	const bin = BinDir(name)
 	suite:step(`build:{name}`, {
-		doc = `Configures and builds cluau ({c[2]}) with its tests.`,
+		doc = `Builds cluau ({c[2]}) with its tests, with CMake or Kiln.`,
 		resources = { exclusive = true },
 		timeout = 600,
 		budget = 30,
 		paths = kPaths,
 		run = function(ctx: Context) {
-			ctx:run({ "cmake", "-S", ".", "-B", dir, "-G", "Ninja", `-DCMAKE_BUILD_TYPE={c[2]}`, `-DCMAKE_CXX_COMPILER={cxx}`,
+			if (builder == "kiln") {
+				const target = `:linux-{c[3]}`
+				const build = { kiln, "build", `cluau{target}`, `cluau_tests{target}`, `cluau_runtime_tests{target}`, "-j",
+					tostring(host.cores()), "--progress", "plain" }
+				if (cxx != "c++") {
+					table.insert(build, "--tool")
+					table.insert(build, `cxx={cxx}`)
+				}
+				ctx:run(build)
+				// The tests CMake's build registers, for these binaries.
+				ctx:run({ "cmake", "-S", "tests", "-B", TestDir(name), `-DBIN={host.join(ctx.root, bin)}`,
+					`-DDEPS={host.join(ctx.root, ".kiln", "deps")}` })
+				return
+			}
+			ctx:run({ "cmake", "-S", ".", "-B", bin, "-G", "Ninja", `-DCMAKE_BUILD_TYPE={c[2]}`, `-DCMAKE_CXX_COMPILER={cxx}`,
 				"-DCLUAU_BUILD_TESTS=ON" })
-			ctx:run({ "cmake", "--build", dir, "-j", tostring(host.cores()) })
+			ctx:run({ "cmake", "--build", bin, "-j", tostring(host.cores()) })
 		},
 	})
 	suite:step(`tests:{name}`, {
 		doc = "The translator's and the converter's tests, and the runtime's API as a host uses it.",
 		needs = { `build:{name}` },
 		run = function(ctx: Context) {
-			ctx:run({ `{dir}/cluau_tests` })
-			ctx:run({ `{dir}/cluau_runtime_tests` })
+			ctx:run({ `{bin}/cluau_tests` })
+			ctx:run({ `{bin}/cluau_runtime_tests` })
 		},
 		findings = hamr.findings.failLines("test", "FAIL"),
 		timeout = 300,
@@ -43,7 +75,7 @@ for (_, c in { { "release", "Release" }, { "debug", "Debug" } }) {
 	suite:step(`scripts:{name}`, {
 		doc = "Runs tests/scripts/*.cluau and checks them and tests/check/*.cluau with the built tool, comparing the output with the expected files, runs @std/http against a local server, cluau upgrade and install.sh against releases made for the test, drives the prompt in a terminal, and checks the installers' release keys and the third-party notices.",
 		needs = { `build:{name}` },
-		run = { "ctest", "--test-dir", dir, "-R", "^((script|check|repl|http|upgrade|installer):|release-keys$|notices$)", "--output-on-failure" },
+		run = { "ctest", "--test-dir", TestDir(name), "-R", "^((script|check|repl|http|upgrade|installer):|release-keys$|notices$)", "--output-on-failure" },
 		findings = hamr.findings.failLines("script", "FAIL"),
 		timeout = 300,
 		budget = 10,
@@ -115,7 +147,7 @@ suite:step("docs-examples", {
 	budget = 5,
 	paths = { "docs/**", "src/**", "README.md" },
 	run = function(ctx: Context) {
-		const cluau = host.join(ctx.root, "build-hamr-release", "cluau")
+		const cluau = host.join(ctx.root, BinDir("release"), "cluau")
 		const text = host.read(host.join(ctx.root, "docs", "syntax.md")) or ""
 		let index = 0
 		for (_, block in CodeBlocks(text)) {
@@ -200,7 +232,8 @@ suite:step("docs-examples", {
 // cluau added to a host's CMake build with add_subdirectory and the runtime
 // on (cmake/host): the host's own settings stay as they were, and the
 // translator links into the host's shared library. The libraries come from
-// the release build's sources, so nothing is fetched again.
+// the release build's sources (Kiln's links them at .kiln/deps), so nothing
+// is fetched again.
 suite:step("host", {
 	doc = "Configures a host project that adds cluau with add_subdirectory (the runtime on) and builds its shared library linking the translator.",
 	needs = { "build:release" },
@@ -210,13 +243,15 @@ suite:step("host", {
 	paths = { "CMakeLists.txt", "cmake/**", "src/translate/**", "src/convert/**", "include/**" },
 	run = function(ctx: Context) {
 		const release = host.join(ctx.root, "build-hamr-release")
-		const cache = host.read(host.join(release, "CMakeCache.txt")) or ""
+		const cache = if (builder == "kiln") "" else host.read(host.join(release, "CMakeCache.txt")) or ""
 		const configure = { "cmake", "-S", "cmake/host", "-B", "build-hamr-host", "-G", "Ninja", `-DCMAKE_CXX_COMPILER={cxx}`,
 			"-DCLUAU_BUILD_RUNTIME=ON" }
 		for (_, name in { "luau", "curl", "mbedtls", "sqlite", "miniz", "pcre2", "monocypher" }) {
 			const upper = string.upper(name)
 			const given = string.match(cache, `FETCHCONTENT_SOURCE_DIR_{upper}:PATH=([^\n]*)`)
-			const dir = if (given != nil && given != "") given else host.join(release, "_deps", `{name}-src`)
+			const dir = if (given != nil && given != "") given
+				else if (builder == "kiln") host.join(ctx.root, ".kiln", "deps", name)
+				else host.join(release, "_deps", `{name}-src`)
 			table.insert(configure, `-DFETCHCONTENT_SOURCE_DIR_{upper}={dir}`)
 		}
 		ctx:run(configure)
@@ -243,7 +278,7 @@ suite:step("editor", {
 			ctx:log("the editor test is left out: it needs `npm ci` in editors/vscode and the editor program (--var editor=<program>)\n")
 			return
 		}
-		ctx:run({ "node", "editors/vscode/test/editor/run.js", editor, "build-hamr-release/cluau" })
+		ctx:run({ "node", "editors/vscode/test/editor/run.js", editor, `{BinDir("release")}/cluau` })
 	},
 })
 
@@ -254,13 +289,14 @@ suite:step("format", {
 	timeout = 60,
 	budget = 2,
 	paths = { "src/**", "tests/**", "hamr.cluau" },
-	run = { "build-hamr-release/cluau", "fmt", "--check", "src", "tests", "hamr.cluau" },
+	run = { `{BinDir("release")}/cluau`, "fmt", "--check", "src", "tests", "hamr.cluau" },
 })
 
 // The fuzz targets (tests/fuzz), built with clang's libFuzzer and the
 // sanitizers and each run for `fuzzSeconds`: by hand (`hamr run --tier
 // manual`, or `--only fuzz`), never in CI. A crash, a hang or a report
-// fails the step; libFuzzer keeps the input that caused it in build-fuzz.
+// fails the step; libFuzzer keeps the input that caused it in build-fuzz
+// (with Kiln, .kiln/fuzz).
 const fuzzSeconds = suite:var("fuzzSeconds", "60")
 suite:step("fuzz", {
 	doc = "Builds the fuzz targets with clang and the sanitizers and runs each for a while.",
@@ -270,19 +306,37 @@ suite:step("fuzz", {
 	budget = 900,
 	paths = kPaths,
 	run = function(ctx: Context) {
+		const targets = { "translate", "gunzip", "inflate", "zip", "tar", "base64", "json", "csv", "toml", "yaml", "regex", "minisig", "server", "websocket" }
+		const options = { `-max_total_time={fuzzSeconds}`, "-max_len=4096", "-timeout=10", "-rss_limit_mb=2048" }
+		if (builder == "kiln") {
+			// One binary, cluau_fuzz, runs the target CLUAU_FUZZ_TARGET names.
+			ctx:run({ kiln, "build", "cluau_fuzz:linux-fuzz", "-j", tostring(host.cores()), "--progress", "plain",
+				"--tool", "cxx=clang++", "--tool", "cc=clang" })
+			host.mkdir(host.join(ctx.root, ".kiln", "fuzz"))
+			for (_, target in targets) {
+				const run = { ".kiln/out/linux-fuzz/bin/cluau_fuzz", "-artifact_prefix=.kiln/fuzz/" }
+				for (_, option in options) {
+					table.insert(run, option)
+				}
+				ctx:run(run, { env = { CLUAU_FUZZ_TARGET = target } })
+			}
+			return
+		}
 		const flags = "-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer"
 		ctx:run({ "cmake", "-S", ".", "-B", "build-fuzz", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCLUAU_BUILD_TESTS=ON",
 			"-DCLUAU_FUZZ=ON", "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++", `-DCMAKE_C_FLAGS={flags}`, `-DCMAKE_CXX_FLAGS={flags}`,
 			"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined" })
-		const targets = { "translate", "gunzip", "inflate", "zip", "tar", "base64", "json", "csv", "toml", "yaml", "regex", "minisig", "server", "websocket" }
 		const build = { "cmake", "--build", "build-fuzz", "-j", tostring(host.cores()), "--target" }
 		for (_, target in targets) {
 			table.insert(build, `fuzz_{target}`)
 		}
 		ctx:run(build)
 		for (_, target in targets) {
-			ctx:run({ `build-fuzz/fuzz_{target}`, `-max_total_time={fuzzSeconds}`, "-max_len=4096", "-timeout=10", "-rss_limit_mb=2048",
-				"-artifact_prefix=build-fuzz/" })
+			const run = { `build-fuzz/fuzz_{target}`, "-artifact_prefix=build-fuzz/" }
+			for (_, option in options) {
+				table.insert(run, option)
+			}
+			ctx:run(run)
 		}
 	},
 })

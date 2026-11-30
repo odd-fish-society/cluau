@@ -1,0 +1,25 @@
+// mbedTLS, the dependency of that name: its three libraries (crypto, X.509
+// and TLS) as one, on its shipped configuration
+// (include/mbedtls/mbedtls_config.h) with cluau's additions
+// (cmake/mbedtls/cluau_config.h: threading on, the self tests off), as
+// cluau's CMake build sets them. The configuration's define is part of the
+// library's interface, so everything that includes mbedTLS's headers through
+// this plugin sees the same one.
+
+const flags = require "build/flags"
+
+plugin "mbedtls" {
+    enabled_by_default = false,
+}
+
+// Built only with @std/http or @std/crypto (build/flags.cluau).
+if (flags.tls) {
+    module "mbedtls" {
+        // ecp_curves_new.c is an empty file mbedTLS keeps for builds like this.
+        sources = glob("dep:mbedtls/library/*.c"),
+        public_includes = { "dep:mbedtls/include", "../../cmake/mbedtls" },
+        private_includes = { "dep:mbedtls/library" },
+        public_defines = { "MBEDTLS_USER_CONFIG_FILE=\"cluau_config.h\"" },
+        flags = flags.library_flags,
+    }
+}

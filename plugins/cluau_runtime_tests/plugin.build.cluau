@@ -1,0 +1,17 @@
+// The runtime's API as a host uses it: host modules, the sandbox, the
+// language server and the debugger (cluau_runtime_tests).
+
+const flags = require "build/flags"
+
+plugin "cluau_runtime_tests" {
+    enabled_by_default = false,
+    public_deps = { "cluau_runtime", "luau" },
+}
+
+module "tests" {
+    sources = { "../../tests/main.cpp", "../../tests/runtime_tests.cpp" },
+    private_includes = { "../../src/runtime" },
+    deps = { private = { "cluau_runtime/runtime", "luau/luau_vm" } },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+}

@@ -1,0 +1,82 @@
+// cluau's Kiln workspace. Its libraries are dependencies: Kiln fetches the
+// release archives below, checks them against their SHA-256, unpacks them into
+// .kiln/store and links them at .kiln/deps/<name> (`--dependency luau=<dir>`
+// builds against your own checkout instead). They are the archives
+// CMakeLists.txt pins for the CMake build, and a build fetches only those its
+// features use.
+//
+//     kiln build cluau                         the tool, at .kiln/out/linux-release/bin/cluau
+//     kiln build cluau --feature http=0        without @std/http (and so without libcurl)
+//     kiln test                                the translator's and the runtime's tests
+//     kiln build cluau_fuzz:linux-fuzz --tool cxx=clang++ --tool cc=clang
+//                                              the fuzz targets, with libFuzzer
+//
+// build/flags.cluau lists the configs and the features.
+//
+// A workspace that includes this one and has a plugin of one of these names
+// uses its own instead and fetches nothing for it. A host that needs only the
+// translator and the checker links `cluau/cluau` and `cluau/cluau_check`,
+// which reach Luau only through the `luau` plugin, so its own Luau can take
+// that plugin's place.
+
+workspace "cluau" {
+    kiln_version = ">=0.7",
+    pools = { link = 2 },
+    strict_globs = true,
+    // The GNU dialects, as CMake compiles cluau and its libraries.
+    cpp_std = "gnu++17",
+    c_std = "gnu11",
+    default_config = "release",
+    system_libs = { "dl", "m", "pthread" },
+    test_target = "cluau_tests",
+}
+
+// Luau 0.748: the VM, the compiler, native code generation and the type
+// checker. Its copy of isocline is the prompt's line editor.
+dependency "luau" {
+    archive = "https://github.com/luau-lang/luau/archive/refs/tags/0.748.tar.gz",
+    sha256 = "810b13d1480a7a2efa66fe356d7e551d2ba3548823a69a4df5a6597f2beb35e5",
+    strip = 1,
+}
+
+// mbedTLS 3.6.8, for TLS (@std/http, @std/net) and @std/crypto.
+dependency "mbedtls" {
+    archive = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2",
+    sha256 = "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+    strip = 1,
+}
+
+// libcurl 8.23.0, for @std/http.
+dependency "curl" {
+    archive = "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.gz",
+    sha256 = "e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49",
+    strip = 1,
+}
+
+// PCRE2 10.49, for @std/regex.
+dependency "pcre2" {
+    archive = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2",
+    sha256 = "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384",
+    strip = 1,
+}
+
+// SQLite 3.54.1's amalgamation, for @std/sqlite.
+dependency "sqlite" {
+    archive = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip",
+    sha256 = "0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9",
+    strip = 1,
+}
+
+// miniz 3.1.2, for @std/compress and @std/zip: the release is its one C file
+// and header, with no top folder.
+dependency "miniz" {
+    archive = "https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip",
+    sha256 = "f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a",
+}
+
+// Monocypher 4.0.3, for the release signatures `cluau upgrade` checks.
+dependency "monocypher" {
+    archive = "https://monocypher.org/download/monocypher-4.0.3.tar.gz",
+    sha256 = "8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66",
+    strip = 1,
+}

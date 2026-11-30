@@ -1,0 +1,17 @@
+// Monocypher, the dependency of that name: Ed25519 and BLAKE2b, for the
+// minisign signatures `cluau upgrade` checks.
+
+const flags = require "build/flags"
+
+plugin "monocypher" {
+    enabled_by_default = false,
+}
+
+// Built only with `cluau upgrade` (build/flags.cluau).
+if (flags.upgrade) {
+    module "monocypher" {
+        sources = { "dep:monocypher/src/monocypher.c", "dep:monocypher/src/optional/monocypher-ed25519.c" },
+        public_includes = { "dep:monocypher/src", "dep:monocypher/src/optional" },
+        flags = flags.library_flags,
+    }
+}

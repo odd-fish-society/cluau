@@ -1,0 +1,85 @@
+// Luau, the dependency of that name, in Luau's own libraries (its CMake
+// targets). cluau's translator needs none of them; the checker
+// (cluau/cluau_check) needs luau_analysis, and the runtime the rest. A
+// workspace that includes cluau's and has its own `luau` plugin builds the
+// translator and the checker against that one instead.
+
+const flags = require "build/flags"
+
+plugin "luau" {
+    enabled_by_default = false,
+}
+
+const lu = "dep:luau/"
+
+c_library "luau_common" {
+    sources = glob(lu .. "Common/src/*.cpp"),
+    includes = { lu .. "Common/include" },
+    public_includes = { lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_ast" {
+    sources = glob(lu .. "Ast/src/*.cpp"),
+    includes = { lu .. "Ast/include", lu .. "Common/include" },
+    public_includes = { lu .. "Ast/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_bytecode" {
+    sources = glob(lu .. "Bytecode/src/*.cpp"),
+    includes = { lu .. "Bytecode/include", lu .. "Common/include" },
+    public_includes = { lu .. "Bytecode/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_compiler" {
+    sources = glob(lu .. "Compiler/src/*.cpp"),
+    includes = { lu .. "Compiler/include", lu .. "Ast/include", lu .. "Bytecode/include", lu .. "Common/include" },
+    public_includes = { lu .. "Compiler/include", lu .. "Ast/include", lu .. "Bytecode/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_config" {
+    sources = glob(lu .. "Config/src/*.cpp"),
+    includes = {
+        lu .. "Config/include", lu .. "Ast/include", lu .. "Common/include",
+        lu .. "Compiler/include", lu .. "Bytecode/include", lu .. "VM/include",
+    },
+    public_includes = { lu .. "Config/include", lu .. "Ast/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_analysis" {
+    sources = glob(lu .. "Analysis/src/*.cpp"),
+    includes = {
+        lu .. "Analysis/include", lu .. "Ast/include", lu .. "Config/include", lu .. "Common/include",
+        lu .. "Compiler/include", lu .. "Bytecode/include", lu .. "VM/include",
+    },
+    public_includes = { lu .. "Analysis/include", lu .. "Ast/include", lu .. "Config/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+// Native code: it reads the VM's internals.
+c_library "luau_codegen" {
+    sources = glob(lu .. "CodeGen/src/*.cpp"),
+    includes = { lu .. "CodeGen/include", lu .. "Common/include", lu .. "VM/include", lu .. "VM/src" },
+    public_includes = { lu .. "CodeGen/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+c_library "luau_vm" {
+    sources = glob(lu .. "VM/src/*.cpp"),
+    includes = { lu .. "VM/include", lu .. "VM/src", lu .. "Common/include" },
+    public_includes = { lu .. "VM/include", lu .. "Common/include" },
+    flags = flags.library_flags,
+}
+
+// The prompt's line editor, Luau's copy of isocline as cluau patches it
+// (isocline.c here).
+c_library "isocline" {
+    sources = { "isocline.c" },
+    includes = { lu .. "extern/isocline" },
+    public_includes = { lu .. "extern/isocline/include" },
+    flags = flags.library_flags,
+}

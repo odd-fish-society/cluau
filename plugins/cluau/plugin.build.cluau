@@ -1,0 +1,28 @@
+// cluau's library, what a host embeds:
+//
+//   cluau/cluau         the translator, the formatter and the Luau-to-cluau
+//                       converter (include/cluau/*.h); no dependencies
+//   cluau/cluau_check   the strict rules `cluau check` applies, over Luau's
+//                       type checker, reached only through the `luau`
+//                       plugin's luau_analysis, so a host's own Luau can
+//                       take that plugin's place
+
+const flags = require "build/flags"
+
+plugin "cluau" {
+    public_deps = { "luau" },
+}
+
+module "cluau" {
+    sources = { glob("../../src/translate/*.cpp"), glob("../../src/convert/*.cpp") },
+    public_includes = { "../../include" },
+    private_includes = { "../../src/translate" },
+    flags = flags.flags,
+}
+
+module "cluau_check" {
+    sources = glob("../../src/check/*.cpp"),
+    public_includes = { "../../include" },
+    deps = { public = { "cluau" }, private = { "luau/luau_analysis" } },
+    flags = flags.flags,
+}

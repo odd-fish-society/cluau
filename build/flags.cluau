@@ -1,0 +1,88 @@
+// The compile and link flags of cluau's own code, and its optional parts, by
+// config and feature. Its libraries (plugins/luau, plugins/mbedtls, ...)
+// build with their own settings, and with the sanitizers and libFuzzer's
+// coverage of the config (library_flags), so that those see into them as
+// in CMake's builds.
+//
+//   release, shipping   optimised (the default is release)
+//   dev                 unoptimised, with debug info
+//   dev-asan, dev-ubsan, dev-tsan, dev-asan-ubsan
+//                       the sanitizers they name, at -O1, with debug info
+//   fuzz                libFuzzer's coverage, ASan and UBSan, for the
+//                       cluau_fuzz target (with Clang:
+//                       --tool cxx=clang++ --tool cc=clang)
+//
+// Features (`--feature name=value`):
+//   werror=1            warnings are errors (what CI builds with)
+//   static_runtime=1    the C++ runtime linked in, so a binary runs on any
+//                       glibc Linux at least as new as the one it was built on
+//   http=0              no @std/http (and so no libcurl)
+//   crypto=0            no @std/crypto
+//   sqlite=0            no @std/sqlite (and so no SQLite)
+//   compress=0          no @std/compress and @std/zip (and so no miniz)
+//   upgrade=0           no `cluau upgrade` (and so no Monocypher); it needs
+//                       http, crypto and compress too
+//   regex=0             no @std/regex (and so no PCRE2)
+// Without both http and crypto there is no mbedTLS either.
+
+let conf = config.config
+let features = config.features
+
+let fuzz = conf == "fuzz"
+
+// The sanitizer configs build at -O1, with debug info, as the sanitizers'
+// own guides suggest: -O0 runs the tests several times slower, past the time
+// limits some of them check.
+let sanitize: { string } =
+    (conf == "dev-asan" && { "-fsanitize=address", "-fno-omit-frame-pointer", "-O1", "-g" })
+    || (conf == "dev-tsan" && { "-fsanitize=thread", "-O1", "-g" })
+    || (conf == "dev-ubsan" && { "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "-O1", "-g" })
+    || (conf == "dev-asan-ubsan" && { "-fsanitize=address", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-O1", "-g" })
+    || (fuzz && { "-fsanitize=fuzzer-no-link,address,undefined", "-fno-omit-frame-pointer", "-O1", "-g" })
+    || {}
+
+let flags: { string } = {}
+for (_, f in ipairs(sanitize)) {
+    table.insert(flags, f)
+}
+table.insert(flags, "-Wall")
+table.insert(flags, "-Wextra")
+// The translator's `??=` strings are no trigraphs (GNU C++ reads none).
+table.insert(flags, "-Wno-trigraphs")
+// Luau's headers have unused parameters, and Kiln includes them as any
+// other header rather than a system one.
+table.insert(flags, "-Wno-unused-parameter")
+if (features.werror == "1") {
+    table.insert(flags, "-Werror")
+}
+
+let link_flags: { string } =
+    (conf == "dev-asan" && { "-fsanitize=address" })
+    || (conf == "dev-tsan" && { "-fsanitize=thread" })
+    || (conf == "dev-ubsan" && { "-fsanitize=undefined" })
+    || (conf == "dev-asan-ubsan" && { "-fsanitize=address", "-fsanitize=undefined" })
+    || (fuzz && { "-fsanitize=address,undefined" })
+    || {}
+if (features.static_runtime == "1") {
+    table.insert(link_flags, "-static-libstdc++")
+    table.insert(link_flags, "-static-libgcc")
+}
+
+// The optional modules: on unless a feature turns one off.
+let http = features.http != "0"
+let crypto = features.crypto != "0"
+let compress = features.compress != "0"
+
+return {
+    flags = flags,
+    library_flags = sanitize,
+    link_flags = link_flags,
+    fuzz = fuzz,
+    http = http,
+    crypto = crypto,
+    tls = http || crypto,
+    sqlite = features.sqlite != "0",
+    compress = compress,
+    upgrade = features.upgrade != "0" && http && crypto && compress,
+    regex = features.regex != "0",
+}

@@ -1,6 +1,15 @@
-# Builds the translator, the converter, the runtime (Luau fetched by CMake) and
-# the tool on Linux (GCC and Clang) and runs the tests and the script tests, on
-# every push.
+# Builds the translator, the converter, the runtime and the tool on Linux and
+# runs the tests and the script tests, on every push: with Kiln
+# (kiln.workspace.cluau) in GCC and Clang release builds and under ASan and
+# UBSan, warnings as errors, and once with CMake, so that neither build can
+# break unnoticed. Both run the same tests (cmake/tests.cmake): the CMake
+# build registers them itself, and tests/CMakeLists.txt registers them for
+# the binaries Kiln built.
+#
+# Kiln fetches Luau, mbedTLS, libcurl, PCRE2, SQLite, miniz and Monocypher as
+# the release archives kiln.workspace.cluau pins, and the setup-kiln action
+# caches them between runs. libcurl's configuration header comes from its own CMake
+# configure, so the Kiln jobs need cmake too (the runners have it).
 name: Linux
 
 on:
@@ -18,16 +27,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  kiln:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: gcc, cc: gcc, cxx: g++ }
-          - { name: clang, cc: clang, cxx: clang++ }
+          - { name: gcc, config: release, args: '' }
+          - { name: clang, config: release, args: '--tool cxx=clang++ --tool cc=clang' }
+          - { name: address and ub sanitizers, config: dev-asan-ubsan, args: '' }
+    env:
+      BIN: ${{ github.workspace }}/.kiln/out/linux-${{ matrix.config }}/bin
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: odd-fish-society/kiln/.github/actions/setup-kiln@52899fce4a08cb1cab6cf23c34d4aeeaf832ff9a # v0.7.0
+        id: kiln
+        with:
+          version: 0.7.0
+          sha256: 9c282ec691867c42c5bff35554de937fcb7074484321d6a3529eeb81d02df6ac
+
+      - name: Check the manifests
+        run: kiln check --defs "$(dirname "${{ steps.kiln.outputs.kiln }}")/../types/build.d.luau"
+
+      # The sanitizers' shadow memory does not fit beside the runner's
+      # default address randomisation.
+      - name: Reduce address randomisation
+        if: startsWith(matrix.config, 'dev-')
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Build
+        run: |
+          kiln build cluau cluau_tests cluau_runtime_tests --config ${{ matrix.config }} ${{ matrix.args }} \
+            --feature werror=1 -j "$(nproc)" --progress plain
+
+      - name: Test
+        run: |
+          cmake -S tests -B .kiln/tests -DBIN="$BIN" -DDEPS="$PWD/.kiln/deps"
+          ctest --test-dir .kiln/tests -j 4 --timeout 900 --output-on-failure
+
+  cmake:
+    name: CMake (gcc)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -36,16 +84,14 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCLUAU_BUILD_TESTS=ON -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCLUAU_BUILD_TESTS=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
           cmake --build build --config Release -j 4
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Formatting
-        if: matrix.name == 'gcc'
         run: build/cluau fmt --check src tests hamr.cluau
 
       - name: The editor grammar
-        if: matrix.name == 'gcc'
         run: node editors/vscode/test/grammar.js

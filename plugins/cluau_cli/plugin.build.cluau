@@ -1,0 +1,23 @@
+// The command line, `cluau`: tools/cluau_cli.cpp over the runtime. A plugin
+// of its own, since it holds a main.
+
+const flags = require "build/flags"
+
+plugin "cluau_cli" {
+    enabled_by_default = false,
+    public_deps = { "cluau_runtime", "cluau", "luau" },
+}
+
+let defines: { string } = { "CLUAU_HAS_RUNTIME" }
+if (flags.upgrade) {
+    table.insert(defines, "CLUAU_HAS_UPGRADE")
+}
+
+module "cli" {
+    sources = { "../../tools/cluau_cli.cpp" },
+    private_defines = defines,
+    // Luau's parser, for `cluau convert --verify`.
+    deps = { private = { "cluau_runtime/runtime", "cluau/cluau", "luau/luau_ast" } },
+    flags = flags.flags,
+    public_link_flags = flags.link_flags,
+}

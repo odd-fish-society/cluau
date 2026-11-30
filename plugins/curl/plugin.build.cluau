@@ -1,0 +1,87 @@
+// libcurl, the dependency of that name, over mbedTLS, with the options
+// cluau's CMake build gives it: HTTP and HTTPS only, nothing else linked in,
+// and no certificate bundle path from the build machine (the run finds the
+// system's, src/runtime/Http.cpp). Its curl_config.h comes from its own
+// CMake configure (Kiln's cmake_configure), so building this plugin needs
+// cmake on PATH.
+
+const flags = require "build/flags"
+
+plugin "curl" {
+    enabled_by_default = false,
+    public_deps = { "mbedtls" },
+}
+
+// Built only with @std/http (build/flags.cluau).
+if (flags.http) {
+    module "curl" {
+        // dllmain.c is Windows's alone and compiles to nothing elsewhere.
+        sources = glob("dep:curl/lib/**/*.c"),
+        public_includes = { "dep:curl/include" },
+        private_includes = { "dep:curl/lib" },
+        public_defines = { "CURL_STATICLIB" },
+        // _GNU_SOURCE as curl's CMake build defines it on Linux (accept4,
+        // memrchr).
+        private_defines = { "_GNU_SOURCE", "BUILDING_LIBCURL", "HAVE_CONFIG_H" },
+        deps = { private = { "mbedtls/mbedtls" } },
+        flags = flags.library_flags,
+        cmake_configure = {
+            source = "dep:curl",
+            outputs = { "lib/curl_config.h" },
+            options = {
+                CURL_USE_MBEDTLS = "ON",
+                // The headers it reads mbedTLS's version from.
+                MBEDTLS_INCLUDE_DIR = "dep:mbedtls/include",
+                // The libraries are this workspace's, not installed files, and
+                // its link test for DES can't run before they are built.
+                MBEDTLS_LIBRARY = "mbedtls",
+                MBEDX509_LIBRARY = "mbedx509",
+                MBEDCRYPTO_LIBRARY = "mbedcrypto",
+                HAVE_MBEDTLS_DES_CRYPT_ECB = "1",
+                CURL_USE_OPENSSL = "OFF",
+                CURL_USE_SCHANNEL = "OFF",
+                CURL_USE_WOLFSSL = "OFF",
+                CURL_USE_GNUTLS = "OFF",
+                BUILD_CURL_EXE = "OFF",
+                BUILD_SHARED_LIBS = "OFF",
+                BUILD_STATIC_LIBS = "ON",
+                BUILD_TESTING = "OFF",
+                BUILD_LIBCURL_DOCS = "OFF",
+                BUILD_MISC_DOCS = "OFF",
+                ENABLE_CURL_MANUAL = "OFF",
+                CURL_DISABLE_INSTALL = "ON",
+                CURL_USE_PKGCONFIG = "OFF",
+                CURL_ZLIB = "OFF",
+                CURL_BROTLI = "OFF",
+                CURL_ZSTD = "OFF",
+                USE_NGHTTP2 = "OFF",
+                USE_LIBIDN2 = "OFF",
+                CURL_USE_LIBPSL = "OFF",
+                CURL_USE_LIBSSH2 = "OFF",
+                CURL_USE_LIBSSH = "OFF",
+                CURL_USE_GSSAPI = "OFF",
+                ENABLE_ARES = "OFF",
+                PICKY_COMPILER = "OFF",
+                CURL_LTO = "OFF",
+                CURL_CA_BUNDLE = "none",
+                CURL_CA_PATH = "none",
+                // HTTP and HTTPS only (the transfers allow no others either).
+                CURL_DISABLE_DICT = "ON",
+                CURL_DISABLE_FILE = "ON",
+                CURL_DISABLE_FTP = "ON",
+                CURL_DISABLE_GOPHER = "ON",
+                CURL_DISABLE_IMAP = "ON",
+                CURL_DISABLE_IPFS = "ON",
+                CURL_DISABLE_LDAP = "ON",
+                CURL_DISABLE_LDAPS = "ON",
+                CURL_DISABLE_MQTT = "ON",
+                CURL_DISABLE_POP3 = "ON",
+                CURL_DISABLE_RTSP = "ON",
+                CURL_DISABLE_SMTP = "ON",
+                CURL_DISABLE_TELNET = "ON",
+                CURL_DISABLE_TFTP = "ON",
+                CURL_DISABLE_WEBSOCKETS = "ON",
+            },
+        },
+    }
+}

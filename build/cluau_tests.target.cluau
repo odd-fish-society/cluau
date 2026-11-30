@@ -1,0 +1,6 @@
+// The translator's, the formatter's and the converter's tests.
+target "cluau_tests" {
+    platforms = { "linux" },
+    enable_plugins = { "cluau_tests", "cluau", "luau" },
+    link = { "cluau_tests/tests" },
+}

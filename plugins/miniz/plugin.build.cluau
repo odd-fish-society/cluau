@@ -1,0 +1,19 @@
+// miniz, the dependency of that name: deflate, zlib streams and zip, for
+// @std/compress and @std/zip, from its release's single miniz.c. Files go
+// through the runtime's own (UTF-8) paths, and it declares no zlib names.
+
+const flags = require "build/flags"
+
+plugin "miniz" {
+    enabled_by_default = false,
+}
+
+// Built only with @std/compress (build/flags.cluau).
+if (flags.compress) {
+    module "miniz" {
+        sources = { "dep:miniz/miniz.c" },
+        public_includes = { "dep:miniz" },
+        public_defines = { "MINIZ_NO_STDIO", "MINIZ_NO_ZLIB_COMPATIBLE_NAMES" },
+        flags = flags.library_flags,
+    }
+}
