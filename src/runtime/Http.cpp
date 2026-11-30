@@ -380,11 +380,11 @@ namespace cluau::runtime::detail {
 			}
 			if (Origin(next) != Origin(request.Url))
 			{
-				static const char* kKept[] = { "accept", "accept-language", "content-type", "user-agent" };
 				request.Headers.erase(std::remove_if(request.Headers.begin(), request.Headers.end(),
 										  [](const auto& h) {
 											  const std::string name = Lower(h.first);
-											  return std::none_of(std::begin(kKept), std::end(kKept), [&](const char* kept) { return name == kept; });
+											  return name != "accept" && name != "accept-language" && name != "content-type" &&
+													 name != "user-agent";
 										  }),
 					request.Headers.end());
 				request.Url = WithoutCredentials(next);
