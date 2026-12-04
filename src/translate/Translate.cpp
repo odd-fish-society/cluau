@@ -4924,7 +4924,7 @@ namespace cluau {
 
 	const char* Version()
 	{
-		return "0.36.1";
+		return "0.36.2";
 	}
 
 } // namespace cluau

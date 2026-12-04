@@ -2,6 +2,15 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## 0.36.2: the runtime builds as C++20 too
+
+- The runtime builds as C++20 as well as C++17: every UTF-8 path goes
+  through `detail::PathOf` / `detail::Utf8Text` (C++20 deprecates
+  `std::filesystem::u8path` and makes `u8string()` a `std::u8string`), and
+  Kiln builds isocline as GNU C whatever the including workspace's C
+  standard. A workspace that includes cluau's with a C++20 default (a host
+  embedding the runtime) builds it now.
+
 ## 0.36.1: cluau's Kiln plugins are off by default, and the translator keeps no thread state
 
 - With Kiln, the `cluau` plugin is off unless a target enables it, like
