@@ -1,4 +1,5 @@
 #include "Debugger.h"
+#include "Resolve.h"
 
 #include "cluau/cluau.h"
 
@@ -251,7 +252,7 @@ namespace cluau::runtime::detail {
 
 		std::optional<int> LineCount(const std::string& file)
 		{
-			std::ifstream in(fs::u8path(file), std::ios::binary);
+			std::ifstream in(detail::PathOf(file), std::ios::binary);
 			if (!in)
 				return std::nullopt;
 			int lines = 0;
@@ -270,7 +271,7 @@ namespace cluau::runtime::detail {
 		std::vector<std::string> FileLines(const std::string& file)
 		{
 			std::vector<std::string> lines;
-			std::ifstream in(fs::u8path(file), std::ios::binary);
+			std::ifstream in(detail::PathOf(file), std::ios::binary);
 			for (std::string line; std::getline(in, line);)
 			{
 				if (!line.empty() && line.back() == '\r')
@@ -547,9 +548,9 @@ namespace cluau::runtime::detail {
 		if (path.empty())
 			return {};
 		std::error_code ec;
-		fs::path p = fs::weakly_canonical(fs::u8path(path), ec);
+		fs::path p = fs::weakly_canonical(detail::PathOf(path), ec);
 		if (ec)
-			p = fs::absolute(fs::u8path(path), ec).lexically_normal();
+			p = fs::absolute(detail::PathOf(path), ec).lexically_normal();
 		const auto text = p.u8string();
 		return std::string(text.begin(), text.end());
 	}

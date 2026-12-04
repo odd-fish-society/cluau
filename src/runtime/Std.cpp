@@ -5,6 +5,7 @@
 // everywhere.
 
 #include "Std.h"
+#include "Resolve.h"
 #include "Jobs.h"
 #ifdef CLUAU_HAS_MBEDTLS
 #include "Tls.h"
@@ -81,7 +82,7 @@ namespace cluau::runtime::detail {
 		fs::path P(lua_State* L, int arg)
 		{
 			const std::string_view text = Text(L, arg, "path");
-			return fs::u8path(text.begin(), text.end());
+			return detail::PathOf(text);
 		}
 
 		std::string S(const fs::path& p)
@@ -679,7 +680,7 @@ namespace cluau::runtime::detail {
 			}
 			if (!HasWildcard(part))
 			{
-				const fs::path next = dir.empty() ? fs::u8path(part) : dir / fs::u8path(part);
+				const fs::path next = dir.empty() ? detail::PathOf(part) : dir / detail::PathOf(part);
 				if (at + 1 == parts.size() ? fs::exists(next, ec) : fs::is_directory(next, ec))
 					GlobFrom(next, join(part), parts, at + 1, out);
 				return;
@@ -726,7 +727,7 @@ namespace cluau::runtime::detail {
 			if (const size_t share = NetworkRoot(pattern); share > 0)
 			{
 				shown = pattern.substr(0, share);
-				dir = fs::u8path(shown + "/");
+				dir = detail::PathOf(shown + "/");
 				start = share + 1;
 			}
 			else if (!pattern.empty() && pattern[0] == '/')
@@ -737,7 +738,7 @@ namespace cluau::runtime::detail {
 			}
 			else if (pattern.size() >= 3 && pattern[1] == ':' && pattern[2] == '/')
 			{
-				dir = fs::u8path(pattern.substr(0, 3));
+				dir = detail::PathOf(pattern.substr(0, 3));
 				shown = pattern.substr(0, 2);
 				start = 3;
 			}
@@ -759,7 +760,7 @@ namespace cluau::runtime::detail {
 				for (const std::string& found : out)
 				{
 					std::error_code ec;
-					if (fs::is_directory(fs::u8path(found), ec))
+					if (fs::is_directory(detail::PathOf(found), ec))
 						dirs.push_back(found == "/" ? found : found + "/");
 				}
 				out = std::move(dirs);
@@ -1084,7 +1085,7 @@ namespace cluau::runtime::detail {
 #ifdef _WIN32
 			for (int attempt = 0; attempt < 100; attempt++)
 			{
-				const fs::path path = dir / fs::u8path(prefix + "-" + std::to_string(GetCurrentProcessId()) + "-" +
+				const fs::path path = dir / detail::PathOf(prefix + "-" + std::to_string(GetCurrentProcessId()) + "-" +
 					std::to_string(GetTickCount64()) + "-" + std::to_string(attempt));
 				HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
 				if (h != INVALID_HANDLE_VALUE)
@@ -1096,7 +1097,7 @@ namespace cluau::runtime::detail {
 			}
 			luaL_error(L, "fs.tempFile: cannot create a file in %s", S(dir).c_str());
 #else
-			std::string templ = S(dir / fs::u8path(prefix + "-XXXXXX"));
+			std::string templ = S(dir / detail::PathOf(prefix + "-XXXXXX"));
 			const int fd = mkstemp(templ.data());
 			if (fd < 0)
 				luaL_error(L, "fs.tempFile: cannot create a file in %s: %s", S(dir).c_str(), std::strerror(errno));
@@ -1277,7 +1278,7 @@ namespace cluau::runtime::detail {
 #ifdef _WIN32
 		// UTF-8 to the UTF-16 Windows takes, and back (as they are: a value's
 		// backslashes stay, as a path's would not).
-		std::wstring Wide(std::string_view text) { return fs::u8path(text.begin(), text.end()).wstring(); }
+		std::wstring Wide(std::string_view text) { return detail::PathOf(text).wstring(); }
 
 		std::string Narrow(const std::wstring& text)
 		{
@@ -1832,7 +1833,7 @@ namespace cluau::runtime::detail {
 				return {};
 			buffer.resize(std::strlen(buffer.c_str()));
 			std::error_code ec;
-			return S(fs::weakly_canonical(fs::u8path(buffer), ec));
+			return S(fs::weakly_canonical(detail::PathOf(buffer), ec));
 #else
 			std::error_code ec;
 			const fs::path self = fs::read_symlink("/proc/self/exe", ec);

@@ -6,6 +6,7 @@
 // the first of the usual bundles a Linux distribution keeps.
 
 #include "Std.h"
+#include "Resolve.h"
 #include "Jobs.h"
 #include "Tls.h"
 
@@ -673,7 +674,7 @@ namespace cluau::runtime::detail {
 			const std::string shown(pathText, pathLength);
 			if (shown.find('\0') != std::string::npos)
 				luaL_error(L, "http.download: the path holds a NUL byte");
-			const fs::path path = fs::u8path(shown);
+			const fs::path path = detail::PathOf(shown);
 			ReadOptions(L, 3, "http.download", request);
 			if (request.Method != "GET")
 				luaL_error(L, "http.download: the method is GET (http.request takes any)");

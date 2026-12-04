@@ -349,7 +349,7 @@ __cluau_meta = {
 			std::fputs(("\n" + Profile->Report((size_t)std::max(1, Opts.ProfileTop))).c_str(), stderr);
 			if (!Opts.ProfileFolded.empty())
 			{
-				std::ofstream out(fs::u8path(Opts.ProfileFolded), std::ios::binary);
+				std::ofstream out(detail::PathOf(Opts.ProfileFolded), std::ios::binary);
 				out << Profile->Folded();
 				if (!out)
 					std::fprintf(stderr, "cluau: cannot write '%s'\n", Opts.ProfileFolded.c_str());
@@ -610,7 +610,7 @@ __cluau_meta = {
 			if (name.empty() || name[0] == '@' || name[0] == '=' || name == "-e" || name == "stdin" || StartsWith(name, "stdin["))
 				return {};
 			std::error_code ec;
-			const fs::path path = (StartDir / fs::u8path(name)).lexically_normal();
+			const fs::path path = (StartDir / detail::PathOf(name)).lexically_normal();
 			return fs::is_regular_file(path, ec) ? ToUtf8(path) : std::string();
 		}
 
@@ -992,7 +992,7 @@ __cluau_meta = {
 				if (ar.source[0] == '@')
 				{
 					auto dir = rt.ChunkDirs.find(ar.source + 1);
-					return dir != rt.ChunkDirs.end() ? dir->second : (rt.StartDir / fs::u8path(ar.source + 1)).parent_path();
+					return dir != rt.ChunkDirs.end() ? dir->second : (rt.StartDir / detail::PathOf(ar.source + 1)).parent_path();
 				}
 				break;
 			}
@@ -1061,7 +1061,7 @@ __cluau_meta = {
 			const fs::path from = CallerDir(L, rt);
 			std::vector<fs::path> searchDirs;
 			for (const std::string& dir : rt.Opts.SearchPath)
-				searchDirs.push_back(rt.StartDir / fs::u8path(dir));
+				searchDirs.push_back(rt.StartDir / detail::PathOf(dir));
 			std::vector<fs::path> looked;
 			const fs::path found = detail::ResolveRequire(name, from, rt.MainDir, searchDirs, &looked);
 			// In the sandbox a module outside it reads as one that isn't
@@ -1093,7 +1093,7 @@ __cluau_meta = {
 				luaL_error(L, "cannot read module '%s'", rt.Display(found).c_str());
 			std::string error;
 			const std::string chunk = rt.Display(found);
-			rt.ChunkDirs[chunk] = fs::u8path(key).parent_path();
+			rt.ChunkDirs[chunk] = detail::PathOf(key).parent_path();
 			if (rt.Load(L, text, chunk, false, false, error, detail::IsLuauFile(found)) != LoadStatus::Ok)
 			{
 				lua_pushlstring(L, error.data(), error.size());
@@ -1715,7 +1715,7 @@ end
 	int Runtime::RunFile(const std::string& path)
 	{
 		Impl& rt = *m_Impl;
-		const fs::path file = fs::u8path(path);
+		const fs::path file = detail::PathOf(path);
 		std::string text;
 		std::error_code ec;
 		if (fs::is_directory(file, ec) || !ReadFile(file, text))
@@ -1812,7 +1812,7 @@ end
 				ic_set_history((home + "\\.cluau_history").c_str(), -1);
 #else
 			if (std::string home; detail::EnvironmentValue("HOME", home))
-				ic_set_history(ToUtf8(fs::u8path(home) / ".cluau_history").c_str(), -1);
+				ic_set_history(ToUtf8(detail::PathOf(home) / ".cluau_history").c_str(), -1);
 #endif
 		}
 #endif
@@ -1968,7 +1968,7 @@ end
 		const Runtime::Impl& rt = Runtime::Impl::Get(L);
 		// A path that is not absolute is the calling script's directory's,
 		// as `./path` is to require (never a package or the search path's).
-		const bool relative = !fs::u8path(path).is_absolute() && !StartsWith(path, "./") && !StartsWith(path, "../");
+		const bool relative = !detail::PathOf(path).is_absolute() && !StartsWith(path, "./") && !StartsWith(path, "../");
 		std::vector<fs::path> looked;
 		const fs::path found = detail::ResolveRequire(relative ? "./" + path : path, CallerDir(L, rt), rt.MainDir, {}, &looked);
 		if (found.empty())
@@ -1986,7 +1986,7 @@ end
 		// check), the debugger, the profiler and coverage.
 		launch.Opts.Args = rt.Opts.Args;
 		for (const std::string& dir : rt.Opts.SearchPath)
-			launch.Opts.SearchPath.push_back(ToUtf8(rt.StartDir / fs::u8path(dir)));
+			launch.Opts.SearchPath.push_back(ToUtf8(rt.StartDir / detail::PathOf(dir)));
 		launch.Opts.Native = rt.Native;
 		return launch;
 	}
@@ -2005,7 +2005,7 @@ end
 		rt.OnResults = results;
 		prepare(rt.L);
 		// As RunFile: the modules beside the real file are the script's.
-		const fs::path file = fs::u8path(launch.File);
+		const fs::path file = detail::PathOf(launch.File);
 		const std::string name = rt.Display(file);
 		std::string text;
 		if (!ReadFile(file, text))

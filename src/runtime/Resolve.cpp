@@ -11,6 +11,21 @@ namespace fs = std::filesystem;
 
 namespace cluau::runtime::detail {
 
+	std::filesystem::path PathOf(std::string_view utf8)
+	{
+#if defined(__cpp_char8_t)
+		return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+#else
+		return std::filesystem::u8path(utf8.begin(), utf8.end());
+#endif
+	}
+
+	std::string Utf8Text(const std::filesystem::path& path)
+	{
+		const auto u = path.u8string();
+		return std::string(u.begin(), u.end());
+	}
+
 	namespace {
 
 		bool StartsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
@@ -74,7 +89,7 @@ namespace cluau::runtime::detail {
 		std::vector<fs::path>* looked)
 	{
 		std::vector<fs::path> bases;
-		const fs::path asPath = fs::u8path(name);
+		const fs::path asPath = detail::PathOf(name);
 		if (StartsWith(name, "./") || StartsWith(name, "../") || name == "." || name == "..")
 			bases.push_back(fromDir / asPath);
 		else if (asPath.is_absolute())

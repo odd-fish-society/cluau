@@ -13,6 +13,7 @@
 // removing the file and writing it again, keeps being followed.
 
 #include "Std.h"
+#include "Resolve.h"
 #include "Jobs.h"
 
 #include "lua.h"
@@ -1093,7 +1094,7 @@ namespace cluau::runtime::detail {
 					luaL_error(L, "watch.new: options.recursive is a boolean");
 				lua_pop(L, 1);
 			}
-			const fs::path given = fs::u8path(text, text + length);
+			const fs::path given = detail::PathOf(std::string_view(text, length));
 			const auto generic = given.generic_u8string();
 			std::string path(generic.begin(), generic.end());
 			// No `/` at the end (a root's aside), so that changed paths join
@@ -1112,17 +1113,17 @@ namespace cluau::runtime::detail {
 			if (fs::is_directory(status))
 			{
 				watcher->Base = path;
-				watcher->Dir = fs::u8path(path);
+				watcher->Dir = detail::PathOf(path);
 				watcher->Recursive = recursive;
 			}
 			else
 			{
-				const fs::path p = fs::u8path(path);
+				const fs::path p = detail::PathOf(path);
 				const auto name = p.filename().u8string();
 				const auto parent = p.parent_path().generic_u8string();
 				watcher->Only = std::string(name.begin(), name.end());
 				watcher->Base = std::string(parent.begin(), parent.end());
-				watcher->Dir = watcher->Base.empty() ? fs::path(".") : fs::u8path(watcher->Base);
+				watcher->Dir = watcher->Base.empty() ? fs::path(".") : detail::PathOf(watcher->Base);
 				watcher->Recursive = false;
 			}
 			std::string why;

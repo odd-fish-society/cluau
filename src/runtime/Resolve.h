@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cluau::runtime::detail {
@@ -20,6 +21,12 @@ namespace cluau::runtime::detail {
 	// `/init.luau` are tried. `looked` gets the bases tried (for an error).
 	std::filesystem::path ResolveRequire(const std::string& name, const std::filesystem::path& fromDir, const std::filesystem::path& mainDir,
 		const std::vector<std::filesystem::path>& searchDirs, std::vector<std::filesystem::path>* looked = nullptr);
+
+	// The path a UTF-8 text names, and a path's text as UTF-8: the same in
+	// C++17 and C++20 (where `u8path` is deprecated and `u8string` returns
+	// std::u8string).
+	std::filesystem::path PathOf(std::string_view utf8);
+	std::string Utf8Text(const std::filesystem::path& path);
 
 	// A path's text with `/` separators on every platform.
 	std::string PathText(const std::filesystem::path& path);

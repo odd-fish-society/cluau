@@ -523,7 +523,7 @@ return m :: {
 			return options;
 		}
 
-		bool IsCluau(const std::string& name) { return !StartsWith(name, "@") && !detail::IsLuauFile(fs::u8path(name)); }
+		bool IsCluau(const std::string& name) { return !StartsWith(name, "@") && !detail::IsLuauFile(detail::PathOf(name)); }
 
 		// A union of string singletons (`"md5" | "sha1" | ...`, optional or not).
 		bool NamesOnly(Luau::TypeId type)
@@ -597,7 +597,7 @@ return m :: {
 			{
 				if (auto buffer = Buffers.find(name); buffer != Buffers.end())
 					return buffer->second;
-				return ReadFile(fs::u8path(name));
+				return ReadFile(detail::PathOf(name));
 			}
 
 			std::optional<Luau::SourceCode> readSource(const Luau::ModuleName& name) override
@@ -693,7 +693,7 @@ return m :: {
 				const std::string root = RootOf.count(from) ? RootOf[from] : from;
 				const fs::path mainDir = MainDirs.count(root) ? MainDirs[root] : StartDir;
 				std::vector<fs::path> looked;
-				const fs::path found = detail::ResolveRequire(request, fs::u8path(from).parent_path(), mainDir, SearchDirs, &looked);
+				const fs::path found = detail::ResolveRequire(request, detail::PathOf(from).parent_path(), mainDir, SearchDirs, &looked);
 				if (found.empty())
 				{
 					std::string tried;
@@ -714,7 +714,7 @@ return m :: {
 			{
 				if (StartsWith(name, "@"))
 					return name;
-				const fs::path rel = fs::u8path(name).lexically_relative(StartDir);
+				const fs::path rel = detail::PathOf(name).lexically_relative(StartDir);
 				if (!rel.empty() && *rel.begin() != "..")
 					return detail::PathText(rel);
 				return name;
@@ -869,7 +869,7 @@ return m :: {
 		std::error_code ec;
 		m->Files.StartDir = fs::current_path(ec);
 		for (const std::string& dir : m->Options.SearchPath)
-			m->Files.SearchDirs.push_back(m->Files.StartDir / fs::u8path(dir));
+			m->Files.SearchDirs.push_back(m->Files.StartDir / detail::PathOf(dir));
 		m->Files.HostTypes = &m->Options.Modules;
 		m->Files.HostSources = &m->Options.ModuleSources;
 		m->Modes.Modules = &m->Files;
@@ -909,7 +909,7 @@ return m :: {
 	std::string detail::Analysis::AddRoot(const fs::path& file)
 	{
 		const std::string name = detail::ModuleKey(file);
-		m->Files.MainDirs[name] = fs::u8path(name).parent_path();
+		m->Files.MainDirs[name] = detail::PathOf(name).parent_path();
 		m->Files.RootOf[name] = name;
 		return name;
 	}
@@ -1138,7 +1138,7 @@ return m :: {
 		std::vector<std::string> roots;
 		for (const std::string& path : paths)
 		{
-			const fs::path file = start / fs::u8path(path);
+			const fs::path file = start / detail::PathOf(path);
 			if (!fs::is_regular_file(file, ec))
 			{
 				out.push_back({ path, {}, "Missing", "cannot read the file", false });

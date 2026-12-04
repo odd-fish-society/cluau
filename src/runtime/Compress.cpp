@@ -5,6 +5,7 @@
 // string of the bytes.
 
 #include "Std.h"
+#include "Resolve.h"
 
 #include "lua.h"
 #include "lualib.h"
@@ -263,9 +264,9 @@ namespace cluau::runtime::detail {
 		bool ReadFile(const std::string& path, std::string& out)
 		{
 			std::error_code ec;
-			if (fs::is_directory(fs::u8path(path), ec))
+			if (fs::is_directory(detail::PathOf(path), ec))
 				return false;
-			std::ifstream in(fs::u8path(path), std::ios::binary);
+			std::ifstream in(detail::PathOf(path), std::ios::binary);
 			if (!in)
 				return false;
 			std::stringstream buffer;
@@ -424,7 +425,7 @@ namespace cluau::runtime::detail {
 		int ZipOpen(lua_State* L)
 		{
 			const std::string path = PathArg(L, 1, "zip.open");
-			const fs::path file = fs::u8path(path);
+			const fs::path file = detail::PathOf(path);
 			std::error_code ec;
 			const bool regular = fs::is_regular_file(file, ec);
 			const uintmax_t size = regular ? fs::file_size(file, ec) : 0;
@@ -523,7 +524,7 @@ namespace cluau::runtime::detail {
 				return false;
 			if (name.size() >= 2 && name[1] == ':')
 				return false;
-			const fs::path relative = fs::u8path(name).lexically_normal();
+			const fs::path relative = detail::PathOf(name).lexically_normal();
 			return !(relative.is_absolute() || relative.has_root_name() || relative.has_root_directory() ||
 				(!relative.empty() && *relative.begin() == ".."));
 		}
@@ -576,7 +577,7 @@ namespace cluau::runtime::detail {
 		int ArchiveExtract(lua_State* L)
 		{
 			Archive& a = CheckArchive(L, "archive:extract");
-			const fs::path root = fs::u8path(PathArg(L, 2, "archive:extract"));
+			const fs::path root = detail::PathOf(PathArg(L, 2, "archive:extract"));
 			std::error_code ec;
 			fs::create_directories(root, ec);
 			const mz_uint n = mz_zip_reader_get_num_files(&a.Zip);
@@ -587,7 +588,7 @@ namespace cluau::runtime::detail {
 				if (!mz_zip_reader_file_stat(&a.Zip, i, &stat))
 					continue;
 				const std::string& name = a.Names[i];
-				const fs::path relative = fs::u8path(name).lexically_normal();
+				const fs::path relative = detail::PathOf(name).lexically_normal();
 				if (const char* why = Refused(name))
 					luaL_error(L, "archive:extract: '%s' %s: nothing more extracted", name.c_str(), why);
 				const fs::path target = root / relative;
@@ -686,7 +687,7 @@ namespace cluau::runtime::detail {
 			if (const char* why = Refused(name))
 				luaL_error(L, "%s: '%s' is not a name for an entry: it %s", fn, name.c_str(), why);
 			// Names that extract would write to one file are one name.
-			const auto normal = fs::u8path(name).lexically_normal().generic_u8string();
+			const auto normal = detail::PathOf(name).lexically_normal().generic_u8string();
 			const std::string key(normal.begin(), normal.end());
 			if (w.Names.count(key))
 				luaL_error(L, "%s: the archive has an entry '%s' already", fn, name.c_str());
@@ -746,7 +747,7 @@ namespace cluau::runtime::detail {
 				lua_pushlstring(L, archive.data(), archive.size());
 				return 1;
 			}
-			if (!WriteFile(fs::u8path(w.Path), archive))
+			if (!WriteFile(detail::PathOf(w.Path), archive))
 				luaL_error(L, "writer:finish: cannot write '%s'", w.Path.c_str());
 			return 0;
 		}

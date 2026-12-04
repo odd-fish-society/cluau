@@ -27,7 +27,7 @@ namespace cluau::runtime::detail {
 
 		std::string NameOf(const Luau::AstName& name) { return name.value ? std::string(name.value) : std::string(); }
 
-		bool IsCluauPath(const std::string& name) { return !name.empty() && name[0] != '@' && !IsLuauFile(fs::u8path(name)); }
+		bool IsCluauPath(const std::string& name) { return !name.empty() && name[0] != '@' && !IsLuauFile(detail::PathOf(name)); }
 
 		std::string LineOf(const SourceText& text, int line) { return std::string(text.Line(line)); }
 
@@ -419,12 +419,12 @@ namespace cluau::runtime::detail {
 		return m_SourcesByPath[path] = SourceOf(Name(path));
 	}
 
-	std::string LanguageService::Name(const std::string& path) const { return ModuleKey(fs::u8path(path)); }
+	std::string LanguageService::Name(const std::string& path) const { return ModuleKey(detail::PathOf(path)); }
 
 	void LanguageService::Open(const std::string& path, std::string text)
 	{
 		ForgetTexts();
-		const std::string name = m_Analysis.AddRoot(fs::u8path(path));
+		const std::string name = m_Analysis.AddRoot(detail::PathOf(path));
 		m_Open[name] = path;
 		m_Analysis.SetBuffer(name, std::move(text));
 	}
@@ -540,7 +540,7 @@ namespace cluau::runtime::detail {
 				const size_t slash = typed.rfind('/');
 				const std::string folder = typed.substr(0, slash + 1);
 				std::error_code ec;
-				const fs::path dir = fs::u8path(path).parent_path() / fs::u8path(folder);
+				const fs::path dir = detail::PathOf(path).parent_path() / detail::PathOf(folder);
 				std::vector<std::string> found;
 				for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
 				{
@@ -552,7 +552,7 @@ namespace cluau::runtime::detail {
 					std::error_code typeError;
 					if (it->is_directory(typeError))
 						found.push_back(folder + file + "/");
-					else if ((ext == ".cluau" || ext == ".luau") && entry != fs::u8path(path))
+					else if ((ext == ".cluau" || ext == ".luau") && entry != detail::PathOf(path))
 						found.push_back(folder + PathText(entry.stem()));
 				}
 				std::sort(found.begin(), found.end());
@@ -1088,7 +1088,7 @@ namespace cluau::runtime::detail {
 		for (const std::string& folder : m_Workspace)
 		{
 			std::error_code ec;
-			fs::recursive_directory_iterator it(fs::u8path(folder), fs::directory_options::skip_permission_denied, ec), end;
+			fs::recursive_directory_iterator it(detail::PathOf(folder), fs::directory_options::skip_permission_denied, ec), end;
 			for (; !ec && it != end && out.size() < 5000; it.increment(ec))
 			{
 				const fs::path& p = it->path();
@@ -1275,7 +1275,7 @@ namespace cluau::runtime::detail {
 			// A file nothing has required yet is checked as a script.
 			const std::vector<std::string>& known = m_Analysis.UserModules();
 			if (!m_Open.count(module) && std::find(known.begin(), known.end(), module) == known.end())
-				m_Analysis.AddRoot(fs::u8path(file));
+				m_Analysis.AddRoot(detail::PathOf(file));
 			if (!Prepare(module))
 				continue;
 			const Luau::SourceModule* other = m_Analysis.Frontend().getSourceModule(module);
@@ -1419,7 +1419,7 @@ namespace cluau::runtime::detail {
 			const std::string module = Name(file);
 			const std::vector<std::string>& known = m_Analysis.UserModules();
 			if (!m_Open.count(module) && std::find(known.begin(), known.end(), module) == known.end())
-				m_Analysis.AddRoot(fs::u8path(file));
+				m_Analysis.AddRoot(detail::PathOf(file));
 			for (const DocumentSymbol& symbol : DocumentSymbols(file))
 			{
 				if (Matches(symbol.Name, query))
@@ -1853,7 +1853,7 @@ namespace cluau::runtime::detail {
 		CallItem item;
 		item.Name = lineText.substr((size_t)declaration.At.Begin.Col, (size_t)(end - declaration.At.Begin.Col));
 		item.At = { PathOf(module), { declaration.At.Begin, { declaration.At.Begin.Line, end } } };
-		item.Detail = fs::u8path(module).filename().u8string();
+		item.Detail = detail::Utf8Text(detail::PathOf(module).filename());
 		if (const TranslateResult* t = m_Analysis.Translation(module))
 			for (const ClassInfo& c : t->Classes)
 				for (const ClassMethod& m : c.Methods)
@@ -1900,7 +1900,7 @@ namespace cluau::runtime::detail {
 		CallItem top;
 		top.Name = "(top level)";
 		top.Kind = SymbolKind::Function;
-		top.Detail = fs::u8path(module).filename().u8string();
+		top.Detail = detail::Utf8Text(detail::PathOf(module).filename());
 		top.At = { file, { { 0, 0 }, { 0, 0 } } };
 		if (!source || !text)
 			return top;

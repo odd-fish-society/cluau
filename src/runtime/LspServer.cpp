@@ -1,4 +1,5 @@
 #include "LspServer.h"
+#include "Resolve.h"
 
 #include <algorithm>
 #include <cctype>
@@ -78,7 +79,7 @@ namespace cluau::runtime::detail {
 
 	bool LspServer::Readable(const std::string& path) const
 	{
-		const std::string ext = std::filesystem::u8path(path).extension().u8string();
+		const std::string ext = detail::Utf8Text(detail::PathOf(path).extension());
 		return ext == ".cluau" || ext == ".luau" || ext == ".lua" || m_Cluau.count(path) > 0;
 	}
 

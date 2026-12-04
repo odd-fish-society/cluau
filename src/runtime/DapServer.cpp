@@ -1,4 +1,5 @@
 #include "DapServer.h"
+#include "Resolve.h"
 #include "Std.h"
 
 #include "lua.h"
@@ -268,14 +269,14 @@ namespace cluau::runtime::detail {
 		}
 		m_Cwd = args["cwd"].String();
 		std::error_code ec;
-		if (!m_Cwd.empty() && !fs::is_directory(fs::u8path(m_Cwd), ec))
+		if (!m_Cwd.empty() && !fs::is_directory(detail::PathOf(m_Cwd), ec))
 		{
 			Respond(request, false, Json::Object(), "the launch configuration's cwd is not a directory: " + m_Cwd);
 			return;
 		}
-		fs::path program = fs::u8path(m_Program);
+		fs::path program = detail::PathOf(m_Program);
 		if (program.is_relative() && !m_Cwd.empty())
-			program = fs::u8path(m_Cwd) / program;
+			program = detail::PathOf(m_Cwd) / program;
 		if (!fs::is_regular_file(program, ec))
 		{
 			Respond(request, false, Json::Object(), "the program is not a file: " + m_Program);
@@ -283,7 +284,7 @@ namespace cluau::runtime::detail {
 		}
 		m_Program = Debugger::Canonical(Utf8(program));
 		if (m_Cwd.empty())
-			m_Cwd = Utf8(fs::u8path(m_Program).parent_path());
+			m_Cwd = Utf8(detail::PathOf(m_Program).parent_path());
 		m_Args.clear();
 		for (const Json& arg : args["args"].Items())
 			m_Args.push_back(arg.String());
@@ -302,7 +303,7 @@ namespace cluau::runtime::detail {
 	{
 		std::error_code ec;
 		if (!m_Cwd.empty())
-			fs::current_path(fs::u8path(m_Cwd), ec);
+			fs::current_path(detail::PathOf(m_Cwd), ec);
 		Options options = m_Base;
 		options.Args = m_Args;
 		options.Native = false;
@@ -349,7 +350,7 @@ namespace cluau::runtime::detail {
 
 		// Named as a run from its directory names it, when it is under it.
 		std::string name = m_Program;
-		const fs::path rel = fs::u8path(m_Program).lexically_relative(fs::current_path(ec));
+		const fs::path rel = detail::PathOf(m_Program).lexically_relative(fs::current_path(ec));
 		if (!ec && !rel.empty() && *rel.begin() != "..")
 			name = Utf8(rel);
 		int code = 0;

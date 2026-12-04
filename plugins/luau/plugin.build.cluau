@@ -79,6 +79,9 @@ c_library "luau_vm" {
 // (isocline.c here).
 c_library "isocline" {
     sources = { "isocline.c" },
+    // POSIX's lstat and the S_IF* modes: GNU C, whatever the including
+    // workspace's C standard.
+    c_std = "gnu11",
     includes = { lu .. "extern/isocline" },
     public_includes = { lu .. "extern/isocline/include" },
     flags = flags.library_flags,
