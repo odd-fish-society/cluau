@@ -1,3 +1,9 @@
+---
+title: Scripting
+section: guide
+order: 1
+---
+
 # Scripting with cluau
 
 The `cluau` tool runs cluau as a scripting language, the way `python` runs

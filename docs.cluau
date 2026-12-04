@@ -1,0 +1,94 @@
+// cluau's documentation, built with Lantern (github.com/odd-fish-society/lantern):
+//
+//     lantern check --set cluau=<cluau binary>            the gate: links, pages, coverage
+//     lantern render --set cluau=<cluau binary> --serve   the site, at http://127.0.0.1:8040/
+//
+// The manual is docs/manual/ (the syntax, the scripting guide); the API pages
+// come from the embedding headers (include/cluau/), the standard modules
+// written in cluau (src/runtime/std/) and `cluau --help` (the commands).
+
+const lantern = require("@lantern/project")
+
+const project = lantern.project("cluau", {
+	title = "cluau",
+	version = lantern.versionFrom("src/translate/Translate.cpp"),
+	intro = "C-syntax-flavoured Luau: braces, C operators, `let` / `const`, classes and more, translated to standard Luau before Luau's type checker and compiler run, every translated line on its line. It is also a scripting language of its own, with a REPL and a standard library.",
+})
+
+project:sections({
+	{ id = "guide", title = "Guide" },
+})
+project:pages("docs/manual/**/*.md")
+
+project:cpp({ headers = "include/cluau/*.h", plain = true })
+// The `_`-prefixed modules implement commands (cluau init, cluau upgrade),
+// not a module a script requires.
+project:modules({
+	files = "src/runtime/std/[a-z]*.cluau",
+	plain = true,
+	name = function(path: string): string {
+		return "@std/" .. (string.match(path, "([^/]+)%.cluau$") :: string)
+	},
+})
+// The commands and their options, read from `cluau --help`: its usage block
+// lists each form as `cluau <command> <arguments>` (several commands on a
+// line separated by " | "), its description on the same line or the lines
+// under it. A form without a command word is `cluau run`.
+project:producer("commands", function(): { lantern.Entry } {
+	const process = require("@std/process")
+	const out: { lantern.Entry } = {}
+	const ok, result = pcall(process.run, { lantern.var("cluau", "cluau"), "--help" }, { stderr = "merge" })
+	if (!ok) {
+		return out
+	}
+	const help = (result :: any).output :: string // allow-any: process.run's result
+	type Form = { name: string, args: string, brief: string }
+	const forms: { Form } = {}
+	let current: { Form } = {} // the last form line's commands, which its description lines describe
+	for (line in string.gmatch(help, "([^\n]*)\n")) {
+		if (line == "") {
+			break // the usage block ends
+		}
+		const form = string.match(line, "^usage: cluau (.*)$") or string.match(line, "^       cluau (.*)$")
+		if (form != nil) {
+			const text, brief = string.match(form :: string, "^(.-)  +(%S.*)$")
+			const usage = if (text != nil) text :: string else form :: string
+			current = {}
+			for (alternative in string.gmatch(usage .. " | ", "(.-) | ")) {
+				const word = string.match(alternative, "^(%l[%w%-]*)")
+				const name = if (word != nil) word :: string else "run"
+				const args = if (word != nil) string.sub(alternative, #(word :: string) + 1) else " " .. alternative
+				const f: Form = { name = name, args = args, brief = if (brief != nil) brief :: string else "" }
+				table.insert(forms, f)
+				table.insert(current, f)
+			}
+		} else if (string.match(line, "^%s%s%s%s%s%s%s%s%s%s") != nil) {
+			// A description's line under its form (every alternative of it).
+			const text = (string.match(line, "^%s*(.-)%s*$") :: string)
+			for (_, f in ipairs(current)) {
+				f.brief = if (f.brief == "") text else `{f.brief} {text}`
+			}
+		}
+	}
+	const seen: { [string]: boolean } = {}
+	for (_, f in ipairs(forms)) {
+		const full = `cluau {f.name}`
+		if (!seen[full]) {
+			seen[full] = true
+			table.insert(out, {
+				id = `command:{full}`, kind = "command", name = full, signature = `cluau {f.name}{f.args}`,
+				brief = if (f.brief != "") lantern.firstSentence(f.brief) else nil, plugin = "cluau",
+			})
+		}
+		for (flag in string.gmatch(f.args, "(%-%-?[%a][%w%-]*)")) {
+			const id = `option:{full}.{flag}`
+			if (!seen[id]) {
+				seen[id] = true
+				table.insert(out, { id = id, kind = "option", name = `{full}.{flag}`, signature = flag, plugin = "cluau" })
+			}
+		}
+	}
+	return out
+})
+
+project:coverage({ baseline = "docs/coverage.baseline.txt" })

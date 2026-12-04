@@ -2,6 +2,14 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## Unreleased
+
+- The docs are built with Lantern (`docs.cluau`): the syntax and the
+  scripting guide (now `docs/manual/`), the embedding headers, the standard
+  modules written in cluau and `cluau --help`'s commands. CI runs `lantern
+  check`, and each release attaches the docs database and publishes the
+  site to GitHub Pages.
+
 ## 0.36.2: the runtime builds as C++20 too
 
 - The runtime builds as C++20 as well as C++17: every UTF-8 path goes

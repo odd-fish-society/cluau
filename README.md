@@ -60,8 +60,8 @@ for (_, file in fs.walk(process.args[1] or ".")) {
 }
 ```
 
-- [`docs/syntax.md`](docs/syntax.md) is the language reference.
-- [`docs/scripting.md`](docs/scripting.md) is the scripting guide: running
+- [`docs/manual/syntax.md`](docs/manual/syntax.md) is the language reference.
+- [`docs/manual/scripting.md`](docs/manual/scripting.md) is the scripting guide: running
   and checking scripts, the REPL, classes in scripts, modules and the
   standard library.
 - `cluau_translator` (the translator, `include/cluau/cluau.h`, and the

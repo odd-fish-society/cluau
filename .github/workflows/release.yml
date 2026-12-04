@@ -156,7 +156,7 @@ jobs:
           mkdir -p "$dir"
           cp "build/${{ matrix.exe }}" "$dir/"
           cp LICENSE THIRD_PARTY_NOTICES.md README.md "$dir/"
-          cp docs/syntax.md docs/scripting.md "$dir/"
+          cp docs/manual/syntax.md docs/manual/scripting.md "$dir/"
           if [ "${{ runner.os }}" = "Windows" ]; then
             7z a "$dir.zip" "$dir" > /dev/null
           else
@@ -581,8 +581,50 @@ jobs:
           cp "$RUNNER_TEMP/cluau-$TAG-linux-x86_64/cluau" "$RUNNER_TEMP/check/bin/"
           CLUAU_DOWNLOAD_URL="$PWD/dist" "$RUNNER_TEMP/check/bin/cluau" upgrade --version "$TAG"
 
+  # The docs (Lantern): the gate, the database (attached to the release)
+  # and the site (published to GitHub Pages, versioned and as latest).
+  docs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ env.REF }}
+
+      - uses: odd-fish-society/kiln/.github/actions/setup-kiln@52899fce4a08cb1cab6cf23c34d4aeeaf832ff9a # v0.7.0
+        with:
+          version: 0.7.0
+          sha256: 9c282ec691867c42c5bff35554de937fcb7074484321d6a3529eeb81d02df6ac
+
+      - name: Build
+        run: kiln build cluau -j "$(nproc)" --progress plain
+
+      - uses: odd-fish-society/lantern/.github/actions/setup-lantern@v0.1.0
+        with:
+          version: 0.1.0
+
+      - name: Docs
+        run: |
+          mkdir -p docs-dist
+          lantern check --set cluau=./.kiln/out/linux-release/bin/cluau
+          lantern build --set cluau=./.kiln/out/linux-release/bin/cluau --out "docs-dist/cluau-$TAG.docs.json"
+          lantern render --set cluau=./.kiln/out/linux-release/bin/cluau --out site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs
+          path: docs-dist/*.docs.json
+
+      - if: github.event_name == 'push' || inputs.publish
+        uses: odd-fish-society/lantern/.github/actions/publish-site@v0.1.0
+        with:
+          site: site
+          version: ${{ env.TAG }}
+
   release:
-    needs: [build, configurations, packages, installers, vscode, signed]
+    needs: [build, configurations, packages, installers, vscode, signed, docs]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-26.04
     timeout-minutes: 15

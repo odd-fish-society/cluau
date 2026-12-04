@@ -141,14 +141,14 @@ function Words(text: string): string {
 // mode) type-checks too, and one that says what it prints (a comment after
 // each print) prints that when it runs, unless it needs the network.
 suite:step("docs-examples", {
-	doc = "Translates every cluau example in README.md, docs/syntax.md and docs/scripting.md, checks the scripts, and runs those that show their output.",
+	doc = "Translates every cluau example in README.md, docs/manual/syntax.md and docs/manual/scripting.md, checks the scripts, and runs those that show their output.",
 	needs = { "build:release" },
 	timeout = 120,
 	budget = 5,
 	paths = { "docs/**", "src/**", "README.md" },
 	run = function(ctx: Context) {
 		const cluau = host.join(ctx.root, BinDir("release"), "cluau")
-		const text = host.read(host.join(ctx.root, "docs", "syntax.md")) or ""
+		const text = host.read(host.join(ctx.root, "docs", "manual", "syntax.md")) or ""
 		let index = 0
 		for (_, block in CodeBlocks(text)) {
 			index += 1
@@ -162,7 +162,7 @@ suite:step("docs-examples", {
 			}
 		}
 		if (index == 0) {
-			ctx:fail("found no cluau example in docs/syntax.md")
+			ctx:fail("found no cluau example in docs/manual/syntax.md")
 		}
 		// The README's: a class (as a host's class file is) and a script.
 		const readme = host.read(host.join(ctx.root, "README.md")) or ""
@@ -178,7 +178,7 @@ suite:step("docs-examples", {
 		}
 		// The scripting guide's blocks are scripts, except its transcripts
 		// (a prompt session, a command and its output, an error's output).
-		const scripting = host.read(host.join(ctx.root, "docs", "scripting.md")) or ""
+		const scripting = host.read(host.join(ctx.root, "docs", "manual", "scripting.md")) or ""
 		const blocks = CodeBlocks(scripting)
 		let scripts = 0
 		let ran = 0
@@ -214,16 +214,16 @@ suite:step("docs-examples", {
 						table.insert(expected, Words(line))
 					}
 					if (code != 0 || table.concat(got, "\n") != table.concat(expected, "\n")) {
-						ctx:fail(`scripting-example-{scripts}.cluau (exit status {code}) printed\n{output}\nnot what docs/scripting.md shows:\n{table.concat(promised, "\n")}`)
+						ctx:fail(`scripting-example-{scripts}.cluau (exit status {code}) printed\n{output}\nnot what docs/manual/scripting.md shows:\n{table.concat(promised, "\n")}`)
 					}
 				}
 			}
 		}
 		if (scripts == 0) {
-			ctx:fail("found no script in docs/scripting.md")
+			ctx:fail("found no script in docs/manual/scripting.md")
 		}
 		if (ran == 0) {
-			ctx:fail("found no script in docs/scripting.md that shows its output")
+			ctx:fail("found no script in docs/manual/scripting.md that shows its output")
 		}
 		ctx:log(`ran {ran} of the scripting guide's scripts and compared their output\n`)
 	},

@@ -857,7 +857,7 @@ namespace cluau {
 				else if ((w == "break" || w == "continue") && IsStatementStart(i) && !IsKeywordUseAsName(i))
 					Jump(i);
 				else if (w == "then" || w == "end" || w == "elseif" || w == "repeat" || w == "until")
-					Error(t, "cluau uses braces for blocks: '" + std::string(w) + "' is Luau syntax (see docs/syntax.md)");
+					Error(t, "cluau uses braces for blocks: '" + std::string(w) + "' is Luau syntax (see docs/manual/syntax.md)");
 			}
 
 			// `await value` in a script: the value (a task) is waited for. Not

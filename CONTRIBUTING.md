@@ -93,7 +93,7 @@ The translator rewrites cluau into Luau without moving code to another line, so 
 error's line number is the line in the cluau file. A change to the translator must keep
 that; the tests compare positions.
 
-`docs/syntax.md` and `docs/scripting.md` describe how the language and the standard
+`docs/manual/syntax.md` and `docs/manual/scripting.md` describe how the language and the standard
 library behave, and a change in behaviour updates them in the same pull request. The
 examples in them are run by `hamr run`, so they have to work.
 

@@ -1,0 +1,150 @@
+# The ids still without a user doc (a brief: its first sentence).
+# Shrink-only: `lantern check --prune` removes the rows that are documented or gone;
+# nothing adds a row - a new id is documented when it lands.
+command:cluau add
+command:cluau convert
+command:cluau init
+command:cluau remove
+command:cluau translate
+export:@std/log.debug
+export:@std/log.enabled
+export:@std/log.error
+export:@std/log.info
+export:@std/log.warn
+export:@std/semver.greaterThan
+export:@std/semver.isValid
+export:@std/semver.lessThan
+export:@std/semver.maxSatisfying
+export:@std/semver.minSatisfying
+export:@std/semver.satisfies
+export:@std/semver.sort
+export:@std/server.router
+export:@std/tar.fromString
+export:@std/test.notEqual
+export:@std/uuid.MAX
+export:@std/uuid.NIL
+export:@std/uuid.isValid
+export:@std/yaml.array
+export:@std/yaml.null
+export:@std/yaml.object
+function:cluau::Convert
+function:cluau::Format
+function:cluau::IsCluauPath
+function:cluau::Translate
+member:cluau::ClassField.Name
+member:cluau::ClassHeader.TableInit
+member:cluau::ClassInfo.BodyBeginLine
+member:cluau::ClassInfo.Fields
+member:cluau::ClassInfo.Methods
+member:cluau::ClassInfo.Name
+member:cluau::ClassInfo.Signals
+member:cluau::ClassMembers.Methods
+member:cluau::ClassMembers::Method.Name
+member:cluau::ClassMethod.BodyBeginLine
+member:cluau::ClassMethod.BodyEndLine
+member:cluau::ClassMethod.Name
+member:cluau::ClassSignal.Name
+member:cluau::ConvertResult.Cluau
+member:cluau::Diagnostic.At
+member:cluau::Diagnostic.Message
+member:cluau::Diagnostic.Warning
+member:cluau::Exemption.Line
+member:cluau::Exemption.Reason
+member:cluau::FormatResult.Changed
+member:cluau::Position.Col
+member:cluau::Position.Line
+member:cluau::Range.Begin
+member:cluau::Range.End
+member:cluau::SourceMap::Segment.Anchors
+member:cluau::SourceMap::Segment.Line
+member:cluau::TranslateResult.Exemptions
+member:cluau::TranslateResult.Luau
+member:cluau::TranslateResult.Map
+member:cluau::check::Finding.Message
+member:cluau::check::Finding.Warning
+member:cluau::runtime::CheckFinding.Message
+member:cluau::runtime::CheckFinding.Warning
+member:cluau::runtime::Options.ProfileFolded
+member:cluau::runtime::Options.ProfileTop
+member:cluau::runtime::Runtime::TestCounts.Failed
+member:cluau::runtime::Runtime::TestCounts.Passed
+member:cluau::runtime::Runtime::TestCounts.Skipped
+method:cluau::ConvertResult.HasErrors
+method:cluau::FormatResult.HasErrors
+method:cluau::Position.operator<
+method:cluau::Position.operator==
+method:cluau::SourceMap.AddAnchor
+method:cluau::SourceMap.AddSegment
+method:cluau::TranslateResult.HasErrors
+method:cluau::runtime::Runtime.RunTest
+method:cluau::runtime::Runtime.Runtime
+method:cluau::runtime::Runtime.~Runtime
+option:cluau add.--name
+option:cluau check.--lint
+option:cluau check.--loose
+option:cluau check.--module
+option:cluau convert.--verify
+option:cluau fmt.--check
+option:cluau fmt.--indent
+option:cluau lsp.--module
+option:cluau profile.--folded
+option:cluau profile.--top
+option:cluau run.--no-native
+option:cluau run.--sandbox
+option:cluau run.--version
+option:cluau run.-e
+option:cluau run.-i
+option:cluau test.--coverage
+option:cluau test.--lcov
+option:cluau test.-k
+option:cluau translate.--manifest
+option:cluau translate.--script
+option:cluau upgrade.--check
+option:cluau upgrade.--version
+type:@std/args.FlagOptions
+type:@std/args.ParserSettings
+type:@std/args.PositionalOptions
+type:@std/collections.Count
+type:@std/collections.SortOptions
+type:@std/csv.Field
+type:@std/csv.Options
+type:@std/log.Fields
+type:@std/log.Format
+type:@std/log.Level
+type:@std/log.Logger
+type:@std/log.LoggerOptions
+type:@std/log.Options
+type:@std/log.Output
+type:@std/semver.Comparator
+type:@std/semver.Operator
+type:@std/semver.Release
+type:@std/semver.SortOptions
+type:@std/semver.Version
+type:@std/server.Handler
+type:@std/server.Options
+type:@std/server.Request
+type:@std/server.Response
+type:@std/tar.Entry
+type:@std/toml.Options
+type:@std/url.Url
+type:@std/websocket.ConnectOptions
+type:@std/websocket.Kind
+type:@std/websocket.Message
+type:@std/yaml.Options
+type:cluau::ClassField
+type:cluau::ClassInfo
+type:cluau::ClassMembers::Method
+type:cluau::ClassMethod
+type:cluau::ConvertResult
+type:cluau::Diagnostic
+type:cluau::FormatOptions
+type:cluau::FormatResult
+type:cluau::Position
+type:cluau::Range
+type:cluau::TranslateOptions
+type:cluau::TranslateResult
+type:cluau::check::Finding
+type:cluau::runtime::CheckFinding
+type:cluau::runtime::CheckOptions
+type:cluau::runtime::Options
+type:cluau::runtime::Runtime

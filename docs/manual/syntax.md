@@ -1,3 +1,9 @@
+---
+title: Syntax
+section: guide
+order: 0
+---
+
 # cluau syntax
 
 cluau is **C-syntax-flavoured Luau**: braces and C operators on top of

@@ -6,3 +6,4 @@
 !/build/*.cluau
 .hamr/
 __pycache__/
+/site/

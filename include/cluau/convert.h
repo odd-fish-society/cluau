@@ -1,6 +1,6 @@
 #pragma once
 
-// cluau convert - standard Luau to cluau (docs/syntax.md "Converting").
+// cluau convert - standard Luau to cluau (docs/manual/syntax.md "Converting").
 // The conversion is syntactic and keeps every line on its line: block words
 // become braces (`if c then` -> `if (c) {`, `end` -> `}`, `repeat ... until c`
 // -> `do { ... } while (!(c));`), `local` becomes `let`, the operators and

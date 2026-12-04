@@ -1,7 +1,7 @@
 #pragma once
 
 // cluau_check - cluau's strict rules, run over Luau's analysis of a
-// translated module (docs/syntax.md "Strict typing"): no `any` unless the
+// translated module (docs/manual/syntax.md "Strict typing"): no `any` unless the
 // line carries an `allow-any` exemption, parameters annotated unless their
 // type comes from context, functions that return a value annotate their
 // return type, `const` locals never assigned again, and an exemption that

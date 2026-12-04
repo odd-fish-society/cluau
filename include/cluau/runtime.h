@@ -4,7 +4,7 @@
 // script.py` runs Python: a .cluau file is translated (script mode), compiled
 // and run on Luau's VM, with `require` for .cluau / .luau modules and the
 // standard modules (`@std/fs`, `@std/path`, `@std/process`, `@std/io`,
-// `@std/json` and the others docs/scripting.md lists). The translator (cluau.h) does not need it; the runtime builds
+// `@std/json` and the others docs/manual/scripting.md lists). The translator (cluau.h) does not need it; the runtime builds
 // against Luau's VM and compiler.
 //
 // Errors are reported as `file:line: message` with a stack backtrace; the
@@ -179,7 +179,7 @@ namespace cluau::runtime {
 	// Type-checks scripts without running them: each file and every module
 	// it requires (resolved as `require` resolves them at run time), in
 	// Luau's strict mode for .cluau files, with the standard modules' and
-	// the runtime globals' types, and cluau's strict rules (docs/syntax.md
+	// the runtime globals' types, and cluau's strict rules (docs/manual/syntax.md
 	// "Strict typing"). A .luau module is checked in its own mode
 	// (nonstrict unless it says `--!strict`). The findings are sorted by
 	// file and position.
