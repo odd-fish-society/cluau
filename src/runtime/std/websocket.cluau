@@ -4,12 +4,14 @@
 // pings are answered, and closing is the protocol's handshake. Each wait
 // waits on its own in a task.
 //
-//   const websocket = require("@std/websocket")
-//   const ws = websocket.connect("wss://echo.example.org/chat")
-//   ws:send("hello")
-//   const reply = ws:receive()
-//   if (reply != nil) { print(reply.data) }
-//   ws:close()
+// ```cluau
+// const websocket = require("@std/websocket")
+// const ws = websocket.connect("wss://echo.example.org/chat")
+// ws:send("hello")
+// const reply = ws:receive()
+// if (reply != nil) { print(reply.data) }
+// ws:close()
+// ```
 
 const net = require("@std/net")
 const encoding = require("@std/encoding")

@@ -2,11 +2,13 @@
 // (names with values), written as one line: text for people to read, or
 // JSON lines for programs.
 //
-//   const log = require("@std/log")
-//   log.info("started", { port = 8080 })   // 2026-11-26T21:00:00.123Z INFO  started port=8080
-//   const db = log.logger("db"):with({ file = "app.db" })
-//   db:warn("slow query", { ms = 812 })     // ... WARN  [db] slow query file=app.db ms=812
-//   log.configure({ level = "debug", format = "json" })
+// ```cluau
+// const log = require("@std/log")
+// log.info("started", { port = 8080 })   // 2026-11-26T21:00:00.123Z INFO  started port=8080
+// const db = log.logger("db"):with({ file = "app.db" })
+// db:warn("slow query", { ms = 812 })     // ... WARN  [db] slow query file=app.db ms=812
+// log.configure({ level = "debug", format = "json" })
+// ```
 //
 // Records go to standard error. The level is "info" unless CLUAU_LOG names
 // another when the module loads; a level given to configure wins over it.

@@ -2,10 +2,12 @@
 // connection is a task of its own (several requests one after another on
 // it: keep-alive), and a handler answers each request.
 //
-//   const server = require("@std/server")
-//   server.serve({ port = 8080 }, function(request: server.Request): server.Answer {
-//   	return { status = 200, headers = { ["content-type"] = "text/plain" }, body = "hello" }
-//   })
+// ```cluau
+// const server = require("@std/server")
+// server.serve({ port = 8080 }, function(request: server.Request): server.Answer {
+// 	return { status = 200, headers = { ["content-type"] = "text/plain" }, body = "hello" }
+// })
+// ```
 //
 // serve returns at once: the server runs in tasks, so it goes on after the
 // script's last line (until it is closed, or Ctrl-C). A handler may answer

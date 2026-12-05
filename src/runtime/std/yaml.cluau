@@ -1,10 +1,12 @@
 // @std/yaml: YAML 1.2 documents (https://yaml.org/spec/1.2.2/) read into
 // tables and written back.
 //
-//   const yaml = require("@std/yaml")
-//   const config = yaml.decode("name: demo\nserver:\n  port: 8080\n") :: { name: string, server: { port: number } }
-//   print(config.name, config.server.port)   // demo 8080
-//   print(yaml.encode({ name = "demo", server = { port = 8080 } }))
+// ```cluau
+// const yaml = require("@std/yaml")
+// const config = yaml.decode("name: demo\nserver:\n  port: 8080\n") :: { name: string, server: { port: number } }
+// print(config.name, config.server.port)   // demo 8080
+// print(yaml.encode({ name = "demo", server = { port = 8080 } }))
+// ```
 //
 // Values are read with the 1.2 core schema: null, booleans (true and false,
 // not 1.1's yes and no), integers, floats and strings. Null is json.null,

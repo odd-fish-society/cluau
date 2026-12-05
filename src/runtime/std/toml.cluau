@@ -1,10 +1,12 @@
 // @std/toml: TOML 1.0.0 documents (https://toml.io/en/v1.0.0) read into
 // tables and written back.
 //
-//   const toml = require("@std/toml")
-//   const config = toml.decode('name = "demo"\n[server]\nport = 8080\n')
-//   print(config.name, (config.server :: { port: number }).port)   // demo 8080
-//   print(toml.encode({ name = "demo", server = { port = 8080 } }))
+// ```cluau
+// const toml = require("@std/toml")
+// const config = toml.decode('name = "demo"\n[server]\nport = 8080\n')
+// print(config.name, (config.server :: { port: number }).port)   // demo 8080
+// print(toml.encode({ name = "demo", server = { port = 8080 } }))
+// ```
 //
 // Integers and floats are both Luau numbers. An integer outside -2^53 to
 // 2^53 is an error, since a number holds integers exactly only that far.

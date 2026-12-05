@@ -2,9 +2,11 @@
 // they hold the separator, a quote or a line break, a doubled `""` for a
 // quote inside one.
 //
-//   csv.parse("name,age\nada,36\n")      // { { "name", "age" }, { "ada", "36" } }
-//   csv.records("name,age\nada,36\n")    // { { name = "ada", age = "36" } }
-//   csv.encode({ { "name", "age" }, { "ada", 36 } })
+// ```cluau
+// csv.parse("name,age\nada,36\n")      // { { "name", "age" }, { "ada", "36" } }
+// csv.records("name,age\nada,36\n")    // { { name = "ada", age = "36" } }
+// csv.encode({ { "name", "age" }, { "ada", 36 } })
+// ```
 
 export type Options = { separator: string? }
 export type Field = string | number | boolean

@@ -2,10 +2,12 @@
 // is a function run as a coroutine: it runs until it waits (task.wait, or
 // task.join on another task), and the others run meanwhile.
 //
-//   const task = require("@std/task")
-//   const a = task.spawn(function(): string { task.wait(0.2); return "a" })
-//   const b = task.delay(0.1, function(): string { return "b" })
-//   print(task.join(b), task.join(a)) // b a, after 0.2 seconds in all
+// ```cluau
+// const task = require("@std/task")
+// const a = task.spawn(function(): string { task.wait(0.2); return "a" })
+// const b = task.delay(0.1, function(): string { return "b" })
+// print(task.join(b), task.join(a)) // b a, after 0.2 seconds in all
+// ```
 //
 // The script's own code waits too: task.wait outside a task runs the other
 // tasks until the time is up. Once the script's code finishes, the tasks

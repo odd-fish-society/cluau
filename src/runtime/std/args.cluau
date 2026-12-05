@@ -2,13 +2,15 @@
 // flags, options and positional arguments a script takes, with a generated
 // --help.
 //
-//   const args = require("@std/args")
-//   const cli = args.parser({ name = "greet", description = "Says hello." })
-//   cli:flag("loud", { short = "l", help = "shout" })
-//   cli:option("times", { short = "n", help = "how many times", default = "1", number = true })
-//   cli:positional("names", { help = "who to greet", many = true })
-//   const parsed = cli:parse()        // process.args; --help prints the help and exits
-//   parsed:flag("loud"), parsed:number("times"), parsed:list("names")
+// ```cluau
+// const args = require("@std/args")
+// const cli = args.parser({ name = "greet", description = "Says hello." })
+// cli:flag("loud", { short = "l", help = "shout" })
+// cli:option("times", { short = "n", help = "how many times", default = "1", number = true })
+// cli:positional("names", { help = "who to greet", many = true })
+// const parsed = cli:parse()        // process.args; --help prints the help and exits
+// parsed:flag("loud"), parsed:number("times"), parsed:list("names")
+// ```
 
 const io = require("@std/io")
 const process = require("@std/process")

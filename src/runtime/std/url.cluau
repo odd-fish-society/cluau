@@ -1,12 +1,14 @@
 // @std/url: web addresses (RFC 3986): parsed into their parts and put back
 // together, resolved against a base, and their parts percent-encoded.
 //
-//   const url = require("@std/url")
-//   const u = url.parse("https://ada@example.com:8443/docs/a%20b?q=1#top")
-//   print(u.scheme, u.host, u.port, u.path)        // https example.com 8443 /docs/a b
-//   print(u.rawPath)                                // /docs/a%20b
-//   print(url.resolve("https://example.com/a/b", "../c?x=1"))  // https://example.com/c?x=1
-//   print(url.encodeQuery({ q = "two words", page = "2" }))   // page=2&q=two%20words
+// ```cluau
+// const url = require("@std/url")
+// const u = url.parse("https://ada@example.com:8443/docs/a%20b?q=1#top")
+// print(u.scheme, u.host, u.port, u.path)        // https example.com 8443 /docs/a b
+// print(u.rawPath)                                // /docs/a%20b
+// print(url.resolve("https://example.com/a/b", "../c?x=1"))  // https://example.com/c?x=1
+// print(url.encodeQuery({ q = "two words", page = "2" }))   // page=2&q=two%20words
+// ```
 
 export type Url = {
 	scheme: string,   // "https" ("" for a relative address)

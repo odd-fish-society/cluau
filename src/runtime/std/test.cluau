@@ -1,12 +1,14 @@
 // @std/test: test cases and assertions for `cluau test`.
 //
-//   const test = require("@std/test")
+// ```cluau
+// const test = require("@std/test")
 //
-//   test.case("adds", function() {
-//   	test.equal(1 + 1, 2)
-//   	test.equal({ x = 1, y = 2 }, { y = 2, x = 1 }) // tables compare by contents
-//   	test.raises(function() { error("boom") }, "boom")
-//   })
+// test.case("adds", function() {
+// 	test.equal(1 + 1, 2)
+// 	test.equal({ x = 1, y = 2 }, { y = 2, x = 1 }) // tables compare by contents
+// 	test.raises(function() { error("boom") }, "boom")
+// })
+// ```
 //
 // Each case runs when it is declared; a failed assertion ends that case and
 // the next one runs. `cluau test` runs every *_test.cluau file and reports.

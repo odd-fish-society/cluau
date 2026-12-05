@@ -1,11 +1,13 @@
 // @std/uuid: UUIDs (RFC 9562), made from the operating system's random
 // source, and read back.
 //
-//   const uuid = require("@std/uuid")
-//   const id = uuid.v4()                       // "0f8fad5b-d9cb-469f-a165-70867728950e"
-//   const key = uuid.v7()                      // sorts after every v7 made before it
-//   print(uuid.version(key), uuid.time(key))   // 7, and when it was made (seconds)
-//   print(uuid.parse("{0F8FAD5B-D9CB-469F-A165-70867728950E}"))  // its canonical form
+// ```cluau
+// const uuid = require("@std/uuid")
+// const id = uuid.v4()                       // "0f8fad5b-d9cb-469f-a165-70867728950e"
+// const key = uuid.v7()                      // sorts after every v7 made before it
+// print(uuid.version(key), uuid.time(key))   // 7, and when it was made (seconds)
+// print(uuid.parse("{0F8FAD5B-D9CB-469F-A165-70867728950E}"))  // its canonical form
+// ```
 //
 // A UUID is a string: 32 lowercase hex digits in groups of 8, 4, 4, 4 and
 // 12, joined by hyphens.

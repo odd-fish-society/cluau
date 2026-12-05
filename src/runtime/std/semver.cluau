@@ -2,12 +2,14 @@
 // read and written, ordered by precedence, incremented, and matched against
 // ranges in npm's grammar (https://github.com/npm/node-semver#ranges).
 //
-//   const semver = require("@std/semver")
-//   const v = semver.parse("1.4.0-beta.2+build.7")    // { major = 1, minor = 4, patch = 0, prerelease = { "beta", 2 }, build = { "build", "7" } }
-//   semver.compare("1.0.0-rc.1", "1.0.0")            // -1
-//   semver.increment("1.4.0-beta.2", "prerelease")   // "1.4.0-beta.3"
-//   semver.satisfies("1.4.2", "^1.2.0 || ~2.0.1")    // true
-//   semver.maxSatisfying({ "1.2.3", "1.9.0", "2.0.0" }, "<2")   // "1.9.0"
+// ```cluau
+// const semver = require("@std/semver")
+// const v = semver.parse("1.4.0-beta.2+build.7")    // { major = 1, minor = 4, patch = 0, prerelease = { "beta", 2 }, build = { "build", "7" } }
+// semver.compare("1.0.0-rc.1", "1.0.0")            // -1
+// semver.increment("1.4.0-beta.2", "prerelease")   // "1.4.0-beta.3"
+// semver.satisfies("1.4.2", "^1.2.0 || ~2.0.1")    // true
+// semver.maxSatisfying({ "1.2.3", "1.9.0", "2.0.0" }, "<2")   // "1.9.0"
+// ```
 //
 // The functions take a version as text or as a Version table, except
 // `format`, which takes a table, and give back text where npm does.

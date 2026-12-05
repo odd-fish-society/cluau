@@ -2,11 +2,13 @@
 // or gzip-compressed (.tar.gz, .tgz: found by their first bytes). Like
 // @std/zip: an archive is read whole, a new one built whole and written.
 //
-//   const tar = require("@std/tar")
-//   const release = tar.create("release.tar.gz")
-//   release:addFile("cluau/README.md", "README.md"):add("cluau/VERSION", "1.0\n")
-//   release:finish()
-//   tar.open("release.tar.gz"):extract("unpacked")
+// ```cluau
+// const tar = require("@std/tar")
+// const release = tar.create("release.tar.gz")
+// release:addFile("cluau/README.md", "README.md"):add("cluau/VERSION", "1.0\n")
+// release:finish()
+// tar.open("release.tar.gz"):extract("unpacked")
+// ```
 
 const fs = require("@std/fs")
 const path = require("@std/path")

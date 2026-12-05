@@ -2,12 +2,14 @@
 // grouping, slicing), and two containers: a set that keeps its members in
 // the order they were added, and a double-ended queue.
 //
-//   const collections = require("@std/collections")
-//   collections.sortBy(people, function(p: Person): number { return p.age })  // a stable sort, into a new list
-//   collections.mostCommon({ "b", "a", "b", "c", "a", "b" }, 2)       // { { item = "b", count = 3 }, { item = "a", count = 2 } }
-//   collections.chunk({ 1, 2, 3, 4, 5 }, 2)                           // { { 1, 2 }, { 3, 4 }, { 5 } }
-//   const seen = collections.set({ "x", "y" })
-//   seen:add("z"); seen:has("x")                                      // true
+// ```cluau
+// const collections = require("@std/collections")
+// collections.sortBy(people, function(p: Person): number { return p.age })  // a stable sort, into a new list
+// collections.mostCommon({ "b", "a", "b", "c", "a", "b" }, 2)       // { { item = "b", count = 3 }, { item = "a", count = 2 } }
+// collections.chunk({ 1, 2, 3, 4, 5 }, 2)                           // { { 1, 2 }, { 3, 4 }, { 5 } }
+// const seen = collections.set({ "x", "y" })
+// seen:add("z"); seen:has("x")                                      // true
+// ```
 //
 // Lists are Luau's: items 1 to #list, with no nil among them. Every function
 // returns a new list and leaves the one it is given as it was.

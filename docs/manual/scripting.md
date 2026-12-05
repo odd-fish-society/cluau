@@ -982,7 +982,7 @@ What a script can rely on, and what differs by system:
 - Files on a network share may change without a notification (from other
   machines), as each system's documentation warns.
 - `next` and `events` wait as the standard library's other blocking calls
-  do (see [`@std/task`](#stdtask)): in a task, the task waits on its own
+  do (see [`@std/task`](#std-task)): in a task, the task waits on its own
   and the others run meanwhile; in the script's own code, the tasks run
   until a change comes. A Ctrl-C ends the wait.
 
@@ -1656,7 +1656,7 @@ memory than that: match the pieces instead, `[ab]*`.)
 ### `@std/net`
 
 TCP connections and servers. Each wait (connecting, accepting, reading,
-writing) waits on its own in a task (see [`@std/task`](#stdtask)), so one
+writing) waits on its own in a task (see [`@std/task`](#std-task)), so one
 script serves many connections, or talks to many servers, at once.
 
 | function | is |
@@ -2037,7 +2037,7 @@ The generator is xoshiro256\*\* (Blackman and Vigna), its state filled from
 the seed by splitmix64: a seed gives the same numbers on every platform and
 every run. The numbers are not for secrets (keys, tokens, passwords), since
 a few of them give away the rest: `crypto.randomBytes` and `crypto.uuid`
-(see [`@std/crypto`](#stdcrypto)) are for those.
+(see [`@std/crypto`](#std-crypto)) are for those.
 
 The module's functions share one generator, seeded from the operating
 system when it is first used. `new` makes a generator of the script's own
@@ -2103,7 +2103,7 @@ a `buffer`; a digest is lowercase hex, or its bytes (a string) with
 | `hmac(algorithm, key, data, options?): string` | the HMAC of `data` with `key` |
 | `hasher(algorithm): Hasher` | a hash fed in parts: `update(data)` (which returns the hasher, to chain), then `digest(options?)` once |
 | `randomBytes(count): string` | `count` random bytes from the operating system (for keys, tokens, salts), at most 64 MiB |
-| `uuid(): string` | a random (version 4) UUID: `"9f1c...-....-4...-....-............"` (as `uuid.v4()` makes, which [`@std/uuid`](#stduuid) has in every build, with time-ordered ones) |
+| `uuid(): string` | a random (version 4) UUID: `"9f1c...-....-4...-....-............"` (as `uuid.v4()` makes, which [`@std/uuid`](#std-uuid) has in every build, with time-ordered ones) |
 | `equal(a, b): boolean` | whether two secrets (strings or buffers) are equal, compared in a time that does not depend on where they differ |
 
 `algorithm` is typed `crypto.Algorithm`, the union of those six names, so
@@ -2395,7 +2395,7 @@ for (_, page in pages) {
 - Tasks still take turns over the script's own code: a long computation
   without a `task.wait` holds the others up, as do the calls that finish at
   once (files, JSON, paths). For work that needs more than one core, see
-  [`@std/worker`](#stdworker).
+  [`@std/worker`](#std-worker).
 
 ### `@std/worker`
 
@@ -2475,7 +2475,7 @@ return count
   how many wait to be received: a worker that sends faster than its
   values are read holds them in memory.
 - `receive` and `join` wait as the other blocking calls do (see
-  [`@std/task`](#stdtask)): in a task, the task waits and the other tasks
+  [`@std/task`](#std-task)): in a task, the task waits and the other tasks
   run meanwhile; in the script's own code, the tasks run until the call is
   done. A task cancelled while it waits takes nothing: the value is the
   next receive's. `receive(0)` looks without waiting.
@@ -2562,7 +2562,7 @@ process's signal, and stops whichever catching runtime reaches its next
 safepoint first. A file or source run from inside a run (a host's callback
 calling `RunFile`) leaves the outer script's directory and
 `process.script` as they were when it returns. A script's workers
-([`@std/worker`](#stdworker)) are runtimes the runtime makes, each on a
+([`@std/worker`](#std-worker)) are runtimes the runtime makes, each on a
 thread of its own, without the host's modules or interrupt callback:
 `RunFile` and `RunSource` return once the workers still running have
 ended (and after terminating them, when the script failed), and destroying
