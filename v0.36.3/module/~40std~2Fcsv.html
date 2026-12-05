@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/csv - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-csv">@std/csv</h1>
+<p><em>Module</em></p>
+<p>@std/csv: comma-separated values (RFC 4180): fields quoted with <code>&quot;</code> when they hold the separator, a quote or a line break, a doubled <code>&quot;&quot;</code> for a quote inside one.</p>
+<p>csv.parse(&quot;name,age\nada,36\n&quot;)      // { { &quot;name&quot;, &quot;age&quot; }, { &quot;ada&quot;, &quot;36&quot; } } csv.records(&quot;name,age\nada,36\n&quot;)    // { { name = &quot;ada&quot;, age = &quot;36&quot; } } csv.encode({ { &quot;name&quot;, &quot;age&quot; }, { &quot;ada&quot;, 36 } })</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fcsv.parse.html">parse</a></td><td>Every row's fields, as text.</td></tr>
+<tr><td><a href="../export/~40std~2Fcsv.records.html">records</a></td><td>The rows after the first, as tables keyed by the first row's names; blank lines are passed over, before the names too (a line of &quot;&quot; is a record of one empty value).</td></tr>
+<tr><td><a href="../export/~40std~2Fcsv.encode.html">encode</a></td><td>Rows as CSV text, each line ended by &quot;\n&quot;.</td></tr>
+<tr><td><a href="../export/~40std~2Fcsv.encodeRecords.html">encodeRecords</a></td><td>Records as CSV text: a header row of <code>columns</code>, then each record's values in that order (&quot;&quot; for a missing one).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

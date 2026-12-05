@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/task - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-task">@std/task</h1>
+<p><em>Module</em></p>
+<p>@std/task: tasks that run side by side on the script's one thread.</p>
+<p>A task is a function run as a coroutine: it runs until it waits (task.wait, or task.join on another task), and the others run meanwhile.</p>
+<p>const task = require(&quot;@std/task&quot;) const a = task.spawn(function(): string { task.wait(0.2); return &quot;a&quot; }) const b = task.delay(0.1, function(): string { return &quot;b&quot; }) print(task.join(b), task.join(a)) // b a, after 0.2 seconds in all</p>
+<p>The script's own code waits too: task.wait outside a task runs the other tasks until the time is up. Once the script's code finishes, the tasks still waiting run to their end before the script exits. An error in a task is raised where the tasks are being run (the task.wait or task.join running them, or the script's end), so none goes unseen.</p>
+<p>The standard library's blocking calls (http, process.run and exec, a child's reads and wait, reading standard input, process.sleep) wait on their own in a task: the call runs on a thread of its own, the task waits for it, and the other tasks run meanwhile (@std/_jobs).</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Ftask.spawn.html">spawn</a></td><td>Starts <code>fn(...)</code> as a task now: it runs until it first waits.</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.async.html">async</a></td><td>Starts <code>fn(...)</code> as a task now, as spawn does, but an error in it is kept for task.join, which raises it where the task is joined (an async function's call is one of these).</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.delay.html">delay</a></td><td>Starts <code>fn(...)</code> as a task after <code>seconds</code>.</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.wait.html">wait</a></td><td>Waits <code>seconds</code> (none: until the other tasks due now have run), letting the other tasks run; returns the seconds it waited.</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.join.html">join</a></td><td>Waits for the task to finish; returns what it returned (nothing when it was cancelled).</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.cancel.html">cancel</a></td><td>Stops the task: it does not run again, and what joins it gets nothing.</td></tr>
+<tr><td><a href="../export/~40std~2Ftask.running.html">running</a></td><td>The task running now (nil in the script's own code).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

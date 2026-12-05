@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/collections - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-collections">@std/collections</h1>
+<p><em>Module</em></p>
+<p>@std/collections: helpers for lists and tables (sorting stably, counting, grouping, slicing), and two containers: a set that keeps its members in the order they were added, and a double-ended queue.</p>
+<p>const collections = require(&quot;@std/collections&quot;) collections.sortBy(people, function(p: Person): number { return p.age })  // a stable sort, into a new list collections.mostCommon({ &quot;b&quot;, &quot;a&quot;, &quot;b&quot;, &quot;c&quot;, &quot;a&quot;, &quot;b&quot; }, 2)       // { { item = &quot;b&quot;, count = 3 }, { item = &quot;a&quot;, count = 2 } } collections.chunk({ 1, 2, 3, 4, 5 }, 2)                           // { { 1, 2 }, { 3, 4 }, { 5 } } const seen = collections.set({ &quot;x&quot;, &quot;y&quot; }) seen:add(&quot;z&quot;); seen:has(&quot;x&quot;)                                      // true</p>
+<p>Lists are Luau's: items 1 to #list, with no nil among them. Every function returns a new list and leaves the one it is given as it was.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fcollections.set.html">set</a></td><td>A set of <code>items</code> (each once, in the order they first appear).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.deque.html">deque</a></td><td>A deque holding <code>items</code>, the first at the front.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.counter.html">counter</a></td><td>How many times each item appears.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.mostCommon.html">mostCommon</a></td><td>Each different item with how many times it appears, the most frequent first; items that appear as often are in the order they first appear.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.groupBy.html">groupBy</a></td><td>The items in lists by their key, each list in the items' order.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.sorted.html">sorted</a></td><td>A copy of <code>items</code>, sorted stably: by <code>less</code> (a comes before b when less(a, b)), or else by <code>&lt;</code> on items that are all numbers or all strings.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.sortBy.html">sortBy</a></td><td>A copy of <code>items</code>, sorted stably by each item's key (a number or a string, worked out once for each item); options.descending puts the largest first, equal keys still in their order.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.minBy.html">minBy</a></td><td>The item with the smallest key (the first of those that tie), or nil for an empty list.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.maxBy.html">maxBy</a></td><td>The item with the largest key (the first of those that tie), or nil for an empty list.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.unique.html">unique</a></td><td>Each different item once, where it first appears.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.chunk.html">chunk</a></td><td>The items in lists of <code>size</code> (the last one shorter when they do not divide evenly).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.zip.html">zip</a></td><td>An iterator over two lists side by side, as far as the shorter goes: <code>for (i, a, b in collections.zip(as, bs))</code>.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.flatten.html">flatten</a></td><td>The items of each list in turn, in one list (one level: lists inside those lists stay lists).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.range.html">range</a></td><td>The numbers a <code>for (i = from, to, step)</code> loop goes through, <code>to</code> included when the steps reach it; range(n) is 1 to n.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.reverse.html">reverse</a></td><td>The items from last to first.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.slice.html">slice</a></td><td>The items from <code>from</code> to <code>to</code>, both included, counted as string.sub counts characters: -1 is the last item, -2 the one before; <code>from</code> defaults to 1 and <code>to</code> to -1; bounds past either end stop at the end, and an empty list results when <code>from</code> comes after <code>to</code>.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.map.html">map</a></td><td>fn(item) for each item, in a list; fn returning nil is an error (a list cannot hold it).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.filter.html">filter</a></td><td>The items <code>keep</code> returns true for, in their order.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.reduce.html">reduce</a></td><td>fn(fn(fn(initial, items[1]), items[2]), ...): <code>initial</code> when there are no items.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.some.html">some</a></td><td>Whether <code>test</code> is true for at least one item (without <code>test</code>: whether an item is other than false).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.every.html">every</a></td><td>Whether <code>test</code> is true for every item (true for no items; without <code>test</code>: whether no item is false).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.sum.html">sum</a></td><td>The numbers added in order (0 for none).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.find.html">find</a></td><td>The first item <code>test</code> is true for, and its index (nil when there is none).</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.indexOf.html">indexOf</a></td><td>The index of the first item equal to <code>item</code> (==), or nil.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.keys.html">keys</a></td><td>The table's keys: numbers first, in order, then strings, in order, then false and true, then any others in the table's own order.</td></tr>
+<tr><td><a href="../export/~40std~2Fcollections.values.html">values</a></td><td>The table's values, in the order of keys(t).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

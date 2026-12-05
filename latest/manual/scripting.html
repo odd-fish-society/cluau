@@ -1,0 +1,1431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scripting - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html" class="current">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="scripting">Scripting</h1>
+<h1 id="scripting-with-cluau">Scripting with cluau</h1>
+<p>The <code>cluau</code> tool runs cluau as a scripting language, the way <code>python</code> runs Python: no host, no build step. A script is translated in <em>script mode</em>, compiled by Luau and run on Luau's VM, with <code>require</code> for other files and a standard library for files, paths, processes, standard input and output, JSON, dates and times, HTTP, command-line arguments and CSV. The same tool type-checks scripts (<code>cluau check</code>), runs their tests (<code>cluau test</code>) and formats them (<code>cluau fmt</code>).</p>
+<pre><code>#!/usr/bin/env cluau
+const fs = require(&quot;@std/fs&quot;)
+const process = require(&quot;@std/process&quot;)
+
+class Counter {
+    Counts: { [string]: number } = {}
+
+    function Add(word: string) {
+        self.Counts[word] = (self.Counts[word] or 0) + 1
+    }
+}
+
+const counter = Counter()
+for (word in string.gmatch(fs.read(process.args[1]), &quot;%a+&quot;)) {
+    counter:Add(string.lower(word))
+}
+print(repr(counter.Counts))</code></pre>
+<h2 id="running">Running</h2>
+<div class="table-wrap"><table>
+<tr><th>command</th><th>runs</th></tr>
+<tr><td><code>cluau script.cluau [args...]</code></td><td>a script (also <code>cluau run script.cluau ...</code>)</td></tr>
+<tr><td><code>cluau -e 'print(1 + 2)' [args...]</code></td><td>code from the command line</td></tr>
+<tr><td><code>cluau - [args...]</code></td><td>the script on standard input</td></tr>
+<tr><td><code>cluau</code></td><td>the interactive prompt (or standard input, when it is not a terminal)</td></tr>
+<tr><td><code>cluau -i</code></td><td>the interactive prompt, even when standard input is not a terminal</td></tr>
+<tr><td><code>cluau check script.cluau...</code></td><td>type-checks scripts without running them (see <a href="#checking">Checking</a>)</td></tr>
+<tr><td><code>cluau test [-k text] [path...]</code></td><td>runs the test cases in <code>*_test.cluau</code> files (see <a href="#testing">Testing</a>)</td></tr>
+<tr><td><code>cluau fmt [--check] [path...]</code></td><td>formats <code>.cluau</code> files (see <a href="#formatting">Formatting</a>)</td></tr>
+<tr><td><code>cluau profile script.cluau [args...]</code></td><td>runs a script and reports where its time went (see <a href="#profiling">Profiling</a>)</td></tr>
+<tr><td><code>cluau lsp [--module name=file]... [--stdio]</code></td><td>the language server, for editors, on standard input and output (see <a href="#editors">Editors</a>); <code>--stdio</code>, which some editors pass, changes nothing</td></tr>
+<tr><td><code>cluau debug [--stdio]</code></td><td>the debugger, for editors, on standard input and output (see <a href="#debugging">Debugging</a>); <code>--stdio</code> as for <code>lsp</code></td></tr>
+<tr><td><code>cluau translate [--manifest|--script] file.cluau</code></td><td>prints the file's Luau translation on standard output, and its errors and warnings on standard error (exit status 1 after an error): as a host's file (one class at most, as its last statement; see <a href="syntax.md#classes">the syntax guide</a>), <code>--script</code> as <code>cluau</code> runs a script, <code>--manifest</code> in <a href="syntax.md#manifest-mode">manifest mode</a></td></tr>
+<tr><td><code>cluau --sandbox script.cluau</code></td><td>a script without file, network or process access (see <a href="#the-sandbox">The sandbox</a>)</td></tr>
+<tr><td><code>cluau upgrade [--version vX.Y.Z] [--check]</code></td><td>replaces this cluau with the latest release, or the one named (see Installing in the README)</td></tr>
+<tr><td><code>cluau --version</code>, <code>cluau -v</code></td><td>prints the version</td></tr>
+<tr><td><code>cluau --help</code>, <code>cluau -h</code></td><td>prints the usage, and the standard modules this build has</td></tr>
+</table></div>
+<p>The arguments after the script are <code>process.args</code>. A script's first line may be <code>#!/usr/bin/env cluau</code>, so a script marked executable runs by itself once <code>cluau</code> is on <code>PATH</code> (the installers in the README put it there; so does <code>cmake --install build --prefix ~/.local</code>). A <code>.luau</code> file runs as Luau (it is not translated). A script linked from elsewhere (a symbolic link in a <code>bin</code> directory) finds its modules beside the file it links to. Source text is UTF-8 (a byte order mark at its start is skipped, in a file, on standard input and in <code>-e</code> alike) and cannot contain a NUL byte.</p>
+<p>The exit status is 0, 1 after an error, 2 when the script cannot be read, 130 after Ctrl-C, or the code passed to <code>process.exit(code)</code>. Output that could not be written (<code>cluau script.cluau &gt; /dev/full</code>, a full disk) is reported when cluau exits (<code>cluau: cannot write standard output</code>), and a status of 0 becomes 1; every command does this.</p>
+<p>On x64 and arm64, scripts and the modules they require run as native code (Luau's code generator): arithmetic, calls and loops run about 1.7 times as fast as interpreted (code that mostly builds tables gains less), and errors, tracebacks and Ctrl-C behave the same. Generating it takes a few milliseconds for a long script; <code>--no-native</code> before the script (<code>cluau --no-native script.cluau</code>) interprets it instead.</p>
+<h2 id="the-sandbox">The sandbox</h2>
+<p><code>cluau --sandbox script.cluau</code> runs a script that cannot touch files, the network or other programs: for a script from somewhere else, or one that only computes.</p>
+<ul>
+<li><code>@std/fs</code>, <code>@std/http</code>, <code>@std/net</code>, <code>@std/sqlite</code>, <code>@std/zip</code>, <code>@std/tar</code>, <code>@std/watch</code> and <code>@std/worker</code> (which runs files) are not available (<code>require</code> raises an error saying so), nor what is built on them (<code>@std/server</code>, <code>@std/websocket</code>).
+</li>
+<li><code>@std/process</code> keeps <code>args</code>, <code>platform</code>, <code>script</code>, <code>exit</code> and <code>sleep</code>; environment variables, the working directory and running commands are left out.
+</li>
+<li><code>require</code> loads <code>.cluau</code> and <code>.luau</code> modules only from under the script's directory, its <code>cluau_modules</code> and the search path (<code>CLUAU_PATH</code>).
+</li>
+<li><code>@std/io</code> (standard input and output), <code>@std/json</code>, <code>@std/time</code>, <code>@std/path</code> (text only: <code>absolute</code> and <code>relative</code> take absolute paths, there being no working directory), <code>@std/regex</code>, <code>@std/task</code>, <code>@std/crypto</code>, <code>@std/random</code>, <code>@std/encoding</code>, <code>@std/compress</code>, <code>@std/term</code>, <code>@std/url</code>, <code>@std/args</code>, <code>@std/csv</code>, <code>@std/toml</code>, <code>@std/yaml</code>, <code>@std/collections</code>, <code>@std/uuid</code>, <code>@std/semver</code>, <code>@std/log</code> (which has no <code>CLUAU_LOG</code> to read there) and <code>@std/test</code> work as usual, as do Luau's own libraries, which have no file or process access.
+</li>
+</ul>
+<p><code>--sandbox</code> goes before the command, so <code>cluau --sandbox -e '...'</code>, <code>cluau --sandbox test</code> and the prompt (<code>cluau --sandbox</code>) are sandboxed too. A host embedding the runtime sets <code>Options::Sandbox</code>.</p>
+<h2 id="errors">Errors</h2>
+<p>An error prints its message at the script's line, then the stack, each frame with its line of source. Every translated line stays on its line, so the lines are the <code>.cluau</code> file's:</p>
+<pre><code>errors.cluau:3: attempt to index nil with 'field'
+stack backtrace:
+errors.cluau:3 function Inner
+    return (t.missing :: { field: number }).field
+errors.cluau:7 function Outer
+    Inner({})
+errors.cluau:11
+    Outer()</code></pre>
+<p>A syntax error is reported before anything runs, with its line and column, and a caret under the place:</p>
+<pre><code>syntax_error.cluau:2:12: this '{' has no closing '}'
+    if (x &gt; 0) {
+               ^</code></pre>
+<h2 id="checking">Checking</h2>
+<p><code>cluau check script.cluau</code> type-checks a script, and every module it requires, without running it. This is Luau's type checker in strict mode plus cluau's strict rules (<a href="syntax.md#strict-typing">syntax.md</a>): no <code>any</code> without an <code>// allow-any: &lt;reason&gt;</code> on the line, annotated parameters and return types, and <code>const</code> locals that are never assigned again. Positions are the <code>.cluau</code> file's:</p>
+<pre><code>function Greet(name: string): string {
+    return &quot;hello, &quot; .. name
+}
+
+const count = 1
+print(Greet(42))
+print(Greeet(&quot;x&quot;))
+count = 2</code></pre>
+<pre><code>$ cluau check greet.cluau
+greet.cluau:6:13: Expected this to be 'string', but got 'number'
+greet.cluau:7:7: Unknown global 'Greeet'; consider assigning to it first
+greet.cluau:8:1: 'count' is const and cannot be assigned
+cluau check: 3 error(s), 0 warning(s)</code></pre>
+<p>The exit status is 1 when there is an error (warnings alone are 0), so it fits a CI step or a pre-commit hook. Running a script does not check it: like Python, <code>cluau script.cluau</code> runs whatever parses.</p>
+<p>Two options change what is checked:</p>
+<ul>
+<li><p><code>--loose</code> checks with Luau's strict mode alone, without cluau's strict rules: <code>any</code> needs no exemption and functions need no annotations beyond what Luau itself asks for. A type error is still an error. It suits throwaway scripts and code on its way to full typing.</p>
+</li>
+<li><p><code>--lint</code> adds Luau's lint warnings: unused locals and functions, shadowed names, unreachable code, duplicate keys and conditions, and more. They are warnings, so they do not change the exit status. Prefix a name with <code>_</code> to say it is unused on purpose.</p>
+</li>
+<li><p>Modules resolve exactly as <code>require</code> resolves them at run time, and a module's own errors are reported at its file. A module that is not found is an error naming where it was looked for.</p>
+</li>
+<li><p>The standard modules are typed (their functions as the tables below give them). <code>json.decode</code> returns <code>unknown</code>: cast it to the shape you expect (<code>json.decode(text) :: { name: string }</code>).</p>
+</li>
+<li><p>Classes are typed: calling one checks the arguments against <code>Init</code>'s parameters, an instance has exactly the declared fields, methods and statics, and an operator on instances checks against the class's metamethod (<code>a + b</code> needs <code>__add</code>). Errors name classes, subclasses included (<code>Type 'Bird' does not have key 'Fly'</code>).</p>
+</li>
+<li><p>A subclass of another module's class that declares no <code>Init</code> of its own gets a warning: its constructor's arguments cannot be checked. Declaring <code>Init</code> (calling <code>super:Init(...)</code>) checks them.</p>
+</li>
+<li><p>A <code>.luau</code> module is checked in its own mode (nonstrict unless it starts with <code>--!strict</code>).</p>
+</li>
+<li><p>To catch a module's load errors and keep its type, wrap the <code>require</code> in a function: <code>const ok, mod = pcall(function() { return require(&quot;./x&quot;) })</code>. The module must exist for the check. <code>pcall(require, &quot;./x&quot;)</code> (for a module that may be absent) gives <code>any</code>, so its use needs an exemption.</p>
+</li>
+</ul>
+<h2 id="testing">Testing</h2>
+<p>A test file is a script named <code>*_test.cluau</code> whose cases use <code>@std/test</code>:</p>
+<pre><code>const test = require(&quot;@std/test&quot;)
+const shapes = require(&quot;./shapes&quot;)
+
+test.case(&quot;a square's area&quot;, function() {
+    test.equal(shapes.Square(3).Area, 9)
+})
+
+test.case(&quot;sides are positive&quot;, function() {
+    test.raises(function() {
+        shapes.Square(-1)
+    }, &quot;positive&quot;)
+})</code></pre>
+<p><code>cluau test</code> runs every <code>*_test.cluau</code> under the current directory (or the files and directories named), each in a fresh runtime, and reports each case as it runs:</p>
+<pre><code>$ cluau test
+tests/shapes_test.cluau
+  ok    a square's area
+  FAIL  sides are positive
+        tests/shapes_test.cluau:9: expected an error containing 'positive', but none was raised
+1 passed, 1 failed (1 file(s))</code></pre>
+<ul>
+<li>A case runs when it is declared. A failed assertion or an error ends that case, and the file goes on with the next. An error outside any case stops the file, which is reported as not finished.
+</li>
+<li>The <code>@std/task</code> tasks a case starts (with <code>spawn</code>, <code>delay</code> or <code>async</code>, and an async function's call) are its own: once its function returns, the case waits for them to finish and fails if one of them fails (or can never finish), unless the case joined it and caught its error. When the case fails first, its tasks are cancelled.
+</li>
+<li><code>process.exit</code> raises an error while the tests run, so code under test that calls it (a <code>--help</code> handled by <code>@std/args</code>, say) fails its case instead of ending the run; outside a case it stops the file.
+</li>
+<li><code>-k text</code> runs the cases whose names contain <code>text</code> (in any case).
+</li>
+<li>The exit status is 1 when a case failed, a file did not finish, or nothing ran, so <code>cluau test</code> fits a CI step.
+</li>
+<li>Hidden directories (<code>.git</code>, ...) are skipped.
+</li>
+</ul>
+<p><code>--coverage</code> also counts the lines the tests ran, in every file they loaded (not the test files themselves, nor packages in <code>cluau_modules</code>), and reports the lines that never ran:</p>
+<pre><code>$ cluau test --coverage
+...
+coverage (lines run):
+  shapes.cluau     12/13     92%   not run: 13
+  total            12/13     92%</code></pre>
+<p>A line counts when it holds a statement. <code>--lcov &lt;file&gt;</code> writes the same counts as LCOV, which editors' coverage extensions and CI services read. The tests run interpreted under <code>--coverage</code>.</p>
+<h2 id="profiling">Profiling</h2>
+<p><code>cluau profile script.cluau [args...]</code> runs the script and then reports, on stderr, where its time went: each function's own time (its code and the C functions it calls) and its total time (with what it calls), and the lines that took the most:</p>
+<pre><code>$ cluau profile render.cluau
+...
+profile: 1.204 s, 1187 ms sampled
+
+   self   total  function
+   41.2%   58.0%  Shade (render.cluau:31)
+   16.8%   16.8%  Dot (vec.cluau:4)
+   ...
+
+   self  line
+   22.9%  render.cluau:36
+   ...</code></pre>
+<p>It samples the stack about once a millisecond, at Luau's safepoints (calls and loops), each sample weighted by the time measured since the last; time inside a long C call (a sleep, a read, a download) goes to the line that made the call, and so does time in the standard modules written in cluau (a <code>task.wait</code>). The wait at the script's end for tasks still running counts in the total time but in no function. A module's top level is <code>(top level)</code>, as the script's is; a coroutine's or a task's function is <code>(anonymous)</code> with its line, unless it has a name. <code>--top n</code> shows the <code>n</code> busiest functions (20 by default), those with time of their own first and then those whose time is all in what they call, and the <code>n</code> busiest lines. <code>--folded file</code> writes the samples as folded stacks (<code>outer;inner count</code> per line, the count in microseconds), which flame graph tools (<code>flamegraph.pl</code>, speedscope, Inferno) draw. Native code is profiled as it runs; with <code>--no-native</code>, a loop's time is on its <code>for</code> or <code>while</code> line rather than its body.</p>
+<h2 id="formatting">Formatting</h2>
+<p><code>cluau fmt</code> makes a file's layout regular without moving any code to another line, so error positions and line-based tools still match:</p>
+<ul>
+<li>Each line is indented by the brackets open at its start: one level for a line that opens any, a closing line back at its opener's level, and one more for a statement continued from the line before (<code>a +</code> then <code>b</code>, or a line starting with <code>.</code>, <code>:</code> or a binary operator).
+</li>
+<li>Trailing whitespace goes, and the file ends with one line break.
+</li>
+<li>Text inside strings, long strings and comments that span lines is left exactly as written.
+</li>
+</ul>
+<p><code>cluau fmt</code> formats every <code>.cluau</code> under the current directory (or the files and directories named) in place. A file named must be a <code>.cluau</code> file: anything else (<code>cluau fmt *</code> naming a <code>Makefile</code>) is refused with status 2, and nothing is formatted. <code>--check</code> changes nothing and exits with status 1 when a file would change, for CI; <code>--indent &quot;    &quot;</code> (spaces or tabs, or a number of spaces: <code>--indent 4</code>) indents with that instead of a tab; <code>cluau fmt -</code> formats standard input to standard output (with <code>--check</code>, it only says whether standard input needs formatting). A file that does not lex (an unterminated string) is reported and left alone.</p>
+<h2 id="editors">Editors</h2>
+<p><code>cluau lsp</code> is a language server: an editor starts it and gets, for each open <code>.cluau</code> file, what <code>cluau check</code> reports for it as you type (checked with the modules it requires as the editor has them, or as they are on disk; a required module's own problems show once it is open), completion with the types of names, members and the standard modules' members, and of the paths in <code>require(&quot;...&quot;)</code> (the standard modules, and the modules and directories beside the script for <code>./</code> and <code>../</code>), hover (a name's type and the comment above its declaration, at a use or at the declaration itself), signature help, go to definition (locals, functions, class members in other modules, <code>require</code> paths), references and renaming (a local's in its file; a class member's or a module's exported name's in every file of the workspace that uses it), the outline of classes, functions and variables, the workspace's symbols, the types of names declared without one shown beside them (inlay hints), highlighting by what each name is (a class, a method, a parameter, the standard library's; semantic tokens), the call hierarchy (what calls a function, and what it calls), quick fixes (a misspelt name's likely names, the <code>require</code> of a standard module used without one, a line's <code>allow-any</code> exemption), and formatting (<code>cluau fmt</code>). It finds modules as <code>cluau</code> does, and takes the same <code>--module &lt;name&gt;=&lt;file&gt;</code> options as <code>cluau check</code> for a host's modules (a file it cannot read is said on standard error, and the server starts without that module). A file the editor opens with the <code>cluau</code> language is a cluau script whatever its name (a script without an extension that starts with a <code>#!</code> line naming cluau).</p>
+<p>The VS Code extension (in <code>editors/vscode</code>; on the VS Code Marketplace and Open VSX as <em>cluau</em>, and as a <code>.vsix</code> with each release) starts it, and adds highlighting, the debugger (see <a href="#debugging">Debugging</a>) and <em>Run File</em> and <em>Debug File</em> commands. It needs <code>cluau</code> on <code>PATH</code> (or the <code>cluau.path</code> setting; a relative path there, and in <code>cluau.modules</code>, is the workspace folder's). <em>Run File</em> runs <code>cluau</code> on the file in a terminal of its own, in the file's directory.</p>
+<p>Another editor runs <code>cluau lsp</code> on standard input and output for the <code>cluau</code> file type. In Neovim (0.11 or later):</p>
+<pre><code class="language-lua">vim<span class="tk-operator">.</span>filetype<span class="tk-operator">.</span><span class="tk-function">add</span><span class="tk-operator">(</span><span class="tk-operator">{</span> extension <span class="tk-operator">=</span> <span class="tk-operator">{</span> cluau <span class="tk-operator">=</span> <span class="tk-string">&quot;cluau&quot;</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+vim<span class="tk-operator">.</span>lsp<span class="tk-operator">.</span><span class="tk-function">config</span><span class="tk-operator">(</span><span class="tk-string">&quot;cluau&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> cmd <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;cluau&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;lsp&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> filetypes <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;cluau&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> root_markers <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;cluau.toml&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;.git&quot;</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+vim<span class="tk-operator">.</span>lsp<span class="tk-operator">.</span><span class="tk-function">enable</span><span class="tk-operator">(</span><span class="tk-string">&quot;cluau&quot;</span><span class="tk-operator">)</span></code></pre>
+<p>In Helix (<code>languages.toml</code>):</p>
+<pre><code class="language-toml">[language-server.cluau]
+command = &quot;cluau&quot;
+args = [&quot;lsp&quot;]
+
+[[language]]
+name = &quot;cluau&quot;
+scope = &quot;source.cluau&quot;
+file-types = [&quot;cluau&quot;]
+comment-token = &quot;//&quot;
+language-servers = [&quot;cluau&quot;]</code></pre>
+<h2 id="debugging">Debugging</h2>
+<p><code>cluau debug</code> is a debugger for editors: it speaks the Debug Adapter Protocol on standard input and output, and the editor's launch configuration names the script. In VS Code, with the extension, F5 (or <em>cluau: Debug File</em>) debugs the current file; a <code>launch.json</code> configuration takes:</p>
+<div class="table-wrap"><table>
+<tr><th>attribute</th><th>is</th></tr>
+<tr><td><code>program</code></td><td>the script (required)</td></tr>
+<tr><td><code>args</code></td><td>its arguments (<code>process.args</code>)</td></tr>
+<tr><td><code>cwd</code></td><td>the directory it runs in (the script's own when not given)</td></tr>
+<tr><td><code>stopOnEntry</code></td><td>pause at its first line</td></tr>
+<tr><td><code>sandbox</code></td><td>run it in <a href="#the-sandbox">the sandbox</a></td></tr>
+<tr><td><code>test</code></td><td>run its <code>@std/test</code> cases, as <code>cluau test</code> does (the default for a <code>*_test.cluau</code> file)</td></tr>
+<tr><td><code>filter</code></td><td>with <code>test</code>, only the cases whose names hold this text (<code>cluau test -k</code>)</td></tr>
+</table></div>
+<p>What it does:</p>
+<ul>
+<li>Breakpoints, in the script and the modules it requires. A condition is a cluau expression (<code>count &gt; 10 &amp;&amp; name != &quot;x&quot;</code>); a hit count pauses from that hit on (<code>5</code>), or at <code>== 5</code>, <code>&gt; 5</code>, <code>&lt; 5</code>, <code>&lt;= 5</code>, or every fifth hit (<code>% 5</code>); a log message prints instead of pausing, with each <code>{expression}</code> replaced by its value. Each breakpoint on a line counts its hits and logs, and a pause names every one that paused there. A breakpoint is verified once the script loads its file (until then the editor shows it unverified); on a blank or comment line it moves to the next line with code, and on a line that only closes a block (<code>}</code>) to the block's last line with code, so that one on a loop's closing brace pauses on each pass. One on a <code>try</code>'s <code>} catch (e) {</code> line pauses in the catch block, when it catches an error, and one on <code>} finally {</code> in the finally block; steps go through the blocks' statements and never stop on those lines. One past the file's last line, one with no code at or after it, and one whose condition or hit count does not compile (a hit count is at most 2147483647) are not verified, with the reason.
+</li>
+<li>Pausing on an error that ends the script (on by default), or on every error, including those a <code>try</code> or <code>coroutine.resume</code> catches (<em>All Errors</em>; not the errors a standard module raises and catches within itself, such as a server's read that times out). An error that ends a <code>@std/task</code> task pauses in the task, with its frames.
+</li>
+<li>Stepping over, into and out of calls, including into a module's top level from its <code>require</code>, and into and out of coroutines: a step into <code>coroutine.resume</code> (or a function <code>coroutine.wrap</code> made) stops in the coroutine, and a step that leaves it, at a yield or its end, stops where it was resumed. A step over <code>task.wait</code> (or a blocking call) in a task stops at the task's next line once it runs again. Pausing a running script, and ending it (<em>Stop</em>: it ends as asked, not as a failure). <code>process.exit</code> ends the script with its status, and the session goes on to the editor's end of it.
+</li>
+<li>Breakpoints, pauses and <em>Stop</em> take effect while the script waits in <code>task.wait</code> or in a blocking call (<code>process.sleep</code>, <code>process.run</code>, a socket's read, a download), with or without <code>@std/task</code>; a pause then stops at the next line that runs.
+</li>
+<li>The paused stack: each frame's locals and upvalues, with tables and class instances opened field by field (an instance shows its class; a table of more than 500 entries shows the first 500 and how many more), and expressions (the watch list, hovers, the debug console) evaluated in the selected frame, with its locals, upvalues and <code>...</code>. An expression cannot assign the frame's locals, but it runs for real: a function it calls can change the tables the script holds. One that runs longer than two seconds (a loop, a slow <code>__tostring</code>) is stopped with an error.
+</li>
+<li>The script's output, and that of the programs it runs, in the debug console. Its standard input is empty.
+</li>
+</ul>
+<p>Under the debugger the script runs interpreted (as <code>--no-native</code>), at the same speed. A test file's cases run as <code>cluau test</code> runs them, with the summary in the console; a failing assertion is an error its case catches, so <em>All Errors</em> pauses at it.</p>
+<p>In Neovim, with nvim-dap:</p>
+<pre><code class="language-lua"><span class="tk-keyword">local</span> dap <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;dap&quot;</span><span class="tk-operator">)</span>
+dap<span class="tk-operator">.</span>adapters<span class="tk-operator">.</span>cluau <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-keyword">type</span> <span class="tk-operator">=</span> <span class="tk-string">&quot;executable&quot;</span><span class="tk-operator">,</span> command <span class="tk-operator">=</span> <span class="tk-string">&quot;cluau&quot;</span><span class="tk-operator">,</span> args <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;debug&quot;</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span>
+dap<span class="tk-operator">.</span>configurations<span class="tk-operator">.</span>cluau <span class="tk-operator">=</span> <span class="tk-operator">{</span>
+    <span class="tk-operator">{</span> <span class="tk-keyword">type</span> <span class="tk-operator">=</span> <span class="tk-string">&quot;cluau&quot;</span><span class="tk-operator">,</span> request <span class="tk-operator">=</span> <span class="tk-string">&quot;launch&quot;</span><span class="tk-operator">,</span> name <span class="tk-operator">=</span> <span class="tk-string">&quot;Debug the current file&quot;</span><span class="tk-operator">,</span> program <span class="tk-operator">=</span> <span class="tk-string">&quot;${file}&quot;</span><span class="tk-operator">,</span> cwd <span class="tk-operator">=</span> <span class="tk-string">&quot;${fileDirname}&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span>
+<span class="tk-operator">}</span></code></pre>
+<p>In Helix, in the <code>cluau</code> language of <code>languages.toml</code> (see <a href="#editors">Editors</a>):</p>
+<pre><code class="language-toml">[language.debugger]
+name = &quot;cluau&quot;
+transport = &quot;stdio&quot;
+command = &quot;cluau&quot;
+args = [&quot;debug&quot;]
+
+[[language.debugger.templates]]
+name = &quot;launch&quot;
+request = &quot;launch&quot;
+completion = [{ name = &quot;script&quot;, completion = &quot;filename&quot;, default = &quot;.&quot; }]
+args = { program = &quot;{0}&quot; }</code></pre>
+<h2 id="the-interactive-prompt">The interactive prompt</h2>
+<p><code>cluau</code> with no arguments reads one input at a time. An expression prints its value (<code>repr</code>'s form: strings quoted, tables with their contents), and the last value is <code>_</code>. An input whose braces, brackets, comment or long string are still open continues on the next line (<code>&gt;&gt;</code>), as does one that ends inside an if-expression still waiting for its <code>else</code>, or in a string continued with <code>\</code> at the end of the line; an empty line ends it early. A pasted block arrives whole.</p>
+<pre><code>&gt; let words = { &quot;a&quot;, &quot;b&quot; }
+&gt; #words
+2
+&gt; function Shout(s: string): string {
+&gt;&gt;     return string.upper(s) .. &quot;!&quot;
+&gt;&gt; }
+&gt; Shout(words[1])
+&quot;A!&quot;</code></pre>
+<p>At the prompt a top-level <code>let</code>, <code>const</code> or <code>local</code> sets a global (each input is its own chunk, so a local would end with its line), and a class is a global too. Errors name the n-th input <code>stdin[n]</code>, so a backtrace through a function defined earlier quotes that input's lines. A value whose <code>__tostring</code> fails is reported as an error, and the session goes on.</p>
+<ul>
+<li>Tab completes globals, keywords, a module's or a table's members (<code>string.up</code> to <code>string.upper(</code>), and an instance's methods after <code>:</code>, its class's and its base's included.
+</li>
+<li>Ctrl-C abandons the input being typed (a line, or a statement over several) and gives a new prompt; while code runs, it stops the code. On an empty prompt, Ctrl-C and Ctrl-D leave.
+</li>
+<li>The history is kept in <code>~/.cluau_history</code>.
+</li>
+</ul>
+<p>A script waiting in <code>input()</code> or <code>io.readLine()</code> stops at the first Ctrl-C too (<code>interrupted</code>, exit status 130), as does one waiting on a program it runs (<code>process.run</code>, <code>exec</code>, a child's reads, writes and <code>wait</code>) or in <code>process.sleep</code>; the program is killed. A script started with Ctrl-C ignored (a shell's background job: <code>cluau script.cluau &amp;</code> in a shell script) leaves it ignored.</p>
+<h2 id="classes-in-scripts">Classes in scripts</h2>
+<p>In script mode a file may declare any number of classes, anywhere at its top level, and each is a local that the code after it uses. Calling a class constructs an instance:</p>
+<pre><code>class Vec {
+    X: number = 0
+    Y: number = 0
+    static Count = 0
+
+    function Init(x: number, y: number) {
+        self.X = x
+        self.Y = y
+        Vec.Count += 1
+    }
+
+    function __add(other: Vec): Vec {
+        return Vec(self.X + other.X, self.Y + other.Y)
+    }
+
+    function __tostring(): string {
+        return `Vec({self.X}, {self.Y})`
+    }
+}
+
+let v = Vec(1, 2) + Vec(3, 4)
+print(v, Vec.Count)   // Vec(4, 6)    3</code></pre>
+<ul>
+<li><code>Name(args...)</code> makes an instance: each field gets its default, then the class's <code>Init(args...)</code> runs when it declares one.
+</li>
+<li>A field's default is evaluated for each instance, so <code>Items: {string} = {}</code> gives every instance its own table. A field without a default starts as <code>nil</code>.
+</li>
+<li>Methods are called with <code>:</code> (<code>v:Length()</code>); a <code>static</code> member is the class's own (<code>Vec.Count</code>) and instances read it too.
+</li>
+<li><code>for (name, value in Vec)</code> goes over the class's own statics and methods (not a base class's). <code>cluau check</code> types <code>name</code> as a string and <code>value</code> as <code>unknown</code> when the loop names a class the file declares; over another module's class, annotate them: <code>for (name: string, value: unknown in shapes.Circle)</code> (Luau's checker otherwise types them <code>any</code>).
+</li>
+<li>The class is its instances' metatable, so a method named <code>__tostring</code>, <code>__eq</code>, <code>__lt</code>, <code>__le</code>, <code>__add</code>, <code>__sub</code>, <code>__mul</code>, <code>__div</code>, <code>__unm</code>, <code>__concat</code>, <code>__len</code> or <code>__call</code> is that metamethod.
+</li>
+<li><code>repr(instance)</code> shows its class and fields (<code>Vec {X = 4, Y = 6}</code>) unless the class has a <code>__tostring</code>.
+</li>
+</ul>
+<p>A file whose last statement is a class returns it, so a module may be one class (<code>return</code> is not needed), as in a host's class files.</p>
+<h3 id="subclasses">Subclasses</h3>
+<p><code>class Name extends Base</code> makes a class whose instances are also <code>Base</code>'s:</p>
+<pre><code>class Animal {
+    Name: string = &quot;?&quot;
+
+    function Init(name: string) {
+        self.Name = name
+    }
+
+    function Speak(): string {
+        return &quot;...&quot;
+    }
+
+    function Describe(): string {
+        return `{self.Name} says {self:Speak()}`
+    }
+}
+
+class Bird extends Animal {
+    Legs: number = 2
+
+    function Init(name: string, legs: number) {
+        super:Init(name)
+        self.Legs = legs
+    }
+
+    function Speak(): string {
+        return &quot;tweet&quot;
+    }
+}
+
+print(Bird(&quot;Pip&quot;, 2):Describe())   // Pip says tweet</code></pre>
+<ul>
+<li>A subclass has its base's fields (with their defaults), methods, statics and metamethods, and adds or replaces its own. A method it declares replaces the base's for its instances, including where the base's own methods call it (<code>Describe</code> above calls <code>Bird</code>'s <code>Speak</code>).
+</li>
+<li><code>super:Method(args)</code> calls the base's method on <code>self</code>; <code>super.Name</code> is the base's member. Without its own <code>Init</code>, a subclass is constructed with its base's.
+</li>
+<li>The base is any class value: one declared earlier in the file, or a module's (<code>class Big extends shapes.Square</code>, after <code>const shapes = require(&quot;./shapes&quot;)</code>).
+</li>
+<li><code>cluau check</code> types an instance as its base's and its own members, so a <code>Bird</code> goes wherever an <code>Animal</code> is expected. The constructor's arguments are checked against <code>Init</code> (or the base's, when the base is in the same file; a subclass of another module's class that declares no <code>Init</code> is constructed unchecked, and <code>cluau check</code> warns about it).
+</li>
+</ul>
+<h3 id="abstract-classes">Abstract classes</h3>
+<p>An abstract class is a base that is not constructed itself, with methods its subclasses must define:</p>
+<pre><code>abstract class Shape {
+    Name: string = &quot;shape&quot;
+
+    abstract function Area(): number
+
+    function Describe(): string {
+        return `{self.Name} of area {self:Area()}`
+    }
+}
+
+class Square extends Shape {
+    Side: number = 1
+
+    function Area(): number {
+        return self.Side * self.Side
+    }
+}
+
+print(Square():Describe())   // shape of area 1</code></pre>
+<ul>
+<li><code>abstract function Name(params): Type</code> declares a method by its signature, with no body. A class with one is <code>abstract class</code>.
+</li>
+<li>Constructing an abstract class is an error, and a type error to <code>cluau check</code>.
+</li>
+<li>A class that is not abstract defines every abstract method it inherits. When the bases are in the same file, a missing one is an error before the script runs; otherwise the first construction of the class names what it misses (<code>Square does not define Area (abstract in Shape)</code>).
+</li>
+<li>An abstract class may extend another and leave some of its abstract methods to its own subclasses.
+</li>
+</ul>
+<h2 id="modules">Modules</h2>
+<p><code>require(name)</code> loads a <code>.cluau</code> or <code>.luau</code> file once and returns what it returns (<code>true</code> when it returns nothing); later calls give the same value.</p>
+<div class="table-wrap"><table>
+<tr><th>name</th><th>is looked for</th></tr>
+<tr><td><code>&quot;./name&quot;</code>, <code>&quot;../name&quot;</code></td><td>from the requiring file's directory</td></tr>
+<tr><td><code>&quot;name&quot;</code>, <code>&quot;dir/name&quot;</code></td><td>in the main script's directory, then in the nearest <code>cluau_modules</code> directory from the requiring file's up (see <a href="#packages">Packages</a>), then each <code>CLUAU_PATH</code> directory (<code>:</code>-separated; <code>;</code> on Windows)</td></tr>
+<tr><td><code>&quot;/abs/name&quot;</code></td><td>at that path</td></tr>
+<tr><td><code>&quot;@std/name&quot;</code></td><td>a standard module</td></tr>
+</table></div>
+<p>For each, <code>name</code> (when it ends in <code>.cluau</code> or <code>.luau</code>), <code>name.cluau</code>, <code>name.luau</code>, <code>name/init.cluau</code> and <code>name/init.luau</code> are tried in that order; a file of any other kind is not a module. Only the nearest <code>cluau_modules</code> is searched (a project's, from anywhere in it, and so a package's own dependencies beside it), not those further up. On Linux and macOS, a <code>cluau_modules</code> that belongs to another user (root's and, under <code>sudo</code>, the user's who ran it excepted), or that anyone may write in, is passed over: a directory of packages planted in a shared directory such as <code>/tmp</code> above a script is not loaded. A module reached through a symbolic link resolves its own requires from the directory of the file it links to (as <code>cluau check</code> does). A module that requires itself, directly or through others, is an error (<code>require cycle</code>), and so is a module that requires the main script back. A name holding a NUL byte is an error.</p>
+<p>A module's top level can wait (<code>task.wait</code>, a blocking call): other tasks run meanwhile, and one that requires the same module waits for it to finish loading and gets its value (or, when it failed, loads it again itself). A module whose top level waits for such a task, which waits for the module in turn, is a require cycle too. A relative require made with no file of the script's on the stack (<code>task.async(require, &quot;./x&quot;)</code>, <code>coroutine.wrap(require)(&quot;./x&quot;)</code>) starts from the main script's directory.</p>
+<pre><code>// lib/greet.cluau
+function Hello(name: string): string {
+    return `hello, {name}`
+}
+return { Hello = Hello }
+
+// main.cluau
+const greet = require(&quot;./lib/greet&quot;)
+print(greet.Hello(&quot;cluau&quot;))</code></pre>
+<h2 id="packages">Packages</h2>
+<p>A project's dependencies are other people's (or your own) cluau code in Git repositories. <code>cluau.toml</code>, at the project's root, names them; <code>cluau.lock</code> pins each to an exact commit; <code>cluau install</code> fetches them into <code>cluau_modules/</code>, where <code>require(&quot;name&quot;)</code> finds them:</p>
+<pre><code>$ cluau init
+made cluau.toml for my-tool
+made .gitignore (leaving cluau_modules/ out of Git)
+$ cluau add github.com/someone/mathlib@v1.2.0
+added mathlib (https://github.com/someone/mathlib v1.2.0) to cluau.toml
+  mathlib v1.2.0 (4376c77d4c8d)
+1 package(s) in cluau_modules, 1 fetched</code></pre>
+<pre><code class="language-toml">[package]
+name = &quot;my-tool&quot;
+version = &quot;0.1.0&quot;
+
+[dependencies]
+mathlib = { git = &quot;https://github.com/someone/mathlib&quot;, tag = &quot;v1.2.0&quot; }
+utils = { git = &quot;git@example.com:team/utils.git&quot;, branch = &quot;main&quot; }
+pinned = { git = &quot;https://github.com/someone/pinned&quot;, rev = &quot;0007d6e4fc04c4a1d5b1e0f7a1b2c3d4e5f60718&quot; }</code></pre>
+<div class="table-wrap"><table>
+<tr><th>command</th><th>does</th></tr>
+<tr><td><code>cluau init [name]</code></td><td>makes <code>cluau.toml</code> (and a <code>.gitignore</code> leaving <code>cluau_modules/</code> out, when there is none)</td></tr>
+<tr><td><code>cluau add &lt;repository&gt;[@ref] [--name &lt;name&gt;]</code></td><td>adds a dependency and installs it. <code>@ref</code> is a tag, a branch or a commit (its id, or the first 7 or more digits of it, pinned as the whole id); without one, the newest version tag (<code>v1.2.3</code>), else the default branch. The name is the repository's last part (<code>my.lib.git</code> is <code>my-lib</code>) unless <code>--name</code> gives one; a dependency of that name from another repository is not replaced (give the new one another name, or remove the old one first). When the install fails, <code>cluau.toml</code> is left as it was and the packages it fetched are removed</td></tr>
+<tr><td><code>cluau install</code></td><td>fetches every dependency at the commit <code>cluau.lock</code> pins (resolving and pinning the new ones), and removes what is no longer wanted. A pinned commit it fetches is checked against <code>cluau.toml</code> (see below)</td></tr>
+<tr><td><code>cluau update [name...]</code></td><td>resolves the dependencies' tags and branches again (all of them, or those named: each a dependency's, or a package's in <code>cluau.lock</code>) and pins the new commits</td></tr>
+<tr><td><code>cluau remove &lt;name&gt;</code></td><td>removes a dependency</td></tr>
+<tr><td><code>cluau list</code></td><td>the installed packages, their commits, and which package wanted each</td></tr>
+</table></div>
+<p>Each takes <code>--help</code>. An option or an argument a command does not take (<code>cluau install somerepo</code>, <code>cluau add a b</code>) is an error with exit status 2, before anything is done; a failure while it runs (a directory it cannot write in, a repository it cannot reach) is one line and exit status 1. The package commands do not run in the sandbox (<code>--sandbox</code>).</p>
+<ul>
+<li>A repository is <code>github.com/owner/name</code> (an <code>https://</code> address), any Git URL (<code>https://</code>, <code>ssh://</code>, <code>git@host:path</code>), or a local directory, in <code>cluau.toml</code> as in <code>cluau add</code>. A relative directory (<code>../lib.git</code>) is relative to the <code>cluau.toml</code> that names it, and stays relative in <code>cluau.lock</code>: <code>cluau add ../lib</code>, from anywhere in the project, writes it relative to <code>cluau.toml</code>. In a package's own <code>cluau.toml</code>, a relative path is relative to the repository the package came from: a directory beside it, or for an address (<code>https://host/team/a.git</code>), the repository beside it on the same server (<code>../b</code> is <code>https://host/team/b</code>), as Git resolves a submodule's. Git fetches them, so <code>git</code> must be on <code>PATH</code>; private repositories use your Git credentials, and the variables that point Git at a repository (<code>GIT_DIR</code>, <code>GIT_INDEX_FILE</code> and the like, which a Git hook has set) are cleared for it, so that a command run from a hook does not touch the project's own repository. The <code>@ref</code> of <code>cluau add</code> is the last <code>@</code> in the address's path, so a user in it (<code>ssh://git@host/a/b.git@v1</code>) stays; a local directory that is there by the whole name given is that directory, so <code>cluau add ../lib@2</code> adds the directory <code>lib@2</code> (and <code>../lib@2@v1</code> its tag <code>v1</code>).
+</li>
+<li>A dependency is <code>name = { git = &quot;...&quot;, tag = &quot;...&quot; }</code> under <code>[dependencies]</code>, with at most one of <code>tag</code>, <code>branch</code> and <code>rev</code> (none: the default branch). Other keys, a <code>[dependencies.name]</code> table and a key or table given twice are errors rather than read some other way.
+</li>
+<li>A package's name is letters, digits, <code>-</code> and <code>_</code>, and two packages whose names differ only in case (<code>Lib</code> and <code>lib</code>) are refused, since they would share one directory where the file system ignores case. An address or a ref starting with <code>-</code> is refused, in <code>cluau.toml</code> and in <code>cluau add</code>.
+</li>
+<li>When <code>cluau install</code> fetches the commit <code>cluau.lock</code> pins, it checks it against what <code>cluau.toml</code> names, so that an edited lock cannot install a commit the repository does not publish there: for a <code>tag</code>, the commit must be the one the tag names now; for a <code>branch</code> (or the default branch), it must be on that branch (its history is fetched to look). A <code>rev</code> is taken as it is. A mismatch is an error, and <code>cluau update &lt;name&gt;</code> pins the commit the tag or branch names now. A package already installed at the pinned commit is not checked again. A server that does not serve a single commit has all its branches and tags fetched to find it.
+</li>
+<li><code>cluau.lock</code> must be writable before anything is installed, so that <code>cluau_modules</code> and the lock do not go out of step.
+</li>
+<li>Packages are written only into a <code>cluau_modules</code> directory of the project's own: when <code>cluau_modules</code>, <code>cluau.toml</code> or <code>cluau.lock</code> is a symbolic link (or a Windows junction), the command refuses rather than write or delete where it points. A file a package has under the name cluau keeps its commit in (<code>.cluau-commit</code>) is replaced, never written through.
+</li>
+<li><code>cluau add</code>, <code>install</code>, <code>update</code> and <code>remove</code> hold <code>cluau_modules</code> while they run (<code>cluau_modules/.lock</code>), and a second one in the same project meanwhile stops with an error. If a command was killed, remove that directory by hand.
+</li>
+<li>A package is a repository whose <code>init.cluau</code> is what <code>require(&quot;name&quot;)</code> returns; <code>require(&quot;name/part&quot;)</code> loads <code>part.cluau</code> from it.
+</li>
+<li>A package's own <code>cluau.toml</code> dependencies are installed too, beside it in the same <code>cluau_modules/</code>. Its other keys (<code>authors = [...]</code>, a date, a <code>&quot;&quot;&quot;</code> string) are read and left alone. Two packages that want one name from different places or versions is an error naming both.
+</li>
+<li>Commit <code>cluau.toml</code> and <code>cluau.lock</code>; leave <code>cluau_modules/</code> out. Anyone with the project runs <code>cluau install</code> and gets the same commits.
+</li>
+<li><code>cluau check</code> types packages like any module, and <code>cluau test</code> and <code>cluau fmt</code> leave <code>cluau_modules/</code> alone.
+</li>
+<li>For code you are working on beside a project, <code>CLUAU_PATH</code> (or a relative <code>require(&quot;../shared/x&quot;)</code>) is quicker than a package.
+</li>
+</ul>
+<h2 id="the-standard-library">The standard library</h2>
+<p>Luau's own libraries are all there: <code>string</code> (with <code>string.split</code>), <code>table</code>, <code>math</code>, <code>os</code> (<code>os.time</code>, <code>os.clock</code>, <code>os.date</code>), <code>coroutine</code>, <code>utf8</code>, <code>bit32</code>, <code>buffer</code>, <code>vector</code>, <code>debug</code>. On top of them, the globals <code>require</code>, <code>repr(value): string</code> and <code>input(prompt?): string?</code> (a line from standard input, <code>nil</code> at its end), and the modules below. A module's fields whose names start with <code>_</code> (<code>task._run</code>, <code>websocket._accept</code>), and the fields of the objects it returns that this guide does not list (a tar <code>Archive</code>'s <code>Entries</code>), are the standard library's internals: they may change, or go, in any release.</p>
+<h3 id="std-fs"><code>@std/fs</code></h3>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>does</th></tr>
+<tr><td><code>read(path): string</code></td><td>the file's contents</td></tr>
+<tr><td><code>write(path, text)</code></td><td>replaces the file's contents (creating it)</td></tr>
+<tr><td><code>append(path, text)</code></td><td>adds to the end of the file</td></tr>
+<tr><td><code>exists(path)</code>, <code>isFile(path)</code>, <code>isDir(path)</code>: <code>boolean</code></td><td>what is at <code>path</code></td></tr>
+<tr><td><code>list(dir): {string}</code></td><td>the names in a directory, sorted</td></tr>
+<tr><td><code>walk(dir): {string}</code></td><td>every file under a directory (paths), sorted, names starting with <code>.</code> included</td></tr>
+<tr><td><code>mkdir(path)</code></td><td>creates a directory and its parents</td></tr>
+<tr><td><code>remove(path, all?)</code></td><td>removes a file or an empty directory; <code>all</code> removes a directory's contents too (a symbolic link inside is removed, not followed); a path that is not there is no error</td></tr>
+<tr><td><code>rename(from, to)</code></td><td>moves; to another file system, a file (or a directory, to a path that is free) is copied there, then removed</td></tr>
+<tr><td><code>copy(from, to)</code></td><td>copies; a directory recursively, a file onto a directory into it; a directory into itself is an error. A symbolic link inside a directory copied is copied as a link, not followed (<code>from</code> itself is followed)</td></tr>
+<tr><td><code>size(path): number</code>, <code>modified(path): number</code></td><td>the size in bytes; the last change, in seconds since 1970</td></tr>
+<tr><td><code>tempDir(): string</code></td><td>the system's temporary directory (<code>/tmp</code> when <code>TMPDIR</code> names none)</td></tr>
+<tr><td><code>tempFile(prefix?): string</code></td><td>a new, empty file of the script's own in the temporary directory (<code>prefix</code> is a name, without <code>/</code>)</td></tr>
+<tr><td><code>realpath(path): string</code></td><td>the absolute path with symbolic links, <code>.</code> and <code>..</code> resolved; the path must exist</td></tr>
+<tr><td><code>glob(pattern): {string}</code></td><td>the paths matching a pattern, sorted: <code>*</code>, <code>?</code> and <code>[a-z]</code> within a name (<code>?</code> is one character, UTF-8 included; Windows compares without case), <code>**</code> for any number of directories (<code>fs.glob(&quot;src/**/*.cluau&quot;)</code>); names starting with <code>.</code> match only a pattern that does; a pattern ending in <code>/</code> matches only directories, and a <code>[</code> with no closing <code>]</code> is an ordinary character</td></tr>
+<tr><td><code>lines(path)</code></td><td>the file's lines one by one, for a <code>for</code> loop (<code>for (line in fs.lines(&quot;log.txt&quot;)) { }</code>)</td></tr>
+<tr><td><code>open(path, mode?): File</code></td><td>a file to read (<code>&quot;r&quot;</code>, the default), write from empty (<code>&quot;w&quot;</code>) or add to (<code>&quot;a&quot;</code>); a directory is an error, as for <code>read</code> and <code>lines</code>. A file open to write is not read, nor one open to read written: either is an error</td></tr>
+<tr><td><code>readBuffer(path): buffer</code>, <code>writeBuffer(path, bytes)</code></td><td>the file's bytes as a Luau <code>buffer</code>, and back</td></tr>
+</table></div>
+<p>A <code>File</code> reads and writes as it goes, bytes unchanged:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>does</th></tr>
+<tr><td><code>read(count?): string?</code></td><td><code>count</code> bytes (<code>nil</code> at the end; <code>read(0)</code> is <code>&quot;&quot;</code> before it), or without a count everything left</td></tr>
+<tr><td><code>readLine(): string?</code>, <code>lines()</code></td><td>a line without its line break (<code>nil</code> at the end); every line, for a <code>for</code> loop</td></tr>
+<tr><td><code>write(...)</code></td><td>writes its arguments (text or numbers)</td></tr>
+<tr><td><code>seek(offset?, from?): number</code></td><td>moves to <code>offset</code> (0 when left out, as in Lua) from <code>&quot;set&quot;</code> (the start, the default), <code>&quot;current&quot;</code> or <code>&quot;end&quot;</code>: <code>seek(nil, &quot;end&quot;)</code> moves to the end, and <code>seek()</code> alone stays where it is; the position</td></tr>
+<tr><td><code>flush()</code>, <code>close()</code></td><td>a file closes by itself once nothing refers to it; <code>close</code> does it now</td></tr>
+</table></div>
+<p>A failure is an error naming the call, the path and why, in the system's words (<code>fs.read: cannot read 'x.txt': no such file or directory</code>), both paths for <code>rename</code> and <code>copy</code> (<code>fs.rename: cannot rename 'a.txt' to 'nodir/a.txt': ...</code>); <code>pcall</code> it to handle it. A write the system refuses (a full disk) is an error too: at the call for <code>write</code>, <code>append</code> and <code>writeBuffer</code>, and at <code>flush</code> or <code>close</code> for a <code>File</code>, which keeps what it writes until then. A path holding a NUL byte is an error, in <code>@std/fs</code> and <code>@std/path</code> alike.</p>
+<h3 id="std-path"><code>@std/path</code></h3>
+<p><code>join(...)</code>, <code>dirname(p)</code>, <code>basename(p)</code>, <code>stem(p)</code> (the name without its extension), <code>extension(p)</code> (with its dot: <code>&quot;.txt&quot;</code>; the dots a name starts with are the name's, so <code>.bashrc</code> has none), <code>normalize(p)</code> (<code>a/./b/../c</code> is <code>a/c</code>), <code>absolute(p)</code>, <code>relative(p, base?)</code> (from the current directory by default), <code>isAbsolute(p)</code>. <code>normalize</code>, <code>absolute</code> and <code>relative</code> leave no <code>/</code> at the end (but for a root's), and a path with nothing left is <code>.</code>, so <code>basename(absolute(&quot;.&quot;))</code> is the current directory's name. Paths come back with <code>/</code> on every platform, Windows included (which accepts them).</p>
+<h3 id="std-watch"><code>@std/watch</code></h3>
+<p>Changes to files and directories as they happen, for a script that rebuilds on save or keeps a folder in sync. Each system's own notifications are used: inotify on Linux, FSEvents on macOS and <code>ReadDirectoryChangesW</code> on Windows (on other systems <code>new</code> is an error). The sandbox leaves the module out.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>new(path, options?): Watcher</code></td><td>a watcher of <code>path</code>: a directory and everything under it (<code>options.recursive = false</code>: only its own entries), or a file; a path that is not there is an error naming it</td></tr>
+</table></div>
+<p>A <code>Watcher</code> has <code>path</code> (the path watched, as given, without a <code>/</code> at its end), <code>closed</code> (true once it has stopped: closed, or its directory removed) and:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>is</th></tr>
+<tr><td><code>next(seconds?): Event?</code></td><td>the next change, waiting up to <code>seconds</code> for one (none: until there is one; 0: only one already there); <code>nil</code> when the time is up, and at once when the watcher has stopped and nothing is left</td></tr>
+<tr><td><code>events()</code></td><td>an iterator over the changes, <code>for (event in w:events()) { }</code>, which ends when the watcher stops</td></tr>
+<tr><td><code>close()</code></td><td>stops watching; a wait on the watcher in a task ends with <code>nil</code>. A watcher nothing refers to closes by itself</td></tr>
+</table></div>
+<p>An <code>Event</code> (<code>watch.Event</code>) is <code>{ path: string, kind: watch.Kind, from: string? }</code>:</p>
+<div class="table-wrap"><table>
+<tr><th><code>kind</code></th><th>means</th></tr>
+<tr><td><code>&quot;created&quot;</code></td><td><code>path</code> was made (a file or a directory), or moved in from outside what is watched</td></tr>
+<tr><td><code>&quot;modified&quot;</code></td><td>a file's contents or attributes changed (a directory is never reported as modified)</td></tr>
+<tr><td><code>&quot;removed&quot;</code></td><td><code>path</code> was removed, or moved out of what is watched</td></tr>
+<tr><td><code>&quot;renamed&quot;</code></td><td>what was at <code>from</code> was renamed to <code>path</code>, both under what is watched; the one kind with <code>from</code></td></tr>
+<tr><td><code>&quot;overflow&quot;</code></td><td>changes came faster than they could be kept, and some were lost: <code>path</code> is the watched path, to be looked over again (with <code>fs.walk</code>, say)</td></tr>
+</table></div>
+<p>A changed path is the watched path joined with the path below it, with <code>/</code> between names on every platform, as <code>@std/path</code> and <code>@std/fs</code> give them: watching <code>&quot;site&quot;</code>, a change to <code>main.css</code> in its <code>css</code> directory is <code>site/css/main.css</code>. Watching a file, its events have the file's path as given.</p>
+<pre><code>const watch = require(&quot;@std/watch&quot;)
+const process = require(&quot;@std/process&quot;)
+
+// Runs the tests each time a source file is saved.
+const w = watch.new(&quot;src&quot;)
+for (event in w:events()) {
+    if (event.kind != &quot;removed&quot; and string.find(event.path, &quot;%.cluau$&quot;) != nil) {
+        print(`{event.kind}: {event.path}`)
+        process.exec({ process.executable, &quot;test&quot; })
+        // A save comes as a few changes in a row, and the tests may write
+        // files too: what piled up meanwhile is let go.
+        while (w:next(0.2) != nil) {
+        }
+    }
+}</code></pre>
+<p>What a script can rely on, and what differs by system:</p>
+<ul>
+<li>The changes made after <code>new</code> returns are reported, each path's in the order they happened (but for what the points below say). A change made just before may be reported too (FSEvents is a moment behind).
+</li>
+<li>Notifications for the same path are merged while the script has not yet taken them: another of the same kind is not added, nor a <code>&quot;modified&quot;</code> for a file whose <code>&quot;created&quot;</code> is still unread. So a file written in many steps gives one event, or a few when the script takes them as they come: an event says to look at the path now, not how many times it changed.
+</li>
+<li>Editors save in different ways: writing the file in place (<code>&quot;modified&quot;</code>), writing a temporary file and renaming it over the file (<code>&quot;created&quot;</code> for the temporary file, then <code>&quot;renamed&quot;</code> with the file as <code>path</code>), or removing the file and writing it again (<code>&quot;removed&quot;</code>, then <code>&quot;created&quot;</code>). Where what matters is that a file may have new contents, take <code>&quot;created&quot;</code>, <code>&quot;modified&quot;</code> and <code>&quot;renamed&quot;</code> alike.
+</li>
+<li>A file is watched through its directory, for its name, so all three saves are seen; its <code>&quot;renamed&quot;</code> events are those to or from its name. A watched file that is removed gives <code>&quot;removed&quot;</code> and the watcher goes on (the file may come back, as <code>&quot;created&quot;</code>).
+</li>
+<li>Removing the watched directory (or the directory of a watched file) gives a <code>&quot;removed&quot;</code> event for the watched path, and then the watcher stops: <code>closed</code> is true, and <code>next</code> gives what is left, then <code>nil</code>.
+</li>
+<li>On Linux and Windows a rename's two names come from the system as a pair. FSEvents reports each name on its own, and the watcher pairs them by which one is there now. A rename that cannot be paired, and a move into or out of what is watched, are <code>&quot;created&quot;</code> and <code>&quot;removed&quot;</code>.
+</li>
+<li>FSEvents (macOS) merges what happens to a path within a moment into one notification, and the order of its kinds is worked out from whether the path is there now; it may report a change to a file made a moment before as <code>&quot;created&quot;</code> again.
+</li>
+<li>Windows reports a file's change as several notifications (its contents, its times), merged when unread.
+</li>
+<li>On Linux each directory under a watched one takes one of the system's watches (<code>fs.inotify.max_user_watches</code>), and each watcher one inotify instance (<code>fs.inotify.max_user_instances</code>, often 128); past either limit, <code>new</code> is an error saying so. A directory made under a watched one is watched once it is reported, and what it holds by then is reported as created; a file made and removed in it before then is not seen.
+</li>
+<li>A watcher keeps up to 65536 events the script has not taken; past that, an <code>&quot;overflow&quot;</code> stands for those it let go.
+</li>
+<li>A symbolic link may be watched (its target is); the links inside a watched directory are reported as entries, not followed.
+</li>
+<li>Files on a network share may change without a notification (from other machines), as each system's documentation warns.
+</li>
+<li><code>next</code> and <code>events</code> wait as the standard library's other blocking calls do (see <a href="#stdtask"><code>@std/task</code></a>): in a task, the task waits on its own and the others run meanwhile; in the script's own code, the tasks run until a change comes. A Ctrl-C ends the wait.
+</li>
+</ul>
+<h3 id="std-process"><code>@std/process</code></h3>
+<div class="table-wrap"><table>
+<tr><th>member</th><th>is</th></tr>
+<tr><td><code>args: {string}</code></td><td>the script's arguments</td></tr>
+<tr><td><code>script: string</code></td><td>the script's path (<code>&quot;-e&quot;</code>, <code>&quot;stdin&quot;</code>; <code>&quot;&quot;</code> at the prompt)</td></tr>
+<tr><td><code>platform: string</code></td><td><code>&quot;linux&quot;</code>, <code>&quot;macos&quot;</code>, <code>&quot;windows&quot;</code> or <code>&quot;other&quot;</code></td></tr>
+<tr><td><code>executable: string</code></td><td>the path of the running <code>cluau</code> (to start another script with the same one)</td></tr>
+<tr><td><code>env(name): string?</code>, <code>setEnv(name, value?)</code></td><td>an environment variable (<code>nil</code> unsets it; <code>&quot;&quot;</code> is a value); a name is not empty and has no <code>=</code></td></tr>
+<tr><td><code>environment(): { [string]: string }</code></td><td>every environment variable</td></tr>
+<tr><td><code>cwd(): string</code>, <code>chdir(dir)</code></td><td>the working directory</td></tr>
+<tr><td><code>run(command, options?): { code: number, output: string, error: string, timedOut: boolean }</code></td><td>runs a command to its end, capturing its standard output</td></tr>
+<tr><td><code>exec(command, options?): (number, boolean)</code></td><td>runs a command with the script's own output; its exit code, and whether it timed out</td></tr>
+<tr><td><code>spawn(command, options?): Child</code></td><td>starts a command that runs alongside the script</td></tr>
+<tr><td><code>sleep(seconds)</code></td><td>waits (<code>math.huge</code>: until Ctrl-C; NaN is an error)</td></tr>
+<tr><td><code>exit(code?)</code></td><td>ends the script with exit status <code>code</code>, a whole number from 0 to 255 (0 by default)</td></tr>
+</table></div>
+<p>A command is a list or a string:</p>
+<ul>
+<li><code>{ &quot;git&quot;, &quot;commit&quot;, &quot;-m&quot;, message }</code> starts the program with exactly these arguments. There is no shell in between, so spaces, quotes and <code>$</code> in an argument reach the program as they are: the safe form for anything built from input. A number in the list is passed as its text.
+</li>
+<li><code>&quot;ls *.txt | wc -l&quot;</code> is a command line for the system shell (<code>/bin/sh</code>; <code>cmd.exe</code> on Windows), for pipes, globs and redirections.
+</li>
+</ul>
+<p>The options (a table, all optional):</p>
+<div class="table-wrap"><table>
+<tr><th>option</th><th>is</th></tr>
+<tr><td><code>input: string</code></td><td>the command's standard input (by default it reads the script's)</td></tr>
+<tr><td><code>cwd: string</code></td><td>the directory it runs in</td></tr>
+<tr><td><code>env: { [string]: string }</code></td><td>variables set on top of the script's environment (a name is not empty and holds no <code>=</code>; no NUL byte in a name, a value or <code>cwd</code>)</td></tr>
+<tr><td><code>stderr</code> (run only)</td><td><code>&quot;inherit&quot;</code> (the default: it goes where the script's goes), <code>&quot;capture&quot;</code> (into <code>error</code>) or <code>&quot;merge&quot;</code> (into <code>output</code>, in order)</td></tr>
+<tr><td><code>timeout: number</code> (run and exec)</td><td>seconds it may take; past them the command, and anything it started, is killed and <code>timedOut</code> is true. A command that has ended by then finished in time (<code>timedOut</code> is false) even if what it started still holds its output open: that is killed too, and the run returns</td></tr>
+</table></div>
+<pre><code>const process = require(&quot;@std/process&quot;)
+
+const status = process.run({ &quot;git&quot;, &quot;status&quot;, &quot;--short&quot; }, { cwd = &quot;repo&quot; })
+if (status.code != 0) {
+    print(&quot;git failed&quot;)
+}
+const sorted = process.run({ &quot;sort&quot; }, { input = &quot;b\na\n&quot; }).output</code></pre>
+<p>A program that cannot be started (not found, not executable, a missing <code>cwd</code>) is an error; a program that starts and fails is its exit code.</p>
+<p>On Windows the program is looked for in the system's directories (<code>System32</code>, then the Windows directory), then on <code>PATH</code> (the child's, when <code>env</code> sets it), trying the extensions in <code>PATHEXT</code> (<code>{ &quot;npm&quot;, &quot;install&quot; }</code> finds <code>npm.cmd</code>); the current directory is not searched unless the name says so (<code>.\tool.exe</code>). A batch file (<code>.bat</code>, <code>.cmd</code>) runs through <code>cmd.exe</code>, and its arguments are quoted so that each reaches it as it is, with nothing in them (<code>&amp;</code>, <code>|</code>, <code>%NAME%</code>) taken as <code>cmd.exe</code>'s syntax; an argument with a line break cannot be passed to one, and is an error.</p>
+<p>A program still running when the script exits while waiting on it (a <code>run</code> or a child's read in a task, at <code>process.exit</code> or an error) is killed; a child the script is not waiting on is left to run. The script's own open files and sockets are not passed on to the programs it starts: they get their standard input, output and error and nothing else.</p>
+<p><code>spawn</code> is for a command whose output the script reads while it runs (a build's progress, a server's log) or one it talks to. It takes <code>cwd</code>, <code>env</code>, <code>stderr = &quot;inherit&quot; | &quot;merge&quot;</code>, and <code>input = true</code> to write the command's standard input. The <code>Child</code> it returns:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>does</th></tr>
+<tr><td><code>readLine(): string?</code>, <code>lines()</code></td><td>the next line of its output (<code>nil</code> once it has ended); every line, for a <code>for</code> loop</td></tr>
+<tr><td><code>read(): string?</code></td><td>whatever output there is next</td></tr>
+<tr><td><code>write(...)</code>, <code>closeInput()</code></td><td>sends text to its standard input; ends it</td></tr>
+<tr><td><code>wait(): number</code></td><td>waits for it to end (closing its input first), keeping any output left for <code>read</code>; its exit code (each <code>wait</code> gets it)</td></tr>
+<tr><td><code>kill()</code></td><td>ends it, and anything it started</td></tr>
+<tr><td><code>id(): number</code></td><td>its process id</td></tr>
+</table></div>
+<p>Tasks may use one <code>Child</code> at once: reads share its output out between them (each line goes to one reader), and every <code>wait</code> gets the exit code. On Linux and macOS, a child that reads the script's terminal (no <code>input = true</code>, with the script's standard input a terminal) stays in the terminal's process group so that its reads work and Ctrl-C reaches it; <code>kill()</code> and a <code>timeout</code> then end the child itself but not what it started.</p>
+<pre><code>const process = require(&quot;@std/process&quot;)
+
+const build = process.spawn({ &quot;make&quot;, &quot;-j8&quot; }, { stderr = &quot;merge&quot; })
+for (line in build:lines()) {
+    if (string.find(line, &quot;error&quot;, 1, true)) {
+        print(&quot;!&quot;, line)
+    }
+}
+print(&quot;make exited with&quot;, build:wait())</code></pre>
+<h3 id="std-io"><code>@std/io</code></h3>
+<p><code>write(...)</code> writes its arguments to standard output with no separator and no newline; <code>writeError(...)</code> writes to standard error; <code>readLine(): string?</code> reads a line (without its newline, or the CR before it; <code>nil</code> at the end of input); <code>readAll(): string</code> reads the rest; <code>flush()</code>. Bytes go through unchanged, on Windows too when the input or output is a file or a pipe. A write the system refuses (a full disk) is an error, at <code>write</code> or at <code>flush</code>. Output to a pipe whose reader has gone (<code>cluau x.cluau | head -1</code>) ends the script quietly on Linux and macOS, as it ends other programs there (the system's SIGPIPE, exit status 141); on Windows the write is an error.</p>
+<h3 id="std-json"><code>@std/json</code></h3>
+<p><code>encode(value, pretty?): string</code> and <code>decode(text, options?): unknown</code>. <code>pretty</code> is <code>true</code> (two spaces), a number of spaces, or an indent string (spaces, tabs and line breaks only, or the output would not be JSON). Objects' keys are written sorted, so the output is the same every run; a table whose keys are exactly <code>1..n</code> is an array (a table with gaps, or other keys too, is an object), and an empty table is <code>[]</code>. A value with no JSON form (a function, a table that contains itself, NaN) is an error, and so is a table with two keys that would be the same JSON key (<code>[1]</code> and <code>[&quot;1&quot;]</code>), and a string that is not UTF-8 (JSON text is: bytes go through <code>encoding.toBase64</code> first). <code>decode</code> reads arrays and objects up to 1000 inside one another, and reads a <code>\u</code> escape of a lone surrogate (half a pair) as U+FFFD; a string that is not UTF-8, and a number too large for a double (<code>1e400</code>), are errors, as <code>encode</code> would refuse them.</p>
+<ul>
+<li><code>null</code> decodes to <code>nil</code>, so a key whose value is <code>null</code> is absent and an array's <code>null</code> leaves a gap: <code>[1,null,3]</code> encodes again as the object <code>{&quot;1&quot;:1,&quot;3&quot;:3}</code>. <code>decode(text, { null = json.null })</code> decodes it to <code>json.null</code> instead, which encodes as <code>null</code> again, so the array stays one.
+</li>
+<li><code>json.object(t?)</code> and <code>json.array(t?)</code> mark a table (or a new one) to encode as an object or an array: <code>json.object()</code> is <code>{}</code>, not <code>[]</code>. An empty object decodes marked, so it encodes as <code>{}</code> again.
+</li>
+</ul>
+<h3 id="std-toml"><code>@std/toml</code></h3>
+<p>TOML 1.0.0 (toml.io): configuration files read into tables and written back.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>decode(text): {[string]: unknown}</code></td><td>the document's tables and values. A malformed document, or one that defines a key or a table twice (or adds to an inline table, or gives a <code>[header]</code> to a table dotted keys made), is an error saying what and where: <code>toml.decode: [a] is defined twice (line 3, column 1)</code></td></tr>
+<tr><td><code>encode(value, options?): string</code></td><td>a table as TOML: its values as <code>key = value</code> lines, then its tables as <code>[name]</code> sections and its arrays of tables as <code>[[name]]</code> ones. Keys are sorted, so the output is the same every run, and quoted when they are not bare. <code>options.multiline</code> writes a string holding a line break as a <code>&quot;&quot;&quot;</code> string</td></tr>
+<tr><td><code>datetime(text): DateTime</code></td><td>a date, a time or both from TOML text: <code>1979-05-27T07:32:00-08:00</code>, <code>1979-05-27 07:32:00</code>, <code>1979-05-27</code>, <code>07:32:00.5</code> (<code>time.iso</code>'s output is one, but for an offset with seconds, <code>+00:17:30</code> in local mean time before about 1900, which TOML's offsets do not have)</td></tr>
+<tr><td><code>array(t?)</code></td><td>marks a table (or a new one) to encode as an array: an empty table is otherwise a table</td></tr>
+</table></div>
+<p>Strings, booleans, arrays and tables are Luau's; integers and floats are both numbers. Dates and times are <code>DateTime</code> tables, frozen, with <code>kind</code>, one of <code>&quot;offsetDateTime&quot;</code> (<code>1979-05-27T07:32:00Z</code>), <code>&quot;localDateTime&quot;</code>, <code>&quot;localDate&quot;</code> and <code>&quot;localTime&quot;</code>, and the fields that kind has: <code>year</code>, <code>month</code>, <code>day</code>, <code>hour</code>, <code>minute</code>, <code>second</code> (with its fraction, to the nanosecond), and for an offset date-time <code>offset</code> (seconds east of UTC, as <code>time.parts</code> has it) and <code>time</code> (the moment, as <code>@std/time</code> has times). <code>time</code> is a number of seconds, which holds today's times to a ten-millionth of a second or so: <code>07:32:00.999999999Z</code>'s <code>time</code> is the next second, while its <code>second</code> keeps the nanoseconds. <code>tostring</code> gives one's TOML text, and two are <code>==</code> when that text is the same.</p>
+<pre><code>const fs = require(&quot;@std/fs&quot;)
+const time = require(&quot;@std/time&quot;)
+const toml = require(&quot;@std/toml&quot;)
+const config = toml.decode(fs.read(&quot;config.toml&quot;))
+const server = config.server :: { host: string, port: number }
+const started = config.started :: toml.DateTime
+print(server.host, server.port, time.iso(started.time))
+fs.write(&quot;config.toml&quot;, toml.encode(config))</code></pre>
+<ul>
+<li>An integer outside -2^53 to 2^53 is an error: a number holds integers exactly only that far, where TOML allows 64 bits. <code>encode</code> writes a whole number in that range as an integer (so <code>1.0</code> reads back as <code>1</code>) and any other number so that it reads back the same: <code>0.1</code>, <code>1e+300</code>, <code>9007199254740994.0</code>, <code>-0.0</code>, <code>inf</code>, <code>nan</code>.
+</li>
+<li>Fractions of a second past the nanosecond are cut off, as TOML says; a second of 60 is not a time.
+</li>
+<li>An empty array decodes marked as <code>toml.array</code> marks one, so it encodes as <code>[]</code> again; an unmarked empty table encodes as a table (<code>[name]</code>, or <code>{}</code> inside an array or an inline table).
+</li>
+<li>A table holding only tables has no header of its own (its sections name it). An array whose items are all tables is written as <code>[[name]]</code> sections; any other array is written on one line, its tables inline (<code>[1, &quot;two&quot;, { three = 3 }]</code>).
+</li>
+<li>What <code>encode</code> cannot write is an error naming where it is: a function or another value with no TOML form (<code>toml.encode: a.b[3] is a function, which TOML has no form for</code>), a table that holds itself, a table whose keys are neither all text nor 1 to n, text that is not UTF-8.
+</li>
+<li>The text must be UTF-8. Line breaks may be <code>\r\n</code>, read as <code>\n</code> (in multi-line strings too), and a byte order mark at the start is passed over. Arrays and inline tables nest up to 1000 deep.
+</li>
+<li>It is TOML 1.0: an inline table is on one line with no comma after its last value, a time has its seconds, and <code>\e</code> and <code>\xHH</code> are not escapes.
+</li>
+</ul>
+<h3 id="std-yaml"><code>@std/yaml</code></h3>
+<p>YAML 1.2 (yaml.org/spec/1.2.2): configuration files and data read into tables and written back.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>decode(text): unknown</code></td><td>the text's one document (<code>yaml.null</code> when it has none). Several documents are an error, and so is a malformed one, saying what and where: <code>yaml.decode: the key 'port' is in the mapping twice (line 5, column 3)</code></td></tr>
+<tr><td><code>decodeAll(text): {unknown}</code></td><td>every document of the text, in order (<code>---</code> starts one, <code>...</code> ends one)</td></tr>
+<tr><td><code>encode(value, options?): string</code></td><td>a value as a document in block style: keys sorted, so the output is the same every run; strings quoted when they would read as something else and written as literal blocks (<code>|</code>) when they hold line breaks. <code>options.indent</code> is the indentation step, 2 (the default) to 9</td></tr>
+<tr><td><code>null</code></td><td>what null is: <code>json.null</code>, so a key whose value is null stays in its table and <code>json.encode</code> writes it as <code>null</code></td></tr>
+<tr><td><code>object(t?)</code>, <code>array(t?)</code></td><td><code>json.object</code> and <code>json.array</code>: mark a table to encode as a mapping or a sequence</td></tr>
+</table></div>
+<p>Values are read with the 1.2 core schema: <code>null</code>, <code>Null</code>, <code>NULL</code>, <code>~</code> and nothing are null; <code>true</code> and <code>false</code> (also <code>True</code>, <code>TRUE</code>, <code>False</code>, <code>FALSE</code>) are booleans; integers are decimal (<code>012</code> is twelve), <code>0o17</code> or <code>0x1F</code>; floats are <code>1.5</code>, <code>.5</code>, <code>1e3</code>, <code>.inf</code>, <code>-.inf</code> and <code>.nan</code>; any other plain scalar is a string, YAML 1.1's <code>yes</code>, <code>no</code>, <code>on</code>, <code>off</code>, <code>1_000</code>, <code>12:30</code> and <code>2001-12-14</code> among them. Quoted and block scalars are strings. A mapping decodes marked as <code>json.object</code> marks a table, so that one whose keys are 1 to n encodes as a mapping (or a JSON object) again; an empty sequence decodes marked as <code>json.array</code> marks one.</p>
+<pre><code>const fs = require(&quot;@std/fs&quot;)
+const yaml = require(&quot;@std/yaml&quot;)
+const config = yaml.decode(fs.read(&quot;config.yaml&quot;)) :: { server: { host: string, port: number }, tags: { string } }
+print(config.server.host, config.server.port, #config.tags)
+fs.write(&quot;config.yaml&quot;, yaml.encode(config))</code></pre>
+<ul>
+<li>Everything YAML 1.2 has: block mappings and sequences (with the compact forms <code>- a: 1</code> and <code>- - x</code>, and a sequence at its key's column), explicit <code>? key</code> entries, flow collections (<code>[a, b]</code>, <code>{a: 1, b}</code>, a <code>key: value</code> pair in a sequence), plain scalars over several lines, single- and double-quoted ones with every escape, literal (<code>|</code>) and folded (<code>&gt;</code>) block scalars with chomping (<code>-</code>, <code>+</code>) and indentation indicators, comments, <code>---</code> and <code>...</code>, <code>%YAML</code> and <code>%TAG</code> directives.
+</li>
+<li>Keys are scalars, read like values: <code>1: a</code> has the number key 1 and <code>&quot;1&quot;: a</code> the text key <code>&quot;1&quot;</code>. A key that is a sequence or a mapping (a complex key), a null or NaN key, and a key given twice in a mapping are errors.
+</li>
+<li>An alias (<code>*name</code>) is the node its anchor (<code>&amp;name</code>) names: the same table, not a copy. Aliases may stand for 1,000,000 nodes in all (an alias counts as the nodes it names, its own aliases included), which stops a document of aliases of aliases from growing exponentially; past that, and for an alias inside the node it names, <code>decode</code> raises an error.
+</li>
+<li>Tags: <code>!!str</code>, <code>!!int</code>, <code>!!float</code>, <code>!!bool</code> and <code>!!null</code> read the scalar as that type (<code>!!int &quot;12&quot;</code> is 12; <code>!!int abc</code> is an error), <code>!!seq</code> and <code>!!map</code> check the node is one, and <code>!</code> alone makes a scalar a string. Any other tag (<code>!local</code>, <code>!!binary</code>, <code>!&lt;tag:example.com,2000:x&gt;</code>) keeps the node as it is: a scalar is its text as a string, a collection is a sequence or a mapping. <code>%TAG</code> handles are expanded before this.
+</li>
+<li><code>%YAML 1.x</code> is accepted (a 1.1 document is read by the 1.2 rules, so <code>yes</code> is text); another major version is an error. Other directives are passed over.
+</li>
+<li>An integer outside -2^53 to 2^53 is an error, as in <code>@std/toml</code>. <code>encode</code> writes a whole number in that range as an integer and any other number so that it reads back the same, with a point for YAML 1.1 readers: <code>0.1</code>, <code>1.0e+300</code>, <code>9007199254740994.0</code>, <code>-0.0</code>, <code>.inf</code>, <code>.nan</code>.
+</li>
+<li><code>encode</code> quotes a string that would read as something else here or in YAML 1.1 (<code>&quot;yes&quot;</code>, <code>&quot;1.0&quot;</code>, <code>&quot;null&quot;</code>, <code>&quot;012&quot;</code>, <code>&quot;12:30&quot;</code>), one with spaces at either end, <code>: </code> or <code> #</code> in it, or an indicator first (<code>&quot;- x&quot;</code>, <code>&quot;&amp;a&quot;</code>), and writes control characters (and the noncharacters U+FFFE and U+FFFF, which YAML text cannot hold) as escapes. An empty table is <code>{}</code> unless <code>json.array</code> marks it; a table met twice is written twice (no anchors).
+</li>
+<li>What <code>encode</code> cannot write is an error naming where it is: a function or another value with no YAML form (<code>yaml.encode: a.b[3] is a function, which YAML has no form for</code>), a table that holds itself, a key that is not text, a number or a boolean, text that is not UTF-8.
+</li>
+<li>The text must be UTF-8, with no control characters outside quoted escapes (tabs and line breaks aside). Line breaks may be <code>\r\n</code> or <code>\r</code>, read as <code>\n</code>, and a byte order mark at the start is passed over. Collections nest up to 1000 deep. Indentation is spaces; a tab may separate a value from its indicator (<code>key:&lt;tab&gt;value</code>), and a top-level flow collection from the start of its line. In a block, the lines of a flow collection or a quoted string after its first are indented more than the key or item it is the value of (<code>k: [a,\nb]</code> is an error), and a line of a block scalar is not indented with tabs. A key without <code>? </code> before it is 1024 characters at most, as YAML has it.
+</li>
+<li>Where libyaml (and so PyYAML) and the 1.2 rules differ, this follows the rules, but for three cases it reads as libyaml does: a block scalar's indentation indicator at the top level counts from column 0 (<code>--- |2</code> is indented two spaces), a leading empty line with more spaces than a block scalar's first line sets its indentation rather than being an error, and the <code>]</code> or <code>}</code> that closes a flow collection in a block may be indented less than its other lines (<code>k: [\n  a,\n]</code>). A block collection does not start on the line of <code>---</code> (<code>--- a: b</code> is an error, as in libyaml).
+</li>
+</ul>
+<h3 id="std-time"><code>@std/time</code></h3>
+<p>A time is a number: seconds since 1970-01-01 UTC, with a fraction, from the year 0 to the year 9999 (a time outside them, or NaN, is an error). The functions that read or write calendar fields take <code>{ utc = true }</code>; without it they use the system's local time zone. They round a time to the millisecond.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>now(): number</code></td><td>the current time</td></tr>
+<tr><td><code>monotonic(): number</code></td><td>seconds on a clock that only moves forward, for measuring how long something takes</td></tr>
+<tr><td><code>parse(text): number</code></td><td>an ISO 8601 date or date and time: <code>2026-11-24</code>, <code>2026-11-24T21:05</code>, <code>2026-11-24 21:05:09.25+01:00</code>, <code>...Z</code>. A date alone is UTC midnight; a time without an offset is local. An offset is <code>+hh</code>, <code>+hhmm</code>, <code>+hh:mm</code> or <code>+hh:mm:ss</code>, under 24 hours; second 60 only ends a day (<code>23:59:60</code>). A fraction keeps the time in its second, however many 9s it has</td></tr>
+<tr><td><code>iso(t?, options?): string</code></td><td><code>2026-11-24T21:05:09.250+01:00</code> (<code>...Z</code> in UTC); an offset with seconds keeps them (<code>+00:19:32</code>, local mean time before about 1900), so <code>parse</code> reads back the same time</td></tr>
+<tr><td><code>format(t, pattern, options?): string</code></td><td><code>strftime</code>'s conversions, those C defines and every platform has: <code>%Y-%m-%d %H:%M:%S</code>, <code>%A</code>, <code>%B</code>, <code>%a %b %c %C %D %e %F %g %G %h %I %j %n %p %r %R %t %T %u %U %V %w %W %x %X %y %z %Z %%</code>; another (<code>%-d</code>, <code>%k</code>, <code>%s</code>) is an error. In UTC <code>%z</code> is <code>+0000</code> and <code>%Z</code> is <code>UTC</code></td></tr>
+<tr><td><code>parts(t?, options?)</code></td><td><code>{ year, month, day, hour, minute, second, millisecond, weekday, yearday, offset }</code>: <code>weekday</code> 1 is Monday, <code>offset</code> is seconds east of UTC</td></tr>
+<tr><td><code>fromParts(parts, options?): number</code></td><td>the time those fields name (all but <code>year</code> optional); a field past its range carries over, so day 32 is the next month's first. <code>second</code> and <code>millisecond</code> may have a fraction; the others are whole numbers</td></tr>
+</table></div>
+<pre><code>const time = require(&quot;@std/time&quot;)
+const start = time.monotonic()
+const due = time.parse(&quot;2026-12-01&quot;) + 7 * 24 * 3600
+print(&quot;due&quot;, time.format(due, &quot;%A %d %B&quot;, { utc = true }), &quot;took&quot;, time.monotonic() - start)</code></pre>
+<h3 id="std-http"><code>@std/http</code></h3>
+<p>HTTP and HTTPS requests:</p>
+<pre><code>const http = require(&quot;@std/http&quot;)
+const json = require(&quot;@std/json&quot;)
+
+const release = http.get(&quot;https://api.github.com/repos/odd-fish-society/cluau/releases/latest&quot;, {
+    headers = { Accept = &quot;application/vnd.github+json&quot; },
+    timeout = 30,
+})
+if (release.ok) {
+    print((json.decode(release.body) :: { tag_name: string }).tag_name)
+}
+http.post(&quot;https://example.com/hooks&quot;, nil, { json = { event = &quot;built&quot; } })
+http.download(&quot;https://example.com/data.zip&quot;, &quot;data.zip&quot;)</code></pre>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>get(url, options?): Response</code></td><td>a GET request (an <code>options.method</code> other than <code>GET</code> is an error)</td></tr>
+<tr><td><code>post(url, body?, options?): Response</code></td><td>a POST with <code>body</code> (text) or <code>options.json</code></td></tr>
+<tr><td><code>request(options): Response</code></td><td>any method: <code>options.url</code>, <code>options.method</code> (<code>&quot;PUT&quot;</code>, <code>&quot;DELETE&quot;</code>, <code>&quot;HEAD&quot;</code>, ...)</td></tr>
+<tr><td><code>download(url, path, options?): Response</code></td><td>a GET's body into a file, written as it arrives; the file is replaced only when the response is a 2xx and all of it was written (a full disk is an error)</td></tr>
+</table></div>
+<p>The options: <code>headers</code> (<code>{ [name] = value }</code>), <code>body</code> (text), <code>json</code> (a value sent as JSON, with <code>Content-Type: application/json</code>), <code>timeout</code> (seconds for the whole request, its redirects included), <code>followRedirects</code> (true by default, up to 10), <code>caFile</code> (a certificate bundle to trust instead of the system's), <code>maxBody</code> (the most bytes the response's body may have, kept or downloaded: more is an error). Without <code>timeout</code>, a request has 30 seconds to connect and then no time limit (a long download is not cut off), and without <code>maxBody</code> a body may have any size: <code>get</code>, <code>post</code> and <code>request</code> keep it whole in memory. A body goes with its own <code>Content-Type</code> header; without one, none is sent. A header name or a method that is not an HTTP token, a header value with a line break or a NUL, and an address with a NUL are errors (they could add headers to the request), as are a download's path and a <code>caFile</code> with a NUL; a header with an empty value, or one of only spaces and tabs (which HTTP reads as empty), is sent empty.</p>
+<p>A redirect is followed as RFC 9110 has it: a 303 with <code>GET</code> (a <code>HEAD</code> stays one), a 301 or 302 after a <code>POST</code> with <code>GET</code> too, each without the body; a 307 or 308 keeps the method and the body. A redirect to another host (or scheme, or port) takes none of the request's own headers but <code>Accept</code>, <code>Accept-Language</code>, <code>Content-Type</code> and <code>User-Agent</code>, and no user name or password: the others may be credentials meant for the first host. A redirect from <code>https</code> to <code>http</code> is not followed but an error: the request's headers, and a 307's or 308's body, would go out unencrypted.</p>
+<p>A <code>Response</code> is <code>{ status, ok, headers, body, url }</code>: <code>ok</code> is a 2xx status, <code>headers</code> has lower-case names (one value per name, repeated ones joined with <code>, </code>), and <code>url</code> is the address the answer came from after redirects. A 4xx or 5xx status is a response, not an error; a request that gets no answer (an unknown host, a refused connection, a timeout, a certificate that is not trusted) is an error naming the request (its address without a password) and why. <code>download</code> onto a directory is an error. Ctrl-C stops a request in progress.</p>
+<p>HTTPS certificates are checked against the system's trusted ones: the Windows certificate store, macOS's <code>/etc/ssl/cert.pem</code>, and on Linux the bundle the distribution keeps (<code>/etc/ssl/certs/ca-certificates.crt</code>, <code>/etc/pki/tls/certs/ca-bundle.crt</code>, ...). <code>SSL_CERT_FILE</code> and <code>SSL_CERT_DIR</code> name others, as they do for other tools. Proxies come from <code>https_proxy</code>, <code>http_proxy</code> and <code>no_proxy</code>.</p>
+<h3 id="std-args"><code>@std/args</code></h3>
+<p>A script's command line, parsed against what it declares it takes, with a generated <code>--help</code>:</p>
+<pre><code>const args = require(&quot;@std/args&quot;)
+
+const cli = args.parser({ name = &quot;resize&quot;, description = &quot;Resizes images.&quot; })
+cli:flag(&quot;verbose&quot;, { short = &quot;v&quot;, help = &quot;say what is done&quot; })
+cli:option(&quot;width&quot;, { short = &quot;w&quot;, help = &quot;the new width&quot;, default = 800, number = true })
+cli:option(&quot;tag&quot;, { help = &quot;a tag to add&quot;, many = true })
+cli:positional(&quot;files&quot;, { help = &quot;the images&quot;, many = true, required = true })
+const options = cli:parse()
+
+for (_, file in options:list(&quot;files&quot;)) {
+    if (options:flag(&quot;verbose&quot;)) {
+        print(`resizing {file} to {options:number(&quot;width&quot;)}`)
+    }
+}</code></pre>
+<ul>
+<li><code>flag(name, { short?, help? })</code> is a switch: <code>--verbose</code>, <code>-v</code>.
+</li>
+<li><code>option(name, { short?, help?, default?, value?, many?, number? })</code> takes a value: <code>--width 640</code>, <code>--width=640</code>, <code>-w 640</code>, <code>-w640</code>. <code>many</code> keeps every value given; <code>number</code> refuses one that is not a number; <code>value</code> names it in the help (<code>--width PIXELS</code>). The <code>default</code> is text, or a number for a <code>number</code> option (<code>get</code> gives it as text, as it gives every value). A value in the next argument that starts with <code>-</code> is taken for a forgotten value (<code>--out --verbose</code> is an error), unless it is <code>-</code> or a negative number; <code>--out=-x</code> and <code>-o-x</code> give such a value.
+</li>
+<li><code>positional(name, { help?, many?, optional?, required? })</code> is an argument by its place: one (required unless <code>optional</code>), or with <code>many</code> every one left (none or more; one or more with <code>required</code>). After <code>--</code>, every argument is positional.
+</li>
+<li>Short flags combine (<code>-vq</code>, and <code>-vh</code> prints the help as <code>-h</code> and <code>--help</code> do). A flag or option declared with <code>short = &quot;h&quot;</code> takes <code>-h</code> for itself (alone or combined), leaving the help <code>--help</code> only. <code>help</code> cannot be declared as a flag or option's name. A required positional cannot follow an optional one, and a <code>number</code> option's <code>default</code> must be a number. An argument like <code>-5</code> or <code>-1.5</code> is a negative number (a positional argument or a value), unless a flag or an option with that short name (<code>-5</code>) is declared; <code>number</code> options take decimal numbers only (not <code>inf</code>, <code>nan</code> or <code>0x10</code>).
+</li>
+<li><code>parse(list?)</code> reads <code>process.args</code> (or <code>list</code>). With <code>--help</code> it prints the help and exits; with a mistake (an unknown option, a missing value, a value that is not a number, a missing positional) it prints the mistake and the usage to standard error and exits with status 2. <code>tryParse(list?)</code> returns the result, or <code>nil</code> and the mistake, instead; with <code>--help</code> (or <code>-h</code>) the result's <code>help</code> is <code>true</code>, with the defaults and what came before it, and nothing after it is read or checked (a required positional may be missing), for the script to print <code>help()</code> itself.
+</li>
+<li>The result: <code>flag(name): boolean</code>, <code>get(name): string?</code> (an option's value or its default, or a single positional), <code>number(name): number?</code>, <code>list(name): {string}</code>, and <code>help</code> (above).
+</li>
+<li><code>usage()</code> and <code>help()</code> are the texts it prints.
+</li>
+</ul>
+<h3 id="std-test"><code>@std/test</code></h3>
+<p>The assertions <code>cluau test</code> runs (see <a href="#testing">Testing</a>). Each one fails the case with a message at the assertion's line:</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>checks</th></tr>
+<tr><td><code>case(name, fn)</code></td><td>declares a case and runs it</td></tr>
+<tr><td><code>skip(name, fn)</code></td><td>declares a case without running it (reported as skipped)</td></tr>
+<tr><td><code>equal(actual, expected, message?)</code></td><td>equal values; tables are equal when they hold the same keys with equal values (keys compare as <code>==</code> does, so a table as a key is that very table), and tables with cycles are equal when every path through them meets equal values</td></tr>
+<tr><td><code>notEqual(actual, unexpected, message?)</code></td><td>anything but <code>unexpected</code></td></tr>
+<tr><td><code>ok(value, message?)</code></td><td>a value other than <code>false</code> or <code>nil</code></td></tr>
+<tr><td><code>near(actual, expected, tolerance?, message?)</code></td><td>numbers (not strings that look like them) within <code>tolerance</code> (<code>1e-9</code> by default), or the same infinity; NaN is near nothing</td></tr>
+<tr><td><code>raises(fn, text?): string</code></td><td><code>fn</code> raises an error (containing <code>text</code>, when given); its message (an error that is not a string, such as a table, is shown by its contents, after <code>an error that is not a string: </code>, unless it has a <code>__tostring</code>)</td></tr>
+<tr><td><code>fail(message)</code></td><td>fails the case here</td></tr>
+</table></div>
+<h3 id="std-csv"><code>@std/csv</code></h3>
+<p>Comma-separated values, quoted as RFC 4180 has it (a field holding the separator, a quote or a line break is quoted, with <code>&quot;&quot;</code> for a quote):</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>parse(text, options?): {{string}}</code></td><td>every row's fields (a byte order mark at the start is left out; a blank line is a row of one empty field)</td></tr>
+<tr><td><code>records(text, options?): {{[string]: string}}</code></td><td>the rows after the first, keyed by the first row's names; blank lines are passed over, before the names too (a line holding <code>&quot;&quot;</code> is a record)</td></tr>
+<tr><td><code>encode(rows, options?): string</code></td><td>rows (of text, numbers or booleans) as CSV, each line ending in <code>\n</code>; a <code>nil</code> in a row before its last field is an empty field (one at the end is no field, as a table does not hold it), and a row of one empty field is written <code>&quot;&quot;</code> (an empty line is no row to most readers). A row with no fields, and a field of another type (a table, a function), are errors</td></tr>
+<tr><td><code>encodeRecords(records, columns, options?): string</code></td><td>a header row of <code>columns</code>, then each record's values in that order (<code>&quot;&quot;</code> for a missing one)</td></tr>
+</table></div>
+<p><code>options.separator</code> is another one-character separator (<code>&quot;;&quot;</code>, <code>&quot;\t&quot;</code>, <code>&quot;€&quot;</code>), not a quote or a line break.</p>
+<h3 id="std-collections"><code>@std/collections</code></h3>
+<p>What Python's <code>sorted</code>, <code>min</code>, <code>max</code>, <code>collections</code> and <code>itertools</code> give, for Luau's lists (items 1 to <code>#list</code>, no <code>nil</code> among them) and tables. Every function returns a new list and leaves the one it is given as it was. The types are generic: <code>collections.sortBy(people, ...)</code> is a list of people, and <code>collections.set({ &quot;a&quot; })</code> a <code>Set&lt;string&gt;</code>.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>sorted(items, less?): {T}</code></td><td>the items sorted, stably (equal items keep their order): by <code>less(a, b)</code> (whether <code>a</code> comes first), or without it by <code>&lt;</code> on items that are all numbers or all strings</td></tr>
+<tr><td><code>sortBy(items, key, options?): {T}</code></td><td>the items sorted stably by <code>key(item)</code>, a number or a string (all of one kind), worked out once for each item; <code>options.descending</code> puts the largest first, equal keys still in their order</td></tr>
+<tr><td><code>minBy(items, key): T?</code>, <code>maxBy(items, key): T?</code></td><td>the item with the smallest or largest key, the first of those that tie (<code>nil</code> for no items)</td></tr>
+<tr><td><code>counter(items): {[T]: number}</code></td><td>how many times each item appears</td></tr>
+<tr><td><code>mostCommon(items, n?): {Count&lt;T&gt;}</code></td><td><code>{ item, count }</code> for each different item, the most frequent first, those as frequent in the order they first appear; the first <code>n</code> of them (Python's <code>Counter(items).most_common(n)</code>)</td></tr>
+<tr><td><code>groupBy(items, key): {[K]: {T}}</code></td><td>the items in lists by <code>key(item)</code>, each list in the items' order</td></tr>
+<tr><td><code>unique(items): {T}</code></td><td>each different item once, where it first appears</td></tr>
+<tr><td><code>chunk(items, size): {{T}}</code></td><td>the items in lists of <code>size</code>, the last shorter when they do not divide evenly</td></tr>
+<tr><td><code>zip(a, b)</code></td><td>an iterator over two lists side by side, as far as the shorter goes: <code>for (i, x, y in collections.zip(xs, ys)) { }</code></td></tr>
+<tr><td><code>flatten(lists): {T}</code></td><td>the items of each list in turn, one level deep</td></tr>
+<tr><td><code>range(from, to?, step?): {number}</code></td><td>the numbers <code>for (i = from, to, step)</code> goes through (<code>to</code> included when a step lands on it); <code>range(n)</code> is 1 to <code>n</code></td></tr>
+<tr><td><code>reverse(items): {T}</code></td><td>the items from last to first</td></tr>
+<tr><td><code>slice(items, from?, to?): {T}</code></td><td>the items from <code>from</code> to <code>to</code>, both included, counted as <code>string.sub</code> counts: <code>-1</code> is the last item; <code>from</code> is 1 and <code>to</code> -1 by default; bounds past the ends stop there, and <code>from</code> after <code>to</code> gives <code>{}</code></td></tr>
+<tr><td><code>map(items, fn): {U}</code></td><td><code>fn(item)</code> for each item; <code>fn</code> returning <code>nil</code> is an error</td></tr>
+<tr><td><code>filter(items, keep): {T}</code></td><td>the items <code>keep(item)</code> is true for</td></tr>
+<tr><td><code>reduce(items, fn, initial): A</code></td><td><code>fn(...fn(fn(initial, items[1]), items[2])..., items[n])</code>; <code>initial</code> for no items</td></tr>
+<tr><td><code>some(items, test?): boolean</code>, <code>every(items, test?): boolean</code></td><td>whether <code>test(item)</code> is true for any item, for every item (<code>every</code> is true for no items); without <code>test</code>, whether any item, every item, is other than <code>false</code></td></tr>
+<tr><td><code>sum(numbers): number</code></td><td>the numbers added in order (0 for none)</td></tr>
+<tr><td><code>find(items, test): (T?, number?)</code></td><td>the first item <code>test</code> is true for, and its index</td></tr>
+<tr><td><code>indexOf(items, item): number?</code></td><td>the index of the first item <code>==</code> to <code>item</code></td></tr>
+<tr><td><code>keys(t): {K}</code>, <code>values(t): {V}</code></td><td>a table's keys, sorted: numbers first in order, then strings in order, then <code>false</code> and <code>true</code>, then any others in the table's own order; its values in the order of its keys</td></tr>
+<tr><td><code>set(items?): Set&lt;T&gt;</code></td><td>a set of the items, each once, in the order they first appear</td></tr>
+<tr><td><code>deque(items?): Deque&lt;T&gt;</code></td><td>a double-ended queue holding the items, the first at the front</td></tr>
+</table></div>
+<p>A <code>Set&lt;T&gt;</code> keeps its members in the order they were added:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>is</th></tr>
+<tr><td><code>add(item): boolean</code></td><td>adds the item; whether it was new</td></tr>
+<tr><td><code>remove(item): boolean</code></td><td>removes the item; whether it was there</td></tr>
+<tr><td><code>has(item): boolean</code>, <code>size(): number</code></td><td></td></tr>
+<tr><td><code>items()</code>, <code>toList(): {T}</code></td><td>the members in order, for a <code>for</code> loop and as a list; the loop goes over the members as they were when it began, so it may add and remove</td></tr>
+<tr><td><code>union(other)</code>, <code>intersection(other)</code>, <code>difference(other)</code>, <code>symmetricDifference(other)</code>: <code>Set&lt;T&gt;</code></td><td>new sets: this set's members in their order, then (for <code>union</code> and <code>symmetricDifference</code>) the other's</td></tr>
+<tr><td><code>isSubset(other): boolean</code></td><td>whether every member is in <code>other</code></td></tr>
+</table></div>
+<p>A <code>Deque&lt;T&gt;</code> adds and takes items at either end in constant time: <code>pushFront(item)</code>, <code>pushBack(item)</code>, <code>popFront(): T?</code> and <code>popBack(): T?</code> (<code>nil</code> when it is empty), <code>peekFront(): T?</code> and <code>peekBack(): T?</code> (the item without taking it), <code>size()</code>, and <code>items()</code> and <code>toList()</code> from front to back. <code>print</code> and <code>tostring</code> show either container with its contents (<code>Set {&quot;a&quot;, &quot;b&quot;}</code>).</p>
+<pre><code>const collections = require(&quot;@std/collections&quot;)
+
+type Person = { name: string, age: number }
+const people: { Person } = { { name = &quot;Ada&quot;, age = 36 }, { name = &quot;Bo&quot;, age = 25 }, { name = &quot;Cy&quot;, age = 36 } }
+
+const byAge = collections.sortBy(people, function(p: Person): number { return p.age }, { descending = true })
+print(byAge[1].name, byAge[2].name, byAge[3].name) // Ada   Cy   Bo
+const words = { &quot;b&quot;, &quot;a&quot;, &quot;b&quot;, &quot;c&quot;, &quot;a&quot;, &quot;b&quot; }
+print(collections.mostCommon(words, 1)[1].item) // b
+print(#collections.chunk(collections.range(10), 3)) // 4
+const tags: collections.Set&lt;string&gt; = collections.set()
+tags:add(&quot;new&quot;)</code></pre>
+<ul>
+<li>Sorting is stable everywhere (Luau's <code>table.sort</code> is not): sorting by one key and then by another orders by the second, ties by the first. Keys that mix numbers and strings, NaN, and (for <code>sorted</code> without <code>less</code>) items that are not numbers or strings are errors.
+</li>
+<li>A generic function takes its types from its arguments, so an empty set or deque gets its type from where it goes: <code>const seen: collections.Set&lt;string&gt; = collections.set()</code>.
+</li>
+<li>NaN cannot be a table key, so it is an error as an item of <code>counter</code>, <code>mostCommon</code>, <code>unique</code> and a set, and as a <code>groupBy</code> key; <code>nil</code> is an error as a set member, a deque item and a value <code>map</code> returns.
+</li>
+<li><code>chunk</code>'s size is a whole number from 1, <code>mostCommon</code>'s <code>n</code> one from 0, <code>slice</code>'s bounds whole numbers, and <code>range</code>'s bounds finite numbers with a step other than 0.
+</li>
+</ul>
+<h3 id="std-log"><code>@std/log</code></h3>
+<p>Structured logging: a record is a level, a message and fields (names with values), written as one line. By default records go to standard error as text, from <code>info</code> up:</p>
+<pre><code>const log = require(&quot;@std/log&quot;)
+
+log.info(&quot;started&quot;, { port = 8080, root = &quot;/srv/my site&quot; })
+// 2026-11-26T21:00:00.123Z INFO  started port=8080 root=&quot;/srv/my site&quot;
+
+const db = log.logger(&quot;db&quot;)
+const query = db:with({ file = &quot;app.db&quot; })
+query:warn(&quot;slow query&quot;, { ms = 812 })
+// 2026-11-26T21:00:00.125Z WARN  [db] slow query file=app.db ms=812
+
+log.configure({ level = &quot;debug&quot;, format = &quot;json&quot; })
+query:debug(&quot;opened&quot;)
+// {&quot;time&quot;:&quot;2026-11-26T21:00:00.126Z&quot;,&quot;level&quot;:&quot;debug&quot;,&quot;logger&quot;:&quot;db&quot;,&quot;message&quot;:&quot;opened&quot;,&quot;file&quot;:&quot;app.db&quot;}</code></pre>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>debug(message, fields?)</code>, <code>info</code>, <code>warn</code>, <code>error</code></td><td>writes a record at that level with the default logger (when the level is enabled)</td></tr>
+<tr><td><code>enabled(level): boolean</code></td><td>whether a record at <code>level</code> would be written (to skip working out fields nobody sees)</td></tr>
+<tr><td><code>configure(options)</code></td><td>sets how records are written; an option left out keeps its setting</td></tr>
+<tr><td><code>logger(name, options?): Logger</code></td><td>the logger of that name (the same one each time); <code>options.level</code> gives it a level of its own</td></tr>
+<tr><td><code>with(fields): Logger</code></td><td>the default logger with fields added to every record</td></tr>
+</table></div>
+<p>The options:</p>
+<div class="table-wrap"><table>
+<tr><th>option</th><th>is</th></tr>
+<tr><td><code>level</code></td><td><code>&quot;debug&quot;</code>, <code>&quot;info&quot;</code> (the default), <code>&quot;warn&quot;</code>, <code>&quot;error&quot;</code> or <code>&quot;off&quot;</code>: records below it are left out</td></tr>
+<tr><td><code>format</code></td><td><code>&quot;text&quot;</code> (the default) or <code>&quot;json&quot;</code>: JSON lines, each an object of <code>time</code>, <code>level</code>, <code>logger</code> (for a named logger), <code>message</code>, then the fields</td></tr>
+<tr><td><code>time: boolean</code></td><td>whether records start with the time (true by default; false for output that must be the same every run)</td></tr>
+<tr><td><code>output</code></td><td><code>&quot;stderr&quot;</code> (the default), <code>&quot;stdout&quot;</code>, or a function given each line, without its line break: <code>function(line: string) { file:write(line, &quot;\n&quot;) }</code></td></tr>
+</table></div>
+<p>A <code>Logger</code> has the same <code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>, <code>enabled</code> and <code>with</code> as methods (<code>db:info(&quot;ready&quot;)</code>), and <code>setLevel(level?)</code>. A named logger follows the configured level until it has one of its own (from <code>options.level</code> or <code>setLevel</code>; <code>setLevel(nil)</code> goes back to following); one made by <code>with</code> has its parent's name and follows the parent's level. The format, time and output are the same for every logger.</p>
+<ul>
+<li>A text record is the time (UTC, to the millisecond), the level padded to five characters, <code>[name]</code> for a named logger, the message, and the fields as <code>name=value</code> in the order of their names. A value is quoted when it is empty or holds a space, a quote, <code>=</code> or a control character, with <code>\\</code>, <code>\&quot;</code>, <code>\n</code>, <code>\r</code>, <code>\t</code> and <code>\x1b</code> escapes inside the quotes; a table is shown as <code>repr</code> shows it. Control characters in the message and the name are escaped too (<code>\n</code>), so each record is one line.
+</li>
+<li>In JSON, a field named like one of the record's own keys (<code>level</code>, <code>time</code>, ...) gets a <code>_</code> in front (<code>_level</code>). A value with no JSON form (a table that contains itself, a function, NaN) is written as its text, and bytes that are not UTF-8 as U+FFFD.
+</li>
+<li>A log call does not fail on its fields: a value that cannot be shown (its <code>__tostring</code> raises) is written as its type (<code>&lt;table&gt;</code>), and fields whose iteration raises give the fields read before it. An error the <code>output</code> function raises is raised from the call.
+</li>
+<li><code>CLUAU_LOG</code> sets the level a script starts with (<code>CLUAU_LOG=debug cluau script.cluau</code>; any case, empty is unset); a level given to <code>configure</code> wins over it. A value that is not a level is reported on standard error once, and <code>info</code> is used.
+</li>
+<li>The levels are types: <code>log.configure({ level = &quot;verbose&quot; })</code> and <code>db:setLevel(&quot;trace&quot;)</code> are errors for <code>cluau check</code>, as are fields that are not a table (<code>log.Level</code>, <code>log.Threshold</code> and <code>log.Fields</code> name them).
+</li>
+</ul>
+<h3 id="std-regex"><code>@std/regex</code></h3>
+<p>Regular expressions, as Perl and Python write them (PCRE2): alternation, classes, quantifiers (greedy and lazy), groups (numbered and <code>(?&lt;name&gt;...)</code>), lookahead and lookbehind, backreferences, <code>\b</code>, <code>\d</code>, <code>\s</code>, <code>\w</code>, and Unicode properties (<code>\p{L}</code>). A pattern is compiled once and matched as UTF-8 text: <code>\w</code>, <code>\d</code> and case-insensitive matching know letters beyond ASCII. Text that is not valid UTF-8 is matched where it is valid: no pattern matches an invalid byte or a match across one, a lookbehind stops at one, and <code>^</code> and <code>$</code> (without <code>m</code>) do not match beside one. Positions are 1-based byte offsets, as <code>string.find</code> gives them; a <code>start</code> past the end of the text plus one finds nothing.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>compile(pattern, flags?): Regex</code></td><td>the compiled pattern; <code>flags</code> holds <code>i</code> (ignore case), <code>m</code> (<code>^</code> and <code>$</code> at each line), <code>s</code> (<code>.</code> matches a line break), <code>x</code> (spaces and <code>#</code> comments in the pattern are ignored)</td></tr>
+<tr><td><code>escape(text): string</code></td><td><code>text</code> with the pattern's special characters escaped, to match it literally</td></tr>
+</table></div>
+<p>A <code>Regex</code>'s methods (and <code>pattern</code>, its source):</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>is</th></tr>
+<tr><td><code>test(text, start?): boolean</code></td><td>whether it matches anywhere (from <code>start</code>)</td></tr>
+<tr><td><code>match(text, start?): Match?</code></td><td>the first match (from <code>start</code>)</td></tr>
+<tr><td><code>matches(text)</code></td><td>an iterator over every match: <code>for (m in re:matches(text)) { }</code></td></tr>
+<tr><td><code>replace(text, replacement, count?): (string, number)</code></td><td>the text with each match (the first <code>count</code>) replaced, and how many were. <code>replacement</code> is a string, where <code>$1</code>..<code>$99</code> are groups, <code>${name}</code> a named group, <code>$&amp;</code> (or <code>$0</code>) the match and <code>$$</code> a dollar sign; or a function given the <code>Match</code>, returning the text</td></tr>
+<tr><td><code>split(text, limit?): {string}</code></td><td>the pieces between matches (at most <code>limit</code> of them); an empty match at the very start or end splits nothing off</td></tr>
+</table></div>
+<p>A <code>Match</code> is <code>{ text, start, finish, groups, named }</code>: the matched text, where it starts and ends, the groups by number (a group that took no part is <code>nil</code>) and by name.</p>
+<p><code>matches</code>, <code>replace</code> and <code>split</code> find every match as Perl and Python do: after an empty match, a non-empty one starting at the same place comes next, if there is one (so <code>|abc</code> finds <code>&quot;&quot;</code>, <code>&quot;abc&quot;</code> and <code>&quot;&quot;</code> in <code>&quot;abc&quot;</code>).</p>
+<pre><code>const regex = require(&quot;@std/regex&quot;)
+const date = regex.compile(&quot;(?&lt;year&gt;\\d{4})-(?&lt;month&gt;\\d\\d)-(?&lt;day&gt;\\d\\d)&quot;)
+const m = date:match(&quot;due 2026-11-25&quot;)
+if (m != nil) {
+    print(m.named.year, m.start) // 2026 5
+}
+print(date:replace(&quot;2026-11-25&quot;, &quot;${day}/${month}/${year}&quot;)) // 25/11/2026 1</code></pre>
+<p>A pattern that backtracks too long on a text (nested repetition such as <code>(a+)+$</code>) stops with an error instead of running on: one search may take ten million steps and 64 MB of memory, and the searches of one <code>matches</code>, <code>replace</code> or <code>split</code> about ten million steps in all and a thousand more for each byte of the text. (A group repeated over a long text, such as <code>(a|b)*</code> over a few hundred thousand characters, needs more memory than that: match the pieces instead, <code>[ab]*</code>.)</p>
+<h3 id="std-net"><code>@std/net</code></h3>
+<p>TCP connections and servers. Each wait (connecting, accepting, reading, writing) waits on its own in a task (see <a href="#stdtask"><code>@std/task</code></a>), so one script serves many connections, or talks to many servers, at once.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>connect(host, port, options?): Socket</code></td><td>a connection to <code>host</code> (a name or an address) on <code>port</code>; <code>options.timeout</code> limits the wait in seconds, and stays the socket's timeout after it (each wait of a read or write, as <code>setTimeout</code> sets it); 0 or none: no limit</td></tr>
+<tr><td><code>listen(host, port, options?): Server</code></td><td>a server on <code>host</code> (<code>&quot;127.0.0.1&quot;</code> for this machine only, <code>&quot;0.0.0.0&quot;</code> or <code>&quot;::&quot;</code> for every network) and <code>port</code> (0: any free one); <code>options.backlog</code> is how many connections may wait to be accepted</td></tr>
+</table></div>
+<p>A <code>Server</code> has <code>host</code> and <code>port</code> (the port it got), <code>accept(options?)</code> (the next connection; <code>options.timeout</code> limits the wait, 0 or none: no limit) and <code>close()</code>.</p>
+<p>A <code>Socket</code> has <code>localHost</code>, <code>localPort</code>, <code>remoteHost</code> and <code>remotePort</code>, and:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>is</th></tr>
+<tr><td><code>read(count?): string?</code></td><td>what has arrived, up to <code>count</code> bytes (64 KiB by default), waiting for at least one; <code>nil</code> at the end of the stream</td></tr>
+<tr><td><code>readLine(limit?, keep?): string?</code></td><td>the next line, without its line break (<code>\r\n</code> or <code>\n</code>); the last line may have none; <code>nil</code> at the end. With <code>limit</code>, a line longer than that many bytes (its line break aside) is an error (and stays unread): a server's guard against a client that never ends its line. With <code>keep</code> true, the line keeps its line break, so <code>\r\n</code> and <code>\n</code> (and a last line with none) can be told apart</td></tr>
+<tr><td><code>lines()</code></td><td>an iterator over the lines: <code>for (line in socket:lines()) { }</code></td></tr>
+<tr><td><code>readAll(): string</code></td><td>the rest of the stream, until the other side closes it</td></tr>
+<tr><td><code>write(...)</code></td><td>sends its arguments (text or numbers), in order</td></tr>
+<tr><td><code>setTimeout(seconds?)</code></td><td>how long each wait of a read or write may take (none, or 0: no limit); a peer that sends a byte now and then never trips it</td></tr>
+<tr><td><code>setDeadline(seconds?)</code></td><td>the time from now within which every read and write, those under way too, must end, however the data comes (an error then: <code>the time setDeadline gave has passed</code>); none: no deadline</td></tr>
+<tr><td><code>close()</code></td><td>ends the connection (a wait on it in another task ends with an error); what was read before is still given out, then reads are errors</td></tr>
+</table></div>
+<p><code>tls</code> (on a socket and a server) says whether it is encrypted.</p>
+<p>TLS: <code>connect</code>'s <code>options.tls = true</code> encrypts the connection, checking the server's certificate against the system's trusted certificates (or <code>options.caFile</code>'s, a PEM file) and its name against <code>host</code> (or <code>options.serverName</code>); <code>options.verify = false</code> skips both, for a server of one's own with a certificate nothing trusts. <code>listen</code>'s <code>options.tls = { certFile, keyFile }</code> (PEM files: the certificate chain and its key, which must be the certificate's) serves TLS. <code>accept</code> returns a connection as soon as it arrives, and its handshake is made by the connection's first read or write, so a client that is slow to begin holds up only its own task; a handshake has the socket's timeout (30 seconds without one) in all; a connection whose handshake fails reads as one that ended (<code>nil</code>), and a write to it is an error. A host, <code>caFile</code>, <code>serverName</code>, <code>certFile</code> or <code>keyFile</code> holding a NUL byte is an error (the system would read it only up to the NUL).</p>
+<pre><code>const net = require(&quot;@std/net&quot;)
+const socket = net.connect(&quot;example.com&quot;, 443, { tls = true })
+socket:write(&quot;HEAD / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n&quot;)
+print(socket:readLine()) // HTTP/1.1 200 OK</code></pre>
+<pre><code>const net = require(&quot;@std/net&quot;)
+const task = require(&quot;@std/task&quot;)
+
+const server = net.listen(&quot;127.0.0.1&quot;, 8080)
+while (true) {
+    const client = server:accept()
+    task.spawn(function() {
+        // A client that leaves early makes a write fail: an error in a task
+        // would end the whole script, so the connection's work is in pcall.
+        pcall(function() {
+            for (line in client:lines()) {
+                client:write(string.upper(line), &quot;\n&quot;)
+            }
+        })
+        client:close()
+    })
+}</code></pre>
+<h3 id="std-server"><code>@std/server</code></h3>
+<p>An HTTP/1.1 server, on <code>@std/net</code> and <code>@std/task</code>: each connection is a task of its own (several requests one after another on it), and a handler answers each request.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>serve(options, handler): Server</code></td><td>serves <code>handler</code> and returns at once; <code>options.host</code> (<code>&quot;127.0.0.1&quot;</code> by default: this machine only), <code>options.port</code> (8080; 0 for any free one), <code>options.tls</code> (<code>{ certFile, keyFile }</code>), <code>options.maxBody</code> (16 MiB), <code>options.idle</code> (seconds a connection may wait for its next request, and each wait while reading or writing one, 60), <code>options.headTimeout</code> (seconds a request's head, its request line and headers, may take in all from its first byte, 30; 0: no limit; a client that sends a byte now and then is answered 408), <code>options.requestTimeout</code> (the same for the whole request, its body too, 300; 0: no limit), <code>options.maxConnections</code> (connections served at once, WebSockets included, 512; 0: no limit; one more is answered 503 and closed). The <code>Server</code> (<code>server.Server</code>) has <code>host</code>, <code>port</code> and <code>close()</code> (which stops taking connections and closes those waiting for a request; a request under way is finished)</td></tr>
+<tr><td><code>router(): Router</code></td><td>routes by method and path: <code>get</code>, <code>post</code>, <code>put</code>, <code>delete</code> and <code>route(method, pattern, handler)</code> (each returns the router, to chain), and <code>handler()</code> for <code>serve</code>. A pattern's parts are literal, <code>:name</code> (in <code>request.params.name</code>) or <code>*</code> (the rest, in <code>request.params[&quot;*&quot;]</code>). The path is split at its <code>/</code>s before it is decoded, so <code>/users/a%2Fb</code> has the one part <code>a/b</code></td></tr>
+<tr><td><code>router:handle(request): Answer</code></td><td>what the router's handler answers: the first route whose method and pattern match the request (a <code>GET</code> route answers <code>HEAD</code> too), with <code>request.params</code> set; a 405 when routes match the path but not the method; <code>nil</code> (404) when none match. For a handler that routes some requests and answers others itself</td></tr>
+<tr><td><code>request.socket</code></td><td>the connection the request came on (a <code>@std/net</code> <code>Socket</code>); the server goes on reading and writing it after the handler answers</td></tr>
+<tr><td><code>files(directory): Handler</code></td><td>serves the files under <code>directory</code> (<code>index.html</code> for a directory, the content type by extension), each sent as it is read, to a <code>GET</code> or a <code>HEAD</code> (another method is answered 405); <code>/</code> and <code>\</code> both separate a path's parts, and a path that would leave the directory, or with a part holding a <code>:</code> or a NUL, is refused (403). Hidden files (a part starting with <code>.</code>: <code>.git</code>, <code>.env</code>) are not found, whether the request names them so or through a link or another name (on Windows, a short name such as <code>GIT~1</code>): the file's real path under <code>directory</code> is checked too. A symbolic link inside <code>directory</code> is followed only to a file that is itself inside <code>directory</code></td></tr>
+<tr><td><code>upgrade(request, fn): Answer</code></td><td>answers a WebSocket request: <code>fn</code> gets the connection (a <code>@std/websocket</code> <code>WebSocket</code>), and the connection ends when <code>fn</code> returns. A request that is not a WebSocket one as RFC 6455 has it (a <code>GET</code> of HTTP/1.1 with <code>Upgrade: websocket</code>, <code>Connection: Upgrade</code> and a <code>Sec-WebSocket-Key</code> of 16 bytes in base64) is answered 400, and one of a version other than 13 426; in a build without <code>@std/crypto</code>, <code>upgrade</code> is an error (so a 500)</td></tr>
+</table></div>
+<p>A <code>Request</code> has <code>method</code>, <code>path</code> (decoded, without the query), <code>query</code> (its names and values, decoded), <code>headers</code> (names in lowercase), <code>body</code>, <code>params</code>, <code>remoteHost</code>, <code>remotePort</code>, <code>version</code> (<code>&quot;1.1&quot;</code> or <code>&quot;1.0&quot;</code>) and <code>target</code> (as the request line gave it; an absolute one, <code>http://host/path</code>, is routed by its path, and its host is <code>headers.host</code>, whatever the <code>Host</code> header said, as RFC 9112 has it). <code>headers</code> are those the request sent: an HTTP/1.0 request without <code>Connection</code> has no <code>connection</code> header, though its connection closes after it. A handler answers with a table (<code>status</code>, a whole number from 200 to 999, 200 by default; <code>headers</code>, whose values are strings, or numbers, sent as their text, though <code>cluau check</code> takes strings only; <code>body</code>, a string or a buffer), a string (200, as text), or <code>nil</code> (404). An error in a handler is a 500, with the error on stderr; so is any other answer, and a response header whose name is not a header name or whose value has a line break. The server frames the answer itself: a handler's <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>TE</code>, <code>Trailer</code> and <code>Upgrade</code> are left out (so an answer relayed from <code>@std/http</code> keeps its framing right), and a 204 or 304 is sent without a body or a <code>Content-Length</code>. A large body is written a piece (256 KiB) at a time, each within <code>options.idle</code>, so a client that reads slowly holds little of the server's memory, and not for long. Nothing a client does ends the server: an error on a connection ends that connection only. An upgraded connection (a WebSocket) has no time limit of its own once <code>fn</code> has it: it counts toward <code>options.maxConnections</code> until <code>fn</code> returns.</p>
+<p>Requests are read strictly, so that the server and anything in front of it read the same request: a body is framed by <code>Content-Length</code> (digits only, the same if repeated) or by <code>Transfer-Encoding: chunked</code>, not both and no other coding (400; 501 for a coding before <code>chunked</code>), and a body that ends early never reaches the handler (400, and the connection closes). A chunked body's lines (a chunk's size and extensions, the line break after its data) end with <code>\r\n</code>: a lone <code>\n</code> there, and a control character in an extension (a lone <code>\r</code>), are refused (400); a lone <code>\n</code> may end a line of the head. A line of the head may have 64 KiB, and the head 256 KiB and 100 headers (431; 414 for the request line); a chunked body's trailers, which are read and left out, may be 100 lines of 64 KiB each (431). A header's name is a token, white space around its value is spaces and tabs only, and a value with a control character (a CR, a NUL) is refused (400); so is an HTTP/1.1 request without exactly one <code>Host</code>, and a version other than 1.1 and 1.0 is a 505. <code>Connection</code> is read as a list (<code>close, TE</code> closes); an HTTP/1.0 request with <code>Transfer-Encoding</code> is read and the connection closed after it. <code>Expect: 100-continue</code> is answered with <code>100 Continue</code> before the body is read. After an answer to a request that was not read to its end, what the client still sends is read and dropped for half a second at most before the connection closes. A failed <code>accept</code> (out of file descriptors, say) is reported on stderr and tried again after a pause.</p>
+<pre><code>const server = require(&quot;@std/server&quot;)
+const json = require(&quot;@std/json&quot;)
+
+const routes = server.router()
+routes:get(&quot;/users/:id&quot;, function(request: server.Request): server.Answer {
+    return { headers = { [&quot;content-type&quot;] = &quot;application/json&quot; }, body = json.encode({ id = request.params.id }) }
+})
+routes:get(&quot;/static/*&quot;, server.files(&quot;public&quot;))
+server.serve({ port = 8080 }, routes:handler())
+print(&quot;serving on http://127.0.0.1:8080&quot;)</code></pre>
+<p><code>serve</code> returns at once: the server runs in tasks, so it goes on after the script's last line until it is closed (or Ctrl-C). The rest of the script runs alongside it, and its blocking calls wait on their own.</p>
+<h3 id="std-websocket"><code>@std/websocket</code></h3>
+<p>WebSocket connections: a client, and the connections <code>@std/server</code> accepts (<code>server.upgrade</code>). Messages are text or binary; a fragmented one arrives whole, pings are answered, and closing is the protocol's handshake.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>connect(url, options?): WebSocket</code></td><td>a connection to a <code>ws://</code> or <code>wss://</code> address (its <code>#fragment</code> is not sent); <code>options.headers</code>, <code>options.protocols</code> (the subprotocols offered), <code>options.timeout</code> (seconds for connecting and the handshake; the connection's waits after it have no limit), and for <code>wss</code>, <code>options.caFile</code> and <code>options.verify</code> as <code>@std/net</code> has them</td></tr>
+</table></div>
+<p>A <code>WebSocket</code> has <code>send(text)</code>, <code>sendBinary(data)</code>, <code>ping(data?)</code>, <code>receive()</code> (the next message, <code>{ kind, data }</code> with <code>kind</code> <code>&quot;text&quot;</code> or <code>&quot;binary&quot;</code>, or <code>nil</code> once the connection has closed), <code>messages()</code> (an iterator: <code>for (message in ws:messages()) { }</code>), <code>close(code?, reason?)</code>, and <code>protocol</code>, <code>closeCode</code> and <code>closeReason</code> (the other side's, whichever side closed first). A ping's data and a close's payload are at most 125 bytes; a close's code is one an endpoint may send (1000 to 1003, 1007 to 1014, 3000 to 4999) and its reason UTF-8.</p>
+<p>A frame that breaks RFC 6455 closes the connection with the code it gives (and <code>receive</code> returns <code>nil</code>, with that code in <code>closeCode</code>): an unmasked frame to a server or a masked one to a client, reserved bits or opcodes, a continuation with no message, a control frame over 125 bytes or fragmented, a close code no endpoint sends (1002), a text message or a close reason that is not UTF-8 (1007), a message of more than 64 MiB, its fragments together, or in more than 65536 fragments (1009). A connection that ends in the middle of a frame ends without a message. <code>connect</code> refuses a header name or protocol that is not a token, a header value with a line break, and an address with white space or a control character in it (any of them could add to the request); and a server that answers without <code>Upgrade: websocket</code> and <code>Connection: Upgrade</code>, with a head of more than 256 KiB or 100 headers, or with a <code>Sec-WebSocket-Protocol</code> it was not offered. In a build without <code>@std/crypto</code>, <code>connect</code> is an error.</p>
+<pre><code>const websocket = require(&quot;@std/websocket&quot;)
+const ws = websocket.connect(&quot;wss://example.org/updates&quot;)
+ws:send(&quot;subscribe&quot;)
+for (message in ws:messages()) {
+    print(message.data)
+}</code></pre>
+<h3 id="std-term"><code>@std/term</code></h3>
+<p>The terminal. Colours and styles are escape sequences, and they are left out (the text comes back as it is) when standard output is not a terminal, <code>NO_COLOR</code> is set, or <code>TERM</code> is <code>dumb</code>; <code>FORCE_COLOR</code> keeps them. On Windows the console is switched to escape sequences when they are first used.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>isTerminal(stream?): boolean</code></td><td>whether <code>&quot;stdout&quot;</code> (the default), <code>&quot;stderr&quot;</code> or <code>&quot;stdin&quot;</code> is a terminal</td></tr>
+<tr><td><code>colors(stream?): boolean</code></td><td>whether colours go to the stream</td></tr>
+<tr><td><code>size(): { columns, rows }?</code></td><td>the terminal's size (<code>nil</code> when there is no terminal)</td></tr>
+<tr><td><code>style(text, ...): string</code></td><td>the text in each style named</td></tr>
+<tr><td><code>strip(text): string</code></td><td>the text without its escape sequences: CSI (<code>ESC [</code>, colours), OSC (<code>ESC ]</code>, links), DCS, SOS, PM and APC strings, and the short ones (<code>ESC ( B</code>, <code>ESC 7</code>, <code>ESC c</code>)</td></tr>
+<tr><td><code>bold</code>, <code>dim</code>, <code>italic</code>, <code>underline</code>, <code>inverse</code>, <code>strike</code>; <code>black</code>, <code>red</code>, <code>green</code>, <code>yellow</code>, <code>blue</code>, <code>magenta</code>, <code>cyan</code>, <code>white</code>, <code>gray</code> (or <code>grey</code>), the <code>bright</code> ones (<code>brightRed</code>, ...), the backgrounds (<code>bgRed</code>, ...)</td><td><code>term.red(text)</code>: the text in that style</td></tr>
+</table></div>
+<pre><code>const term = require(&quot;@std/term&quot;)
+print(term.green(&quot;ok&quot;), term.style(&quot;3 failed&quot;, &quot;bold&quot;, &quot;red&quot;))</code></pre>
+<h3 id="std-url"><code>@std/url</code></h3>
+<p>Web addresses (RFC 3986).</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>parse(text): Url</code></td><td><code>{ scheme, user, password, host, port, authority, path, rawPath, query, fragment }</code>: the scheme and host in lowercase (an IPv6 host without its brackets and with its zone as written, <code>fe80::1%25eth0</code>; an IPvFuture one with them, <code>[v1.fe]</code>), <code>path</code> decoded and <code>rawPath</code> as written (<code>/a%2Fb</code> is <code>path</code> <code>/a/b</code>, <code>rawPath</code> <code>/a%2Fb</code>), <code>port</code> <code>nil</code> when the address has none, <code>authority</code> whether it has a <code>//</code> part (<code>http:///x</code> has one with no host). A port that is not a number from 0 to 65535 is an error</td></tr>
+<tr><td><code>format(url): string</code></td><td>the address from its parts: the path as <code>rawPath</code> has it while that decodes to <code>path</code> (so <code>%2F</code> stays <code>%2F</code>), else <code>path</code> encoded; a <code>//</code> part when <code>authority</code> says so (when it is not given: when there is a host, or for a <code>file:</code> address's absolute path). A path that would read as something else is written so it does not: after a <code>//</code> part, one without a <code>/</code> first gets one (<code>http://h/a</code>); without one, a path starting <code>//</code> gets <code>/.</code> before it (<code>/.//x</code>), and in an address with no scheme a <code>:</code> in the first segment is <code>%3A</code> (<code>a%3Ab</code>)</td></tr>
+<tr><td><code>resolve(base, relative): string</code></td><td><code>relative</code> read against <code>base</code> by RFC 3986's rules (<code>&quot;../c&quot;</code>, <code>&quot;?q=1&quot;</code>, <code>&quot;//host/x&quot;</code>), on the paths as written. They are the strict rules: <code>http:g</code> against an <code>http:</code> base stays <code>http:g</code>, where a browser reads it as <code>g</code></td></tr>
+<tr><td><code>encode(text, keep?): string</code></td><td>percent-encoded but for letters, digits and <code>- . _ ~</code> (and the characters in <code>keep</code>: <code>&quot;/&quot;</code> for a path)</td></tr>
+<tr><td><code>decode(text, plus?): string</code></td><td><code>%XX</code> back to its byte (and <code>+</code> to a space, with <code>plus</code>)</td></tr>
+<tr><td><code>parseQuery(text): {[string]: string}</code></td><td>a query string's names and values, decoded; pairs are split at <code>&amp;</code> only (a <code>;</code> is part of a value, as browsers have it)</td></tr>
+<tr><td><code>encodeQuery(values): string</code></td><td>a query string from a table, its names in order (as text)</td></tr>
+</table></div>
+<h3 id="std-uuid"><code>@std/uuid</code></h3>
+<p>UUIDs (RFC 9562): identifiers made from the operating system's random source, which no one can guess and which in practice never come out the same twice, and read back. A UUID is text: 32 lowercase hex digits in groups of 8, 4, 4, 4 and 12, joined by hyphens (<code>0f8fad5b-d9cb-469f-a165-70867728950e</code>).</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>v4(): string</code></td><td>a random UUID (version 4): 122 random bits</td></tr>
+<tr><td><code>v7(): string</code></td><td>a UUID ordered by time (version 7): the Unix time in milliseconds, then a counter and random bits. Those a script makes sort in the order it made them, as text, even many in the same millisecond, so they suit database keys</td></tr>
+<tr><td><code>parse(text): string?</code></td><td>the UUID in its canonical form (lowercase): from any case, in braces (<code>{...}</code>) or after <code>urn:uuid:</code>; <code>nil</code> when the text is not a UUID</td></tr>
+<tr><td><code>isValid(text): boolean</code></td><td>whether <code>parse</code> reads it</td></tr>
+<tr><td><code>version(text): number?</code></td><td>its version, 1 to 8 (0 for <code>NIL</code>, 15 for <code>MAX</code>); <code>nil</code> when the text is not a UUID, or is one of another variant than RFC 9562's, whose bits there are not a version</td></tr>
+<tr><td><code>time(text): number?</code></td><td>when a version 7 UUID (or a version 1 or 6, which hold a time too) was made, in seconds since 1970-01-01 UTC, as <code>@std/time</code> has times; <code>nil</code> for other versions</td></tr>
+<tr><td><code>NIL</code>, <code>MAX</code></td><td><code>00000000-0000-0000-0000-000000000000</code> and <code>ffffffff-ffff-ffff-ffff-ffffffffffff</code> (upper case, as Python and npm name them: <code>nil</code> is a Luau keyword, so <code>uuid.nil</code> could not be written)</td></tr>
+</table></div>
+<pre><code>const uuid = require(&quot;@std/uuid&quot;)
+const time = require(&quot;@std/time&quot;)
+
+const id = uuid.v7()
+print(id, uuid.version(id), time.iso(uuid.time(id) :: number))
+const given = uuid.parse(&quot;{0F8FAD5B-D9CB-469F-A165-70867728950E}&quot;)
+if (given == nil) {
+    error(&quot;not a UUID&quot;)
+}</code></pre>
+<ul>
+<li><code>v7</code> follows RFC 9562's first method for order (section 6.2): a 42-bit counter after the time starts at a random number below 2^41 in each new millisecond and goes up by 1 for each UUID made in the same one, or while the system clock reads earlier than the last time used; the last 32 bits are random in every UUID. The order holds within one runtime; UUIDs from different processes made in the same millisecond have no order among them.
+</li>
+<li><code>parse</code> takes the hyphenated form only: 32 hex digits without hyphens, spaces around the text, or braces and <code>urn:uuid:</code> together are not a UUID.
+</li>
+<li>Every function but <code>v4</code> and <code>v7</code> takes text, and other values are an error. The random bytes come from the system a few thousand at a time (<code>getrandom</code> on Linux, <code>arc4random_buf</code> on macOS, <code>BCryptGenRandom</code> on Windows), as <code>crypto.randomBytes</code> has them, in every build.
+</li>
+</ul>
+<h3 id="std-semver"><code>@std/semver</code></h3>
+<p>Semantic Versioning 2.0.0 (semver.org): versions read and written, ordered by precedence, and incremented, and npm's ranges (<code>^1.2.3</code>, <code>~1.2</code>, <code>1.x</code>, <code>&gt;=1.2.3 &lt;2 || 3.0.0 - 3.4</code>), for scripts that make releases or pick dependencies.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>parse(text): Version?</code></td><td><code>{ major, minor, patch, prerelease, build }</code>: the numbers, and the identifiers after <code>-</code> and <code>+</code> in order, numeric prerelease ones as numbers (<code>1.0.0-rc.1+linux.64</code> has <code>prerelease</code> <code>{ &quot;rc&quot;, 1 }</code> and <code>build</code> <code>{ &quot;linux&quot;, &quot;64&quot; }</code>); <code>nil</code> when the text is not a version</td></tr>
+<tr><td><code>isValid(text): boolean</code></td><td>whether <code>parse</code> reads it</td></tr>
+<tr><td><code>format(version): string</code></td><td>a <code>Version</code> as text: <code>1.0.0-rc.1+linux.64</code></td></tr>
+<tr><td><code>compare(a, b): number</code></td><td>-1, 0 or 1 as <code>a</code> has lower, the same or higher precedence than <code>b</code></td></tr>
+<tr><td><code>lessThan(a, b)</code>, <code>greaterThan(a, b)</code>, <code>equals(a, b)</code>: <code>boolean</code></td><td>the same comparisons; <code>equals</code> is the same precedence, so <code>1.0.0+a</code> equals <code>1.0.0+b</code></td></tr>
+<tr><td><code>sort(list, options?)</code></td><td>a new list of the versions from lowest to highest (<code>options.descending</code>: highest first), those of the same precedence in the order they were in</td></tr>
+<tr><td><code>increment(version, release, identifier?): string</code></td><td>the next version for a <code>&quot;major&quot;</code>, <code>&quot;minor&quot;</code>, <code>&quot;patch&quot;</code>, <code>&quot;premajor&quot;</code>, <code>&quot;preminor&quot;</code>, <code>&quot;prepatch&quot;</code> or <code>&quot;prerelease&quot;</code> release, as npm's <code>semver.inc</code> makes it (below)</td></tr>
+<tr><td><code>satisfies(version, range): boolean</code></td><td>whether the version is in the range</td></tr>
+<tr><td><code>maxSatisfying(list, range)</code>, <code>minSatisfying(list, range)</code></td><td>the highest or lowest version of the list in the range, as the list has it (the first of those of the same precedence); <code>nil</code> when none is. Items that are not versions (<code>&quot;latest&quot;</code>, <code>&quot;v1.2.3&quot;</code>) are passed over</td></tr>
+<tr><td><code>parseRange(text): Range</code></td><td>the range as <code>{ sets }</code>: lists of comparators (<code>{ operator, version }</code>, the operator one of <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>=</code>), what <code>~</code>, <code>^</code>, x-ranges, partial versions and hyphen ranges stand for written out. A version is in the range when it satisfies every comparator of one of the sets; a set with none is any version</td></tr>
+<tr><td><code>formatRange(range): string</code></td><td>a range written out as npm writes one: <code>^1.2.3</code> is <code>&gt;=1.2.3 &lt;2.0.0-0</code>, sets are joined by <code>||</code>, and a set of any version is <code>*</code></td></tr>
+</table></div>
+<p>A version or a range is text or what <code>parse</code> or <code>parseRange</code> gives; the list functions give back what their list holds (text from a list of text). Text that is not a version, a malformed range or a malformed <code>Version</code> is an error saying what is wrong: <code>semver.satisfies: '1.2.3 &lt;' is not a range: '&lt;' has no version after it</code>.</p>
+<pre><code>const semver = require(&quot;@std/semver&quot;)
+
+print(semver.compare(&quot;1.0.0-rc.1&quot;, &quot;1.0.0&quot;))                 // -1
+print(semver.increment(&quot;1.4.0-beta.2&quot;, &quot;prerelease&quot;))       // 1.4.0-beta.3
+print(semver.increment(&quot;1.4.0&quot;, &quot;preminor&quot;, &quot;rc&quot;))          // 1.5.0-rc.0
+print(semver.satisfies(&quot;1.4.2&quot;, &quot;^1.2.0 || ~2.0.1&quot;))        // true
+const tags = { &quot;1.2.3&quot;, &quot;1.9.0&quot;, &quot;latest&quot;, &quot;2.0.0-rc.1&quot;, &quot;2.0.0&quot; }
+print(semver.maxSatisfying(tags, &quot;&lt;2&quot;))                     // 1.9.0
+print(table.concat(semver.sort({ &quot;1.10.0&quot;, &quot;1.2.0&quot;, &quot;1.2.0-rc.1&quot; }), &quot; &quot;))   // 1.2.0-rc.1 1.2.0 1.10.0</code></pre>
+<ul>
+<li>Versions are SemVer 2.0.0's grammar exactly: three numbers without leading zeros, then an optional <code>-</code> prerelease and <code>+</code> build, each of dot-separated identifiers of letters, digits and hyphens (a numeric prerelease identifier has no leading zero). A <code>v</code> or <code>=</code> before the version, and spaces around it, are not part of one. The numbers, and numeric identifiers, are at most 2^53 - 1, the largest a number holds exactly.
+</li>
+<li>Precedence is the specification's (section 11): the numbers in turn; a version with a prerelease below the same version without one; then the prerelease identifiers in order, numbers by value, below text, and text by its ASCII order (<code>Z</code> before <code>a</code>), more identifiers above fewer when the ones before are the same. Build metadata plays no part.
+</li>
+<li>Ranges follow npm's grammar. A comparator is <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code> or <code>=</code> (or none) and a version, spaces between them allowed; comparators separated by spaces must all hold, and sets separated by <code>||</code> are alternatives. A partial version or one with <code>x</code>, <code>X</code> or <code>*</code> for a number stands for all the versions it names: <code>1.2</code> and <code>1.2.x</code> are <code>&gt;=1.2.0 &lt;1.3.0-0</code>, <code>*</code> (or nothing) any version, <code>&gt;1.2</code> <code>&gt;=1.3.0</code>, <code>&lt;=1.2</code> <code>&lt;1.3.0-0</code>. A prerelease of <code>-0</code> is the lowest there is, so <code>&lt;1.3.0-0</code> leaves out the prereleases of 1.3.0 as well as 1.3.0. A number at 2^53 - 1 has none after it, so the bound past it is the next part up's (<code>~1.9007199254740991</code> is <code>&gt;=1.9007199254740991.0 &lt;2.0.0-0</code>), or none at the top (<code>9007199254740991</code> is <code>&gt;=9007199254740991.0.0</code>).
+</li>
+<li><code>~</code> keeps the minor version when one is given, the major otherwise: <code>~1.2.3</code> is <code>&gt;=1.2.3 &lt;1.3.0-0</code>, <code>~1.2</code> is <code>&gt;=1.2.0 &lt;1.3.0-0</code>, <code>~1</code> is <code>&gt;=1.0.0 &lt;2.0.0-0</code>. <code>^</code> keeps the left-most part that is not 0: <code>^1.2.3</code> is <code>&gt;=1.2.3 &lt;2.0.0-0</code>, <code>^0.2.3</code> is <code>&gt;=0.2.3 &lt;0.3.0-0</code>, <code>^0.0.3</code> is <code>&gt;=0.0.3 &lt;0.0.4-0</code>, and of a partial version, the parts given (<code>^0.0</code> is <code>&gt;=0.0.0 &lt;0.1.0-0</code>, <code>^1.x</code> is <code>&gt;=1.0.0 &lt;2.0.0-0</code>).
+</li>
+<li>A hyphen range <code>A - B</code> is <code>&gt;=A &lt;=B</code>, its set's only part, spaces around the <code>-</code>: a partial version on the left has its missing numbers as 0 (<code>1.2 - 2.3.4</code> is <code>&gt;=1.2.0 &lt;=2.3.4</code>), and on the right takes in all it names (<code>1.2.3 - 2.3</code> is <code>&gt;=1.2.3 &lt;2.4.0-0</code>).
+</li>
+<li>A prerelease version is in a range only when a comparator of the same set has a prerelease of the same major.minor.patch, as npm has it: <code>1.2.3-beta.4</code> satisfies <code>^1.2.3-beta.2</code>, while <code>1.3.0-beta</code> does not satisfy <code>^1.2.3</code>, nor <code>1.2.3-beta</code> <code>*</code>. A prerelease is then something a range asks for by name, not an update it takes in. Each set is tried on its own, so <code>1.2.3-beta</code> satisfies <code>1.2.3-beta || *</code>.
+</li>
+<li>Build metadata in a range is ignored. npm also reads a <code>v</code> before a version (<code>v1.2.3</code>, in its strict mode too); this module does not, in a version or a range. What npm reads only in its loose mode (<code>~&gt;1.2</code>, <code>1.2.3beta</code>) and its <code>includePrerelease</code> option are not part of this module either.
+</li>
+<li><code>increment</code> gives text, its build metadata left off. <code>&quot;major&quot;</code>, <code>&quot;minor&quot;</code> and <code>&quot;patch&quot;</code> raise that number and set those after it to 0, but a prerelease of a version that is already the next one becomes it: <code>1.2.3</code> and <code>2.0.0-rc.1</code> both go to <code>2.0.0</code> with <code>&quot;major&quot;</code>, <code>1.2.0-1</code> goes to <code>1.2.0</code> with <code>&quot;minor&quot;</code>, <code>1.2.3-4</code> to <code>1.2.3</code> with <code>&quot;patch&quot;</code>. <code>&quot;prerelease&quot;</code> raises the last numeric prerelease identifier (<code>1.2.3-alpha.9.beta</code> to <code>1.2.3-alpha.10.beta</code>), adds <code>.0</code> when there is none (<code>1.2.3-beta</code> to <code>1.2.3-beta.0</code>), and of a version without a prerelease makes the next patch's first (<code>1.2.4</code> to <code>1.2.5-0</code>). <code>&quot;premajor&quot;</code>, <code>&quot;preminor&quot;</code> and <code>&quot;prepatch&quot;</code> raise that number, set those after it to 0 and start a prerelease: <code>1.2.3</code> to <code>2.0.0-0</code>, <code>1.3.0-0</code>, <code>1.2.4-0</code>. With an <code>identifier</code> (one identifier: <code>&quot;rc&quot;</code>, <code>&quot;beta&quot;</code>) the prerelease of the four <code>pre</code> releases starts with it: what follows <code>rc.</code> is kept when it was already <code>rc.&lt;number&gt;</code> (<code>1.2.3-rc.1</code> to <code>1.2.3-rc.2</code>), and otherwise it is <code>rc.0</code> (<code>1.2.3-alpha.1</code> to <code>1.2.3-rc.0</code>, <code>1.2.3</code> to <code>1.2.4-rc.0</code>). The identifier is ignored for <code>&quot;major&quot;</code>, <code>&quot;minor&quot;</code> and <code>&quot;patch&quot;</code>.
+</li>
+</ul>
+<h3 id="std-random"><code>@std/random</code></h3>
+<p>Random numbers from a seed, for simulations, games, tests and sampling. The generator is xoshiro256** (Blackman and Vigna), its state filled from the seed by splitmix64: a seed gives the same numbers on every platform and every run. The numbers are not for secrets (keys, tokens, passwords), since a few of them give away the rest: <code>crypto.randomBytes</code> and <code>crypto.uuid</code> (see <a href="#stdcrypto"><code>@std/crypto</code></a>) are for those.</p>
+<p>The module's functions share one generator, seeded from the operating system when it is first used. <code>new</code> makes a generator of the script's own (a <code>random.Random</code>), which has the same functions as methods (<code>rng:integer(1, 6)</code>):</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>new(seed?): Random</code></td><td>a generator of its own, seeded with <code>seed</code> (without one, from the system)</td></tr>
+<tr><td><code>seed(seed?)</code></td><td>starts the generator over from <code>seed</code> (without one, from the system)</td></tr>
+<tr><td><code>random(): number</code></td><td>a number from 0 up to 1, never 1: one of the 2^53 multiples of 2^-53 there, each as likely</td></tr>
+<tr><td><code>integer(min, max): number</code></td><td>a whole number from <code>min</code> to <code>max</code>, both included, each as likely</td></tr>
+<tr><td><code>uniform(a, b): number</code></td><td>a number between <code>a</code> and <code>b</code> (<code>b</code> itself only through rounding)</td></tr>
+<tr><td><code>normal(mean?, deviation?): number</code></td><td>a number from the normal distribution with that mean (0) and standard deviation (1)</td></tr>
+<tr><td><code>choice(list): T</code></td><td>one of the list's items</td></tr>
+<tr><td><code>shuffle(list)</code></td><td>the list's items put in a random order, in place (Fisher-Yates: every order as likely)</td></tr>
+<tr><td><code>sample(list, count): {T}</code></td><td><code>count</code> items from different places in the list, in the order drawn</td></tr>
+<tr><td><code>weighted(list, weights): T</code></td><td>one of the list's items, each as likely as its weight (<code>weights[i]</code> for <code>list[i]</code>)</td></tr>
+</table></div>
+<pre><code>const random = require(&quot;@std/random&quot;)
+
+print(random.integer(1, 6), random.choice({ &quot;rock&quot;, &quot;paper&quot;, &quot;scissors&quot; }))
+
+const rng = random.new(17) // level 17 is the same every time it is played
+const enemies = rng:integer(3, 8)
+const loot: string = rng:weighted({ &quot;coin&quot;, &quot;gem&quot;, &quot;key&quot; }, { 80, 15, 5 })
+const order = { &quot;north&quot;, &quot;east&quot;, &quot;south&quot;, &quot;west&quot; }
+rng:shuffle(order)</code></pre>
+<ul>
+<li>A seed is a whole number from -2^63 up to, but not including, 2^63 (a time such as <code>time.now()</code> has a fraction: <code>math.floor</code> it). What a seed gives is part of the cluau version: the same on every platform and every run with that version, which is what a test or a saved game relies on; another version may change it.
+</li>
+<li>To repeat a run, seed the shared generator (<code>random.seed(42)</code>) or give each part of the program its own <code>new(seed)</code>: then one part's draws do not change another's numbers.
+</li>
+<li><code>integer</code> takes whole numbers from -2^53 to 2^53 (past them a double does not hold every whole number), <code>min</code> no greater than <code>max</code>, and a range of at most 2^53 numbers. It draws as many bits as the range needs and draws again when they fall past it, so no number is more likely than another (as a remainder would make them).
+</li>
+<li><code>uniform</code> and <code>normal</code> take finite numbers, and the deviation is 0 or more (0 gives the mean). <code>normal</code> is Kinderman and Monahan's ratio of uniforms, as Python's <code>random.normalvariate</code>.
+</li>
+<li><code>choice</code> of an empty list is an error. <code>sample</code> takes a count from 0 to the list's length. <code>weighted</code> takes one weight for each item, each a finite number, 0 or more, not all 0; an item of weight 0 never comes up.
+</li>
+<li>A list is the table's items from 1 to <code>#list</code>, read and written without metamethods.
+</li>
+</ul>
+<h3 id="std-crypto"><code>@std/crypto</code></h3>
+<p>Hashes, HMACs and randomness, on mbedTLS (built in). <code>data</code> is a string or a <code>buffer</code>; a digest is lowercase hex, or its bytes (a string) with <code>options.raw</code>.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>hash(algorithm, data, options?): string</code></td><td>the digest: <code>&quot;md5&quot;</code>, <code>&quot;sha1&quot;</code>, <code>&quot;sha224&quot;</code>, <code>&quot;sha256&quot;</code>, <code>&quot;sha384&quot;</code> or <code>&quot;sha512&quot;</code></td></tr>
+<tr><td><code>hmac(algorithm, key, data, options?): string</code></td><td>the HMAC of <code>data</code> with <code>key</code></td></tr>
+<tr><td><code>hasher(algorithm): Hasher</code></td><td>a hash fed in parts: <code>update(data)</code> (which returns the hasher, to chain), then <code>digest(options?)</code> once</td></tr>
+<tr><td><code>randomBytes(count): string</code></td><td><code>count</code> random bytes from the operating system (for keys, tokens, salts), at most 64 MiB</td></tr>
+<tr><td><code>uuid(): string</code></td><td>a random (version 4) UUID: <code>&quot;9f1c...-....-4...-....-............&quot;</code> (as <code>uuid.v4()</code> makes, which <a href="#stduuid"><code>@std/uuid</code></a> has in every build, with time-ordered ones)</td></tr>
+<tr><td><code>equal(a, b): boolean</code></td><td>whether two secrets (strings or buffers) are equal, compared in a time that does not depend on where they differ</td></tr>
+</table></div>
+<p><code>algorithm</code> is typed <code>crypto.Algorithm</code>, the union of those six names, so that <code>cluau check</code> catches a misspelt one. A name written in the call checks as it is; one held in a variable is a <code>string</code> to the checker, which the union does not take: give the variable the type (<code>const algo: crypto.Algorithm = &quot;sha256&quot;</code>), or cast where the name is read from elsewhere (<code>name :: crypto.Algorithm</code>, after checking it).</p>
+<pre><code>const crypto = require(&quot;@std/crypto&quot;)
+const fs = require(&quot;@std/fs&quot;)
+print(crypto.hash(&quot;sha256&quot;, fs.read(&quot;release.tar.gz&quot;)))
+
+// A message signed with a secret key, and the signature checked.
+const key = crypto.randomBytes(32)
+const message = &quot;pay 10 to ada&quot;
+const signature = crypto.hmac(&quot;sha256&quot;, key, message)
+if (!crypto.equal(signature, crypto.hmac(&quot;sha256&quot;, key, message))) {
+    error(&quot;the signature does not match&quot;)
+}</code></pre>
+<p>MD5 and SHA-1 are for checksums and the formats that name them; they are not safe for signatures or passwords.</p>
+<h3 id="std-encoding"><code>@std/encoding</code></h3>
+<p>Bytes as text, and back. <code>data</code> is a string or a <code>buffer</code>; what is decoded is a string of the bytes.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>toBase64(data, options?): string</code></td><td>base64, padded with <code>=</code> unless <code>options.padding</code> is false; <code>options.url</code> for the URL-safe alphabet (<code>-</code> and <code>_</code>, unpadded unless <code>options.padding</code>)</td></tr>
+<tr><td><code>fromBase64(text): string</code></td><td>the bytes, from either alphabet, padded or not (spaces and line breaks are skipped); text that isn't the exact encoding of its bytes (bits left over in the last character, padding that doesn't fill the last group of four exactly, or padding after a whole group) is an error</td></tr>
+<tr><td><code>toHex(data): string</code></td><td>lowercase hex</td></tr>
+<tr><td><code>fromHex(text): string</code></td><td>the bytes, from hex in either case</td></tr>
+</table></div>
+<h3 id="std-compress"><code>@std/compress</code></h3>
+<p>Compression, in memory, as gzip files and HTTP use it (deflate). <code>data</code> is a string or a <code>buffer</code>; what comes out is a string of the bytes.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>gzip(data, options?): string</code></td><td>gzip's format (what <code>.gz</code> files hold); <code>options.level</code> from 0 (stored) to 9 (smallest), 6 by default</td></tr>
+<tr><td><code>gunzip(data): string</code></td><td>the contents of gzip data (of each part, when gzip files were joined), its checksums checked; a header with flags gzip reserves is refused</td></tr>
+<tr><td><code>deflate(data, options?): string</code></td><td>zlib's format (deflate with its header and checksum); <code>options.raw</code> for deflate alone; <code>options.level</code></td></tr>
+<tr><td><code>inflate(data, options?): string</code></td><td>the contents of zlib data (<code>options.raw</code>: of raw deflate); bytes after the end of the stream are an error</td></tr>
+</table></div>
+<h3 id="std-zip"><code>@std/zip</code></h3>
+<p>Zip archives. An archive is read whole into memory; a new one is built in memory and written when it is finished.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>open(path): Archive</code></td><td>the archive in a file</td></tr>
+<tr><td><code>fromString(data): Archive</code></td><td>the archive in a string or <code>buffer</code> (a download, say)</td></tr>
+<tr><td><code>create(path?): Writer</code></td><td>a new archive, written to <code>path</code> by <code>finish()</code> (with no path, <code>finish()</code> returns it as a string)</td></tr>
+</table></div>
+<p>An <code>Archive</code> (<code>zip.Archive</code>) has <code>entries()</code> (each a <code>zip.Entry</code>, <code>{ name, size, compressedSize, directory, modified }</code>, <code>modified</code> a time as <code>@std/time</code> has them), <code>read(name)</code> (an entry's contents), <code>extract(directory)</code> (every entry under the directory, made when missing; returns how many files it wrote; a file that cannot be written whole, on a full disk, is an error and is removed) and <code>close()</code>. Entry names are matched exactly, case included; when two entries have one name, <code>read</code> gives the last, which is also the one <code>extract</code> leaves. An archive from anywhere is safe to open and extract: <code>extract</code> refuses an entry whose name would put it outside the directory (an absolute name, one through <code>..</code>, or one with a <code>\</code>) or that Windows would not read as a file's (one with a <code>:</code>, which there names a file's hidden stream, or with a part that is a device's name: <code>CON</code>, <code>PRN</code>, <code>AUX</code>, <code>NUL</code>, <code>COM0</code> to <code>COM9</code> or <code>LPT0</code> to <code>LPT9</code>, in any case and with any extension), on every system so that an archive extracts the same everywhere; and opening refuses an archive whose entries share their data or name other files in their local headers, or whose entries claim more than 1,040 times the archive's size (and 64 KB) in all. So what <code>extract</code> writes, and what reading every entry once gives, is at most that (deflate itself expands at most about 1,032 times): check the <code>entries()</code> sizes first when even that is too much.</p>
+<p>A <code>Writer</code> (<code>zip.Writer</code>) has <code>add(name, data, options?)</code>, <code>addFile(name, path, options?)</code> and <code>addDirectory(name)</code> (each returns the writer, to chain; <code>options.level</code> as for <code>@std/compress</code>), and <code>finish()</code>. A name <code>extract</code> would refuse, and a name already in the archive, are errors.</p>
+<pre><code>const zip = require(&quot;@std/zip&quot;)
+
+const release = zip.create(&quot;release.zip&quot;)
+release:addFile(&quot;cluau/README.md&quot;, &quot;README.md&quot;):add(&quot;cluau/VERSION&quot;, &quot;0.24.0\n&quot;)
+release:finish()
+
+const archive = zip.open(&quot;release.zip&quot;)
+for (_, entry in archive:entries()) {
+    print(entry.name, entry.size)
+}
+archive:extract(&quot;unpacked&quot;)</code></pre>
+<h3 id="std-tar"><code>@std/tar</code></h3>
+<p>Tar archives (POSIX ustar, with GNU and PAX long names and link targets when reading; a name too long for ustar is written as a PAX record), plain or gzip-compressed: a <code>.tar.gz</code> or <code>.tgz</code> is found by its first bytes. The same calls as <code>@std/zip</code>:</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>open(path): Archive</code></td><td>the archive in a file</td></tr>
+<tr><td><code>fromString(data): Archive</code></td><td>the archive in a string or <code>buffer</code></td></tr>
+<tr><td><code>create(path?, options?): Writer</code></td><td>a new archive, gzip-compressed when <code>options.gzip</code> says so or the path ends in <code>.gz</code> or <code>.tgz</code> (with no path, <code>finish()</code> returns it)</td></tr>
+</table></div>
+<p>An <code>Archive</code> has <code>entries()</code> (each <code>{ name, size, directory, link, mode, modified }</code>; <code>link</code> is a link's target), <code>read(name)</code>, <code>extract(directory)</code> (links, devices and FIFOs are left out; the files are written with the usual permissions, not the archive's modes) and <code>close()</code>, after which the others are errors. <code>extract</code> checks every name before it writes anything, and refuses the archive when one would land outside the directory (absolute, or through <code>..</code>), holds a NUL byte, or has a <code>\</code> or a <code>:</code> in it (<code>logs/12:00.txt</code>): Windows reads those as a separator, a drive or a stream, so they are refused on every system, and an archive extracts the same everywhere. A GNU sparse file is listed with its real name and size, but <code>read</code> and <code>extract</code> refuse it. Data that is not an archive (shorter than a header, a header that does not check, an archive cut short, a PAX size that is not a whole number, a PAX record longer than its header's data) is an error; an empty archive has no entries. A <code>Writer</code> has <code>add(name, data, options?)</code>, <code>addFile(name, path, options?)</code> (<code>options.mode</code>, 420 by default, which is octal 644: a whole number from 0 to 2097151, octal 7777777; <code>tonumber(&quot;644&quot;, 8)</code> gives 420), <code>addDirectory(name)</code> and <code>finish()</code>. As with <code>@std/zip</code>, a name <code>extract</code> would refuse, and a name already in the archive (<code>a/./b</code> is <code>a/b</code>), are errors, and a finished writer takes no more calls.</p>
+<h3 id="std-sqlite"><code>@std/sqlite</code></h3>
+<p>SQLite databases, with the SQLite library built in (version <code>sqlite.version</code>; full-text search with FTS5, not FTS3 or FTS4, and the math functions included).</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>open(path, options?): Database</code></td><td>the database in the file (made when missing, unless <code>options.create</code> is false); <code>&quot;:memory:&quot;</code> for one in memory; a <code>file:</code> URI (<code>file:app.db?mode=ro</code>) with SQLite's URI parameters; <code>options.readonly</code> opens it read-only</td></tr>
+</table></div>
+<p>A <code>Database</code> has <code>path</code>, and:</p>
+<div class="table-wrap"><table>
+<tr><th>method</th><th>is</th></tr>
+<tr><td><code>exec(sql)</code></td><td>runs the statements in the text (no parameters, no results): a schema, a script</td></tr>
+<tr><td><code>query(sql, ...): {Row}</code></td><td>every row of the result</td></tr>
+<tr><td><code>first(sql, ...): Row?</code></td><td>the first row, or <code>nil</code></td></tr>
+<tr><td><code>rows(sql, ...)</code></td><td>an iterator over the rows, read as the loop goes: <code>for (row in db:rows(sql)) { }</code>. Until the last row is read, the statement holds a read lock on the database (see below)</td></tr>
+<tr><td><code>run(sql, ...): Changes</code></td><td>runs an <code>INSERT</code>, <code>UPDATE</code> or <code>DELETE</code>: the rows it changed, and the last inserted row's id</td></tr>
+<tr><td><code>prepare(sql): Statement</code></td><td>the statement compiled once, to run many times: its <code>query</code>, <code>first</code>, <code>rows</code> and <code>run</code> take the parameters; <code>columns()</code> lists the result's columns; <code>close()</code>. Running it again while one of its <code>rows</code> loops is under way ends that loop with an error</td></tr>
+<tr><td><code>transaction(fn, ...)</code></td><td><code>fn(...)</code> in a transaction: committed when it returns, rolled back when it raises (and the error raised again); nested ones are savepoints. When the commit itself fails (a deferred foreign key, another connection reading), the transaction is rolled back and the error raised. Returns what <code>fn</code> returned</td></tr>
+<tr><td><code>close()</code></td><td>closes the database (its statements too, which also lets go of their locks)</td></tr>
+</table></div>
+<p>The parameters after the SQL fill its <code>?</code>s in order, or one table fills named ones (<code>:name</code>, <code>@name</code>, <code>$name</code>: the table's keys are the names; a name the table lacks is <code>NULL</code>, as a <code>nil</code> value is). SQL holding a NUL byte is an error, and so is SQL holding more than one statement, except in <code>exec</code>. A row is a table of its columns by name: <code>NULL</code> is <code>nil</code> (so the column is missing from the table), <code>INTEGER</code> and <code>REAL</code> are numbers, <code>TEXT</code> is a string and a <code>BLOB</code> a <code>buffer</code>; a boolean parameter is stored as 1 or 0, and a buffer as a <code>BLOB</code>. Two columns of one name are one key: name them apart with <code>AS</code>. A number is a double, so an <code>INTEGER</code> beyond 2^53 (about 9e15) comes back rounded: read such values with <code>CAST(x AS TEXT)</code>. <code>run</code> gives 0 <code>changes</code> for a statement that changes no rows. A parameter is a <code>sqlite.Value</code> (<code>nil | boolean | number | string | buffer</code>), and <code>run</code> returns a <code>sqlite.Changes</code> (<code>{ changes: number, lastId: number }</code>). A row's type is what the variable it goes to says it is:</p>
+<pre><code>const sqlite = require(&quot;@std/sqlite&quot;)
+
+type User = { id: number, name: string, email: string? }
+
+const db = sqlite.open(&quot;app.db&quot;)
+db:exec(&quot;CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT)&quot;)
+db:run(&quot;INSERT INTO users (name, email) VALUES (?, ?)&quot;, &quot;ada&quot;, &quot;ada@example.com&quot;)
+const users: { User } = db:query(&quot;SELECT id, name, email FROM users WHERE name LIKE ?&quot;, &quot;a%&quot;)
+for (_, user in users) {
+    print(user.id, user.name, user.email or &quot;-&quot;)
+}
+db:close()</code></pre>
+<p>Foreign keys are enforced, and a database another program holds is waited on for up to five seconds. A <code>rows</code> loop left early (with <code>break</code>) keeps its read lock until the statement is collected, and another connection that writes meanwhile waits and then fails: use <code>query</code> for results that are read in part, or <code>prepare</code> the statement and <code>close()</code> it after the loop (closing the database ends it too). The calls run on the script's thread (in a task, the others wait until a query is done).</p>
+<h3 id="std-task"><code>@std/task</code></h3>
+<p>Tasks that run side by side on the script's one thread, for waiting on several things at once (downloads, programs, timers): each task is a function run as a coroutine, which runs until it waits, and the others run meanwhile.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>spawn(fn, ...): Task</code></td><td><code>fn(...)</code> as a task, started now: it runs until it first waits</td></tr>
+<tr><td><code>async(fn, ...): Task</code></td><td><code>fn(...)</code> as <code>spawn</code> starts it, but an error in it is raised where the task is joined (what an <code>async function</code>'s call is)</td></tr>
+<tr><td><code>delay(seconds, fn, ...): Task</code></td><td><code>fn(...)</code> as a task that starts after <code>seconds</code></td></tr>
+<tr><td><code>wait(seconds?): number</code></td><td>waits <code>seconds</code> (none: lets the tasks due now run), and returns how long it waited</td></tr>
+<tr><td><code>join(task): ...</code></td><td>waits for the task to finish, and returns what its function returned (nothing when it was cancelled)</td></tr>
+<tr><td><code>cancel(task)</code></td><td>stops the task: it does not run again</td></tr>
+<tr><td><code>running(): Task?</code></td><td>the task running now (<code>nil</code> in the script's own code)</td></tr>
+</table></div>
+<p>A <code>Task</code> has <code>done</code> (it returned, failed or was cancelled) and <code>cancelled</code>. <code>task.join</code> is typed by the task's function: joining a task whose function returns <code>(string, number)</code> gives <code>(string, number)</code>. A time that is NaN is an error.</p>
+<p>A task cancelled while it runs (it cancelled itself, or a task it started cancelled it) stops as soon as it has control again: where it can yield, it is never resumed; inside a call it cannot yield across (a sort's comparison), the cancel raises <code>task.cancel: the task was cancelled</code>, and a task that catches that stops at its next <code>@std/task</code> call. A task waits with <code>task.wait</code>, <code>task.join</code> and the blocking calls below: one that calls <code>coroutine.yield</code> itself fails, since nothing would resume it.</p>
+<pre><code>const task = require(&quot;@std/task&quot;)
+
+const http = require(&quot;@std/http&quot;)
+
+const pages: { task.Task&lt;number&gt; } = {}
+for (_, url in { &quot;https://example.com&quot;, &quot;https://example.org&quot;, &quot;https://example.net&quot; }) {
+    table.insert(pages, task.spawn(function(): number {
+        return #http.get(url).body // the three downloads run side by side
+    }))
+}
+for (_, page in pages) {
+    print(task.join(page))
+}</code></pre>
+<ul>
+<li><p>The script's own code waits too: <code>task.wait</code> outside a task runs the other tasks until its time is up, and <code>task.join</code> runs them until the task finishes.</p>
+</li>
+<li><p>Once the script's last line has run, the tasks still waiting run to their end before the script exits.</p>
+</li>
+<li><p>An error in a task is raised where the tasks are being run (a <code>task.wait</code> or <code>task.join</code> in the script's code, a blocking call there such as <code>process.sleep</code>, <code>io.readLine</code> or a worker's <code>receive</code>, or the script's end), with the task's own stack in the report. A task <code>task.async</code> started (an async function's) keeps its error instead: <code>task.join</code> (or <code>await</code>) raises it where the task is joined, so a <code>try</code> there catches it, at any time until the script ends. One that nothing joins is raised at the script's end, once every other task has finished (so not while a task that never ends, a server's loop say, still runs).</p>
+</li>
+<li><p>An <code>async function</code> is a function whose body runs as a task, and <code>await t</code> is <code>task.join(t)</code> (see <a href="syntax.md#async-functions-and-await">the syntax guide</a>):</p>
+<pre><code>const task = require(&quot;@std/task&quot;)
+
+async function slow(n: number): number {
+  task.wait(0.1)
+  return n * 2
+}
+
+const a = slow(1) // the two run side by side: 0.1 seconds in all
+const b = slow(2)
+print(await a + await b) // 6</code></pre>
+</li>
+<li><p>The standard library's blocking calls wait on their own: <code>@std/http</code>'s requests and downloads, <code>@std/net</code>'s waits, <code>process.run</code> and <code>process.exec</code>, a child's <code>read</code>, <code>readLine</code>, <code>lines</code>, <code>write</code> and <code>wait</code>, <code>io.readLine</code>, <code>io.readAll</code> and <code>input</code>, a watcher's <code>next</code> and <code>events</code> (<code>@std/watch</code>), <code>process.sleep</code>, and <code>@std/worker</code>'s <code>receive</code> and <code>join</code>. In a task, the call runs on a thread of its own while the task waits, and the other tasks run meanwhile; in the script's own code, the tasks run until the call is done. So three downloads in three tasks take as long as the slowest, not the three together.</p>
+</li>
+<li><p>A task cancelled while such a call waits takes nothing from it: what a child's, standard input's or a socket's read got goes back for the next read, a connection <code>server:accept</code> got goes to the next accept (or is closed with the server), and a change a watcher's <code>next</code> got goes to the next wait on the watcher.</p>
+</li>
+<li><p>A finished task keeps nothing once nothing refers to it, so a server that runs a task for each connection stays the same size.</p>
+</li>
+<li><p>Tasks still take turns over the script's own code: a long computation without a <code>task.wait</code> holds the others up, as do the calls that finish at once (files, JSON, paths). For work that needs more than one core, see <a href="#stdworker"><code>@std/worker</code></a>.</p>
+</li>
+</ul>
+<h3 id="std-worker"><code>@std/worker</code></h3>
+<p>Scripts that run in parallel, for work that needs more than one core. A worker is a script file run in a runtime of its own (its own Luau VM, its own modules and globals) on a thread of its own: the script that started it and the worker share nothing, and what they send each other is copied.</p>
+<div class="table-wrap"><table>
+<tr><th>function</th><th>is</th></tr>
+<tr><td><code>start(path, ...): Worker</code></td><td>the script at <code>path</code> running as a worker, with <code>...</code> (copied) as its <code>worker.args</code></td></tr>
+</table></div>
+<p>A <code>Worker</code> is the starting script's side of it:</p>
+<div class="table-wrap"><table>
+<tr><th>member</th><th>is</th></tr>
+<tr><td><code>send(value)</code></td><td>sends the worker a copy of <code>value</code> (dropped once the worker has ended)</td></tr>
+<tr><td><code>receive(seconds?): unknown</code></td><td>the next value the worker sent; <code>nil</code> when <code>seconds</code> pass first, or once the worker has ended and its values are read</td></tr>
+<tr><td><code>join(): ...</code></td><td>waits for the worker to end, and returns what its script returned; an error in the worker is raised here</td></tr>
+<tr><td><code>terminate()</code></td><td>stops the worker at its next safepoint; the blocking calls its tasks still wait on (a <code>process.sleep</code>, a read) stop with it</td></tr>
+<tr><td><code>done: boolean</code></td><td>the worker has ended (returned, failed or was terminated)</td></tr>
+</table></div>
+<p>In the worker's own script, the module talks to the script that started it:</p>
+<div class="table-wrap"><table>
+<tr><th>member</th><th>is</th></tr>
+<tr><td><code>isWorker: boolean</code></td><td><code>true</code> in a worker (<code>false</code> in the main script)</td></tr>
+<tr><td><code>args: {unknown}</code></td><td>what <code>start</code> was given after the path (<code>{}</code> in the main script)</td></tr>
+<tr><td><code>send(value)</code></td><td>sends the starting script a copy of <code>value</code></td></tr>
+<tr><td><code>receive(seconds?): unknown</code></td><td>the next value the starting script sent; <code>nil</code> when <code>seconds</code> pass first, or once it can send no more (its script has ended, or its <code>Worker</code> was collected) and the values are read</td></tr>
+</table></div>
+<pre><code>// main.cluau
+const worker = require(&quot;@std/worker&quot;)
+
+const parts: { worker.Worker } = {}
+for (i = 0, 3) {
+    table.insert(parts, worker.start(&quot;count&quot;, i * 25000000 + 1, (i + 1) * 25000000))
+}
+let primes = 0
+for (_, part in parts) {
+    primes += part:join() :: number // the four count side by side, on four cores
+}
+print(primes)</code></pre>
+<pre><code>// count.cluau
+const worker = require(&quot;@std/worker&quot;)
+
+const from = worker.args[1] :: number
+const to = worker.args[2] :: number
+let count = 0
+for (n = from, to) {
+    // ... count the primes ...
+}
+return count</code></pre>
+<ul>
+<li><p><code>path</code> is relative to the calling script's directory, as <code>require(&quot;./path&quot;)</code> takes it (the <code>.cluau</code> or <code>.luau</code> may be left off), or absolute; a path holding a NUL byte is an error. The worker's runtime has the standard modules, the script's arguments (<code>process.args</code>) and its search path; <code>process.script</code> is the worker's file. A host's own modules (<code>Runtime::AddModule</code>) are not in it, since they may hold the host's state.</p>
+</li>
+<li><p>What crosses (the arguments, the values sent, the results): <code>nil</code>, booleans, numbers, strings (any bytes), buffers, <code>json.null</code>, and tables of these, keys too, read without metamethods. A table marked by <code>json.object</code> or <code>json.array</code> keeps its mark; any other table with a metatable (an instance of a class) is refused, as are functions, threads and userdata (a <code>Worker</code> too), a table inside itself, a table met twice in one value, and tables more than 1000 inside one another. The error says where: <code>worker:send: a function at value.handlers[2] cannot be sent</code>. <code>send(nil)</code> is refused too, since <code>receive</code> gives <code>nil</code> for no value.</p>
+</li>
+<li><p>The values sent one way arrive in the order sent. There is no limit on how many wait to be received: a worker that sends faster than its values are read holds them in memory.</p>
+</li>
+<li><p><code>receive</code> and <code>join</code> wait as the other blocking calls do (see <a href="#stdtask"><code>@std/task</code></a>): in a task, the task waits and the other tasks run meanwhile; in the script's own code, the tasks run until the call is done. A task cancelled while it waits takes nothing: the value is the next receive's. <code>receive(0)</code> looks without waiting.</p>
+</li>
+<li><p><code>join</code> gives the results again when called again. An error in the worker (in its code or in one of its tasks) is raised by <code>join</code> with the worker's message and stack:</p>
+<pre><code>main.cluau:4: the worker count.cluau failed: count.cluau:9: attempt to compare nil &lt; number
+stack backtrace (in the worker):
+...</code></pre>
+<p>A worker that <code>terminate</code> stopped gives <code>join</code> nothing, and so does one whose script called <code>process.exit(0)</code>: in a worker, <code>process.exit</code> ends the worker's script, not the process, and a status other than 0 is an error for <code>join</code>.</p>
+</li>
+<li><p><code>terminate</code> takes effect at the worker's next safepoint (a call or a loop's next round, as Ctrl-C does); a worker waiting in a blocking call that Ctrl-C ends (<code>worker.receive</code>, <code>process.sleep</code>, a download, a task's wait) stops waiting. A <code>catch</code> in the worker sees the error, but the next safepoint raises it again, so the worker ends. Values it sent before are still received.</p>
+</li>
+<li><p>When the starting script's code and its tasks have finished, the workers still running are waited for, as tasks are: their <code>worker.receive</code> gives <code>nil</code> once they have read what was sent, so a worker looping on it ends. The first error of a worker that nothing joined is then the script's error. When an error ends the script instead, its workers are terminated. <code>process.exit</code> in the main script stops every worker before the process ends.</p>
+</li>
+<li><p>Ctrl-C stops the workers too, each at its next safepoint, and the script exits with status 130.</p>
+</li>
+<li><p>A worker can start workers of its own; its script's end waits for them.</p>
+</li>
+<li><p><code>print</code> and <code>io.write</code> write each call's text at once, so the lines of workers printing at the same time do not mix; their order is the order the writes happen.</p>
+</li>
+<li><p>The debugger, the profiler and <code>cluau test --coverage</code> see the main script, not its workers. <code>@std/worker</code> is not available in <a href="#the-sandbox">the sandbox</a>, since it runs files.</p>
+</li>
+</ul>
+<h2 id="embedding-the-runtime">Embedding the runtime</h2>
+<p>The runtime is a library (<code>cluau_runtime</code>, <code>include/cluau/runtime.h</code>): <code>cluau::runtime::Runtime</code> runs a file (<code>RunFile</code>), source text (<code>RunSource</code>) or the prompt (<code>Repl</code>), and <code>State()</code> is its <code>lua_State</code> for a host to add its own globals; <code>cluau::runtime::Check</code> is <code>cluau check</code>. It builds against Luau's VM, compiler and analysis: the checkout <code>CLUAU_LUAU_DIR</code> names, else the Luau release cluau pins, which CMake fetches (<code>CLUAU_LUAU_VERSION</code> picks another). <code>@std/http</code> adds libcurl 8.23.0 over mbedTLS 3.6.8, fetched and linked in the same way; <code>-DCLUAU_HTTP=OFF</code> builds without it (the README's Building section lists each module's option). <code>CLUAU_BUILD_RUNTIME</code> is on for a standalone build and off under <code>add_subdirectory</code>, so a host that embeds only the translator needs no Luau.</p>
+<p><code>Options</code> sets the script's arguments, the search path, Ctrl-C handling, native code (<code>Native</code>, on by default), the sandbox (<code>Sandbox</code>), line counts (<code>Coverage</code>, as <code>cluau test --coverage</code>: the code is interpreted, and <code>Runtime::Coverage()</code> gives each file run, by its absolute path, its lines with code and the times each ran) and the profiler (<code>Profile</code>, as <code>cluau profile</code>: when the runtime is destroyed, or the script calls <code>process.exit</code>, the report goes to standard error with the <code>ProfileTop</code> busiest functions, 20 by default, and the folded stacks to the file <code>ProfileFolded</code> names, none when it is empty).</p>
+<p><code>RunFile</code> and <code>RunSource</code> return the exit status: 0, 1 after an error (reported on standard error), 130 after Ctrl-C (with <code>CatchInterrupt</code>), and from <code>RunFile</code> 2 when the file cannot be read; <code>process.exit(n)</code> ends the process itself. <code>RunTest(path, filter, counts)</code> runs a test file as <code>cluau test</code> does: its <code>@std/test</code> cases whose names hold <code>filter</code> (in any case; <code>&quot;&quot;</code> for all) report as they run, <code>counts</code> gets how many passed, failed and were skipped, and it returns false when the file itself fails (it does not load, or an error escapes its cases). <code>cluau::runtime::ServeLanguageServer(checkOptions)</code> and <code>cluau::runtime::ServeDebugAdapter(options)</code> are <code>cluau lsp</code> and <code>cluau debug</code>: each speaks its protocol on the process's standard input and output until the editor ends the session, and returns the exit status.</p>
+<p>The runtime sets Luau's interrupt callback on <code>State()</code> for each run; one the host had set there is called first, so a host's watchdog keeps working. Several runtimes can live in one process, each on one thread at a time, and each profiles on its own; Ctrl-C (<code>CatchInterrupt</code>) is the process's signal, and stops whichever catching runtime reaches its next safepoint first. A file or source run from inside a run (a host's callback calling <code>RunFile</code>) leaves the outer script's directory and <code>process.script</code> as they were when it returns. A script's workers (<a href="#stdworker"><code>@std/worker</code></a>) are runtimes the runtime makes, each on a thread of its own, without the host's modules or interrupt callback: <code>RunFile</code> and <code>RunSource</code> return once the workers still running have ended (and after terminating them, when the script failed), and destroying the runtime terminates any left (those the prompt started). <code>cluau::runtime::Repr</code> runs a value's <code>__tostring</code>, which can raise a Lua error: call it where an error is caught (inside a protected call).</p>
+<h3 id="host-modules">Host modules</h3>
+<p>A host gives its scripts modules of its own beside <code>@std</code>, under an alias it chooses: <code>@&lt;alias&gt;/&lt;name&gt;</code>, any alias but <code>std</code>. A module is made in C++ (a function that returns the module's value) or written in cluau (its source text); each is loaded on its first <code>require</code> and kept.</p>
+<pre><code class="language-cpp">int OpenWorld(lua_State* L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, Spawn, &quot;spawn&quot;);
+    lua_setfield(L, -2, &quot;spawn&quot;);
+    return 1;
+}
+
+cluau::runtime::Runtime runtime(options);
+runtime.AddModule(&quot;@game/world&quot;, OpenWorld);
+runtime.AddModuleSource(&quot;@game/util&quot;, utilSource); // cluau source text
+runtime.RunFile(&quot;scripts/level.cluau&quot;); // require(&quot;@game/world&quot;)</code></pre>
+<p>For <code>cluau check</code>, a module made in C++ is described by a Luau file that returns a value of the module's type; types it declares with <code>export type</code> are named through the module (<code>world.Entity</code>):</p>
+<pre><code class="language-luau"><span class="tk-keyword">export</span> <span class="tk-keyword">type</span> Entity <span class="tk-operator">=</span> <span class="tk-operator">{</span> name<span class="tk-operator">:</span> string<span class="tk-operator">,</span> health<span class="tk-operator">:</span> number <span class="tk-operator">}</span>
+<span class="tk-keyword">local</span> m<span class="tk-operator">:</span> any <span class="tk-operator">=</span> <span class="tk-literal">nil</span>
+<span class="tk-keyword">return</span> m <span class="tk-operator">:</span><span class="tk-operator">:</span> <span class="tk-operator">{</span>
+    spawn<span class="tk-operator">:</span> <span class="tk-operator">(</span>name<span class="tk-operator">:</span> string<span class="tk-operator">)</span> <span class="tk-operator">-</span><span class="tk-operator">&gt;</span> Entity<span class="tk-operator">,</span>
+    find<span class="tk-operator">:</span> <span class="tk-operator">(</span>name<span class="tk-operator">:</span> string<span class="tk-operator">)</span> <span class="tk-operator">-</span><span class="tk-operator">&gt;</span> Entity<span class="tk-operator">?</span><span class="tk-operator">,</span>
+<span class="tk-operator">}</span></code></pre>
+<p><code>cluau check --module @game/world=types/world.luau script.cluau</code> reads it (a <code>.cluau</code> file given that way is typed from its source), as <code>CheckOptions::Modules</code> and <code>CheckOptions::ModuleSources</code> do for <code>cluau::runtime::Check</code>.</p>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

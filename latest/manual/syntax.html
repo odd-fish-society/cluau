@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syntax - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html" class="current">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="syntax">Syntax</h1>
+<h1 id="cluau-syntax">cluau syntax</h1>
+<p>cluau is <strong>C-syntax-flavoured Luau</strong>: braces and C operators on top of Luau's types, semantics and standard library. A <code>.cluau</code> file is translated to standard Luau before the Luau type checker and compiler see it. The translation keeps every line on its own line, so a line number in a Luau error or a debugger is the line in the <code>.cluau</code> file.</p>
+<p>Anything not described here is Luau unchanged: the type syntax (<code>: number</code>, <code>type</code>, generics, unions, <code>?</code>), method calls with <code>:</code> (<code>obj:Method()</code>), strings and string interpolation, <code>#</code>, <code>..</code>, 1-based arrays, <code>nil</code>, <code>return</code>, <code>break</code>, <code>continue</code>, and the compound assignments (<code>+=</code>, ...). An interpolated string's <code>{}</code> segments are cluau expressions, translated like any other (see Operators).</p>
+<p>A UTF-8 byte order mark at the start of a file is ignored.</p>
+<h2 id="statements-and-blocks">Statements and blocks</h2>
+<div class="table-wrap"><table>
+<tr><th>cluau</th><th>Luau</th></tr>
+<tr><td><code>if (c) { ... } else if (d) { ... } else { ... }</code></td><td><code>if c then ... elseif d then ... else ... end</code></td></tr>
+<tr><td><code>while (c) { ... }</code></td><td><code>while c do ... end</code></td></tr>
+<tr><td><code>for (i = 1, 10) { ... }</code></td><td><code>for i = 1, 10 do ... end</code></td></tr>
+<tr><td><code>for (k, v in t) { ... }</code></td><td><code>for k, v in t do ... end</code></td></tr>
+<tr><td><code>do { ... } while (c);</code></td><td><code>repeat ... until not (c)</code></td></tr>
+<tr><td><code>{ ... }</code> as a statement</td><td><code>do ... end</code></td></tr>
+<tr><td><code>function f(a: number): number { ... }</code></td><td><code>function f(a: number): number ... end</code></td></tr>
+<tr><td><code>let x = 1</code></td><td><code>local x = 1</code></td></tr>
+<tr><td><code>const x = 1</code></td><td><code>local x = 1</code>, and <code>x</code> may not be assigned again</td></tr>
+</table></div>
+<ul>
+<li>Conditions are parenthesised: <code>if (x &gt; 0) { ... }</code>.
+</li>
+<li>A <code>{</code> opens a block after a statement header (<code>if (...)</code>, <code>while (...)</code>, <code>for (...)</code>, <code>else</code>, <code>do</code>, a function's signature) and at the start of a statement. Anywhere else it is a table constructor, as in Luau.
+</li>
+<li>Luau's call sugar stays: <code>f &quot;text&quot;</code> and <code>f { ... }</code> are calls. A <code>{</code> on the same line right after an expression is a table argument. A <code>{</code> that starts a line after a finished statement is a block; inside parentheses, brackets or a table constructor a <code>{</code> is always a table.
+</li>
+<li>A statement ends where its last value or type does: after <code>x++</code>, after <code>...</code>, and after a type such as <code>let best: string?</code> or <code>type T = Array&lt;number&gt;</code>, the next line starts a new statement.
+</li>
+<li><code>local</code> is accepted as a synonym for <code>let</code> (also in <code>for (local i = 1, n)</code>). A loop's variables may be <code>const</code> (<code>for (const k, v in t)</code>): the body may not assign them.
+</li>
+<li>Luau's block words (<code>then</code>, <code>end</code>, <code>elseif</code>, <code>repeat</code>, <code>until</code>) are not used; writing one is an error.
+</li>
+</ul>
+<h2 id="operators">Operators</h2>
+<div class="table-wrap"><table>
+<tr><th>cluau</th><th>Luau</th></tr>
+<tr><td><code>!=</code></td><td><code>~=</code></td></tr>
+<tr><td><code>&amp;&amp;</code>, <code>||</code></td><td><code>and</code>, <code>or</code></td></tr>
+<tr><td><code>!x</code></td><td><code>not x</code></td></tr>
+<tr><td><code>a ~/ b</code>, <code>a ~/= b</code></td><td><code>a // b</code>, <code>a //= b</code> (floor division)</td></tr>
+<tr><td><code>x++</code>, <code>x--</code> (statements)</td><td><code>x += 1</code>, <code>x -= 1</code></td></tr>
+<tr><td><code>a ?? b</code></td><td><code>a</code> unless it is <code>nil</code>, then <code>b</code></td></tr>
+<tr><td><code>x ??= v</code> (a statement)</td><td><code>if x == nil then x = v end</code></td></tr>
+<tr><td><code>a?.b</code>, <code>a?[k]</code>, <code>a?:m()</code></td><td><code>nil</code> when <code>a</code> is, otherwise <code>a.b</code>, <code>a[k]</code>, <code>a:m()</code></td></tr>
+</table></div>
+<p><code>and</code>, <code>or</code> and <code>not</code> are also accepted.</p>
+<p>The same holds in an interpolated string's segments, which are ordinary cluau expressions: <code>`{a != b}`</code>, <code>`{if (n == 1) &quot;one&quot; else &quot;many&quot;}`</code>, a function with a <code>{ }</code> body, comments and long strings all work there as anywhere else. Floor division there is <code>~/</code> too, since <code>//</code> starts a comment (which would run to the end of the line, past the string's end).</p>
+<h3 id="nil-and-optional-chains">Nil: <code>??</code> and optional chains</h3>
+<pre><code>let name = user?.profile?.name ?? &quot;anonymous&quot;
+let first = list?[1]
+logger?:info(&quot;started&quot;)            // a call only when there is a logger
+options.retries ??= 3</code></pre>
+<ul>
+<li><code>a ?? b</code> is <code>a</code> unless <code>a</code> is <code>nil</code> (<code>false</code> stays <code>false</code>); <code>b</code> is evaluated only when it is needed. <code>??</code> binds more loosely than any other operator: <code>a ?? b + 1</code> is <code>a ?? (b + 1)</code>, and <code>a ?? b ?? c</code> takes the first that is not <code>nil</code>.
+</li>
+<li><code>a?.b</code> is <code>nil</code> when <code>a</code> is, and <code>a.b</code> otherwise; the rest of the chain is not read (<code>a?.b.c</code> does not index <code>nil</code>). <code>a?[k]</code> indexes and <code>a?:m()</code> calls a method the same way. A chain is a value: it cannot be assigned to. As a statement, <code>a?:m()</code> is a call only when <code>a</code> is not <code>nil</code>.
+</li>
+<li><code>x ??= v</code> assigns <code>v</code> to <code>x</code> only when <code>x</code> is <code>nil</code> (<code>x</code> is a name or a field: <code>options.retries</code>).
+</li>
+<li>The types follow: <code>a ?? b</code> is <code>a</code>'s type without <code>nil</code>, or <code>b</code>'s, and a chain's value is its last step's type, made optional.
+</li>
+<li>Whatever <code>a</code> is, it is evaluated once. A name (or names joined by dots) is tested where it is, <code>(if a ~= nil then a else b)</code>; any other value goes through a small function the translation defines on the file's first line. That function's arguments are read in a function of their own, so they cannot use <code>...</code>.
+</li>
+</ul>
+<h3 id="if-expressions">If-expressions</h3>
+<p>An <code>if</code> where an expression is expected yields a value:</p>
+<pre><code>let speed = if (boosted) 2 else 1
+let label = if (n == 0) &quot;none&quot; else if (n == 1) &quot;one&quot; else &quot;many&quot;</code></pre>
+<p>The condition is parenthesised and there are no braces; <code>else</code> is required. It is Luau's if-expression (<code>if c then a elseif d then b else e</code>): only the branch taken is evaluated, and unlike <code>c &amp;&amp; a || b</code> it works when <code>a</code> is <code>false</code> or <code>nil</code>. The last branch extends as far as an expression can, so <code>if (c) 1 else 2 + x</code> adds <code>x</code> to the <code>else</code> branch only. C's <code>c ? a : b</code> is not cluau: <code>?</code> and <code>:</code> already mean optional types, annotations and method calls.</p>
+<h2 id="errors-try-catch-finally-throw">Errors: try, catch, finally, throw</h2>
+<pre><code>function Load(file: string): Config? {
+    try {
+        return json.decode(fs.read(file)) :: Config
+    } catch (error) {
+        if (!fs.exists(file)) {
+            return nil
+        }
+        throw error
+    } finally {
+        print(&quot;read&quot;, file)
+    }
+}</code></pre>
+<ul>
+<li><code>try { }</code> runs its block; when an error escapes it, <code>catch (name) { }</code> runs with the error value as <code>name</code>. Either <code>catch</code> or <code>finally</code> may be left out, not both.
+</li>
+<li>The caught value is <code>unknown</code> to the type checker (an error can be any value); <code>catch (error: string)</code> declares it.
+</li>
+<li><code>finally { }</code> runs after the rest whatever happened: after the block, after the catch, and before an error that neither handled travels on.
+</li>
+<li>A <code>return</code>, <code>break</code> or <code>continue</code> inside <code>try</code> or <code>catch</code> does what it says, from where the statement stands: <code>return</code> leaves the function (after <code>finally</code>), <code>break</code> and <code>continue</code> act on the loop around the statement. A <code>finally</code> block cannot return, break or continue.
+</li>
+<li><code>throw value</code> raises <code>value</code> as it is: a re-raised error keeps its message and position. It works anywhere, including inside <code>catch (error)</code>, where the name <code>error</code> is the caught value rather than Luau's function, and wherever else a local named <code>error</code> hides it.
+</li>
+<li><code>try</code> and <code>catch</code> blocks see their function's <code>...</code>.
+</li>
+<li><code>try</code>, <code>catch</code>, <code>finally</code> and <code>throw</code> are keywords only where they start those statements; elsewhere they are ordinary names.
+</li>
+</ul>
+<p>It lowers to <code>pcall</code>, every line on its line. The file takes Luau's <code>pcall</code> and <code>table</code> on its first line, so a local or parameter named <code>pcall</code> or <code>table</code> does not change what a <code>try</code>, a spread, a pattern's rest or an enum does.</p>
+<h2 id="enums">Enums</h2>
+<pre><code>enum Color { Red, Green, Blue }
+enum Status {
+    Ok = 200
+    NotFound = 404
+}
+
+let c: Color = Color.Red</code></pre>
+<ul>
+<li>A member without a value is its own name as a string (<code>Color.Red == &quot;Red&quot;</code>): it prints, compares and serialises as itself. A member's value may be a string or a number instead.
+</li>
+<li>The enum's type is the union of its string members (<code>&quot;Red&quot; | &quot;Green&quot; | &quot;Blue&quot;</code>), so a name that is not a member is a type error; an enum of numbers is <code>number</code> (Luau has no number literal types), and one with both is its strings' union and <code>number</code> (<code>enum M { A = &quot;x&quot;, B, C = -1 }</code> is <code>&quot;x&quot; | &quot;B&quot; | number</code>).
+</li>
+<li>The enum is a frozen table: <code>for (name, value in Status) { }</code> lists its members (<code>name</code> is a string, <code>value</code> the enum's type), and assigning to it is an error, which <code>cluau check</code> reports. To the checker its keys are the members' names: <code>Color.Purple</code> is an error, and so is <code>Color[s]</code> with a string <code>s</code> that may name no member.
+</li>
+<li>Members are separated by commas or line breaks.
+</li>
+</ul>
+<h2 id="parameters-with-defaults">Parameters with defaults</h2>
+<pre><code>function greet(name: string, greeting: string = &quot;Hello&quot;, times = 1): string {
+    return string.rep(`{greeting}, {name}! `, times)
+}
+
+greet(&quot;Ann&quot;)             // &quot;Hello, Ann! &quot;
+greet(&quot;Bo&quot;, &quot;Hi&quot;, 2)
+greet(&quot;Cy&quot;, nil, 3)      // nil takes the default too</code></pre>
+<ul>
+<li>A parameter with a default may be left out, or given <code>nil</code>, and takes its default. The default is evaluated at each call that needs it, and may use the parameters before it (<code>function span(a: number, b = a + 10)</code>).
+</li>
+<li>To its callers the parameter is optional (<code>greeting: string?</code>); in the body it has its type (<code>string</code>). An unannotated parameter whose default is a number, string or boolean has that type; any other has its default's type (<code>b = a + 10</code>: <code>number</code>), though strict typing asks for its annotation.
+</li>
+<li>A default is written on the parameter's line. Methods take defaults too.
+</li>
+</ul>
+<h2 id="destructuring">Destructuring</h2>
+<pre><code>const { name, age } = person              // local name, age = person.name, person.age
+let [first, second] = splitPair(text)     // its first two items
+const { name: who, pos: { x, y } } = e     // renamed, and nested
+const { port = 8080, host = &quot;localhost&quot; } = options
+const [head, ...tail] = list              // tail: the items after the first</code></pre>
+<ul>
+<li><code>{ a, b }</code> takes fields by their names, <code>[a, b]</code> takes items in order; each name becomes a local (<code>const</code> ones may not be assigned again).
+</li>
+<li><code>field: name</code> takes a field into a local of another name, and <code>field: { ... }</code> or <code>field: [ ... ]</code> takes it apart in turn; a list's items nest the same way, <code>[[a, b], c]</code> (in a pattern, <code>[[</code> is two brackets, not the start of a long string).
+</li>
+<li><code>name = value</code> gives a default for a field or item that is nil. The default is evaluated only then, and may use the names before it in the pattern (<code>[a, b = a]</code>).
+</li>
+<li><code>...name</code>, a list pattern's last, is a new list of the items after those before it. A table's other fields are not gathered this way.
+</li>
+<li>The value is evaluated once.
+</li>
+<li>A loop takes its variables apart the same way: <code>for (_, { name, size } in ipairs(files))</code> or <code>for (_, [key, value] in ipairs(pairs))</code>.
+</li>
+</ul>
+<h2 id="rest-parameters-and-spreads">Rest parameters and spreads</h2>
+<pre><code>function sum(...numbers: number): number {   // numbers: { number }
+    let total = 0
+    for (_, n in numbers) {
+        total += n
+    }
+    return total
+}
+
+const list = { 1, 2, 3 }
+sum(...list)                                 // sum(1, 2, 3)
+const longer = { 0, ...list, 4 }             // { 0, 1, 2, 3, 4 }
+const settings = { ...defaults, port = 8080 } // defaults' fields, port replaced</code></pre>
+<ul>
+<li><code>...name: T</code>, a function's last parameter, is a list of the arguments from there on (<code>{ T }</code>, empty when there are none). Luau's own <code>...</code> is still there for passing them on.
+</li>
+<li><code>...items</code> as a call's last argument passes the list's items as the arguments. It goes last, since only a call's last argument can be several values.
+</li>
+<li>In a table, <code>...items</code> adds the list's items where it stands and copies the table's other fields; later fields replace earlier ones. The new table is typed as all of its parts together, so spreading lists of different item types needs an annotation. Spreading anything other than a table is an error.
+</li>
+</ul>
+<h2 id="async-functions-and-await">Async functions and await</h2>
+<pre><code>const http = require(&quot;@std/http&quot;)
+
+async function size(url: string): number {
+    return #http.get(url).body
+}
+
+const a = size(&quot;https://example.com&quot;)       // started now, running side by side
+const b = size(&quot;https://example.org&quot;)
+print(await a + await b)</code></pre>
+<ul>
+<li>In scripts, an <code>async function</code> runs as an <code>@std/task</code> task: calling it starts the task and returns it at once, and the task runs until it first waits. Its declared type is what the task gives back: <code>async function f(): string</code> returns a <code>Task&lt;string&gt;</code>.
+</li>
+<li><code>await task</code> waits for the task to finish and gives back what it returned. In a task the others run meanwhile; in the script's own code, the tasks run until it is done. <code>await</code> works anywhere in a script, not only in async functions.
+</li>
+<li>An error in an async function's task is raised where the task is awaited, so a <code>try</code> around the <code>await</code> catches it, with the task's stack in the report. One that nothing awaits is raised once the script's own code has finished.
+</li>
+<li><code>await</code> binds like a unary operator: <code>await load(url).body</code> waits for <code>load(url).body</code>, and <code>(await load(url)).body</code> for the call. In a script, <code>await</code> followed by a value on its line is the keyword, so a function named <code>await</code> is called as a member (<code>task.await(t)</code>) or renamed.
+</li>
+<li>Methods can be async (<code>async function Load(path: string): string</code> in a class); a generator cannot.
+</li>
+</ul>
+<h2 id="explicit-type-arguments">Explicit type arguments</h2>
+<p>A generic function's type arguments are inferred from its arguments. Where they cannot be (or to state them), Luau's <code>f&lt;&lt;T&gt;&gt;(...)</code> gives them, and cluau passes it through:</p>
+<pre><code>function first&lt;T&gt;(items: { T }): T? {
+    return items[1]
+}
+
+const name = first&lt;&lt;string&gt;&gt;({})   // string? (from `{}` alone, T is unknown)</code></pre>
+<h2 id="switch">Switch</h2>
+<pre><code>switch (command) {
+    case &quot;start&quot;, &quot;run&quot;:
+        start()
+    case &quot;stop&quot;: stop()
+    default:
+        print(`unknown command {command}`)
+}</code></pre>
+<ul>
+<li>The value is evaluated once and compared with each case's values in turn, with <code>==</code>; the first case that matches runs, and only it. When none matches, <code>default</code> runs (if there is one: it is the last clause).
+</li>
+<li>A case's values are expressions, separated by commas and ended by a colon; a method call in one is parenthesised (<code>case (item:kind()):</code>).
+</li>
+<li>A case ends where the next begins: there is no fall-through, and a <code>break</code> in a case is an error (it could only leave the loop around the switch). <code>continue</code> goes on with the loop around it.
+</li>
+<li>When the value is a name, the cases narrow its type, as an <code>if</code> on <code>==</code> does, up to the first case whose values run code (a call, an operator), which could change what the name holds: from there on the cases compare the value the switch read.
+</li>
+</ul>
+<h2 id="generators">Generators</h2>
+<pre><code>function* countdown(from: number): number {
+    for (i = from, 1, -1) {
+        yield i
+    }
+}
+
+for (n in countdown(3)) {
+    print(n)          // 3, 2, 1
+}</code></pre>
+<ul>
+<li>A <code>function*</code> is a generator: calling it returns an iterator, and its body runs only as a loop asks for values, up to each <code>yield</code>. <code>yield a, b</code> gives several values; <code>return</code> (without a value) ends it, and so does reaching the end of its body.
+</li>
+<li>The generator's declared type is what it yields: <code>function* f(): number</code> is a function returning <code>() -&gt; number?</code>, an iterator whose value is <code>nil</code> once it is done, and every <code>yield</code> is checked against it. <code>function* f(): (string, number)</code> yields pairs.
+</li>
+<li>The iterator can also be called directly: <code>local next = countdown(2)</code>, then <code>next()</code> is <code>2</code>, <code>1</code>, then <code>nil</code>, and <code>nil</code> again on every call after.
+</li>
+<li><code>yield</code> is a keyword only in a generator's body (not in a function inside it); elsewhere it is a name. A generator is a coroutine: what it yields goes to its loop even from inside a <code>try</code>, a <code>switch</code> or a loop.
+</li>
+</ul>
+<h2 id="comments">Comments</h2>
+<div class="table-wrap"><table>
+<tr><th>cluau</th><th>Luau</th></tr>
+<tr><td><code>// line</code></td><td><code>-- line</code></td></tr>
+<tr><td><code>/* block */</code></td><td><code>--[[ block ]]</code></td></tr>
+</table></div>
+<p><code>--</code> is the decrement operator, never a comment.</p>
+<p>A <code>//!</code> comment before the file's code would be a Luau mode comment (<code>--!nonstrict</code>): it is an error, since the host decides the checking mode. Anywhere else <code>//!</code> is an ordinary comment.</p>
+<h2 id="classes">Classes</h2>
+<p>A file may declare one class. It must be the file's last statement; the file's module value is the class. (A script that <code>cluau</code> runs may declare any number, anywhere at its top level, and construct them by calling them: see <a href="scripting.md#classes-in-scripts">scripting.md</a>.)</p>
+<pre><code>class Player {
+    @export Speed: number = 4        // a property the host exposes (an inspector field)
+    VelocityY: number = 0            // a declared field
+    GroundY: number = 0
+
+    function OnStart() {
+        self.GroundY = self.Entity.Transform.Position.y
+    }
+
+    function OnFixedUpdate(dt: number) {
+        if (self:Grounded()) {
+            self.VelocityY = 0
+        }
+    }
+
+    function Grounded(): boolean {
+        return self.Entity.Transform.Position.y &lt;= self.GroundY
+    }
+}</code></pre>
+<ul>
+<li><p>A field is <code>Name: Type [= default]</code>, one per line. Attributes before it (<code>@export</code>, ...) are passed to the host's class profile. The default is translated like any other expression (a <code>function (...) { ... }</code> value included) and may continue on the next lines while a bracket is open. In a script, and for a host whose profile keeps cluau's lowering of fields, the default is checked against the field's type.</p>
+</li>
+<li><p>A method is a <code>function</code> in the class body. Its <code>self</code> is the class type, added for you.</p>
+</li>
+<li><p>The class type has exactly the declared fields and methods (plus the host's base members): using an undeclared field is a type error.</p>
+</li>
+<li><p>What <code>@export</code> means, and which base members <code>self</code> has, depend on the host that runs the script (its <em>class profile</em>). TinyEngine's profile makes <code>@export</code> fields inspector properties and gives <code>self</code> an <code>Entity</code>.</p>
+</li>
+<li><p><code>static Name = expression</code> is a member of the module table, not of an instance (the class's own <code>Name</code>, shared by every instance). It is how a class carries tables a host reads from the module, e.g. TinyEngine's <code>static Server = { Reset = ... }</code>. A static's expression is translated like any other (braces, operators); a <code>function (...) { ... }</code> value inside it is an ordinary function.</p>
+</li>
+<li><p><code>signal Name(param: Type, ...)</code> declares a signal the class emits, with its payload's types (every parameter typed). The names become the module table's signal list (<code>Class.Signals = { &quot;Name&quot;, ... }</code>, the member the host's profile names); a host uses the declarations to type its emit and connect calls - TinyEngine types every <code>Emit</code>, <code>On</code> and <code>Multicast</code> in the workspace from them, so an undeclared name or a wrong payload is a type error. A class with signal declarations has no <code>static Signals</code>.</p>
+<pre><code>class Coin {
+  signal Collected(position: vec3)
+
+  function OnStart() {
+      World.Emit(&quot;Collected&quot;, self.Entity.Transform.Position)
+  }
+}</code></pre>
+</li>
+<li><p>A host may spell a field's type differently in Luau (its profile's <code>FieldType</code>): TinyEngine's <code>AssetRef&lt;Scene&gt;</code> field is a <code>string</code> (the asset's path) to the type checker, and an asset picker in the inspector.</p>
+</li>
+<li><p>A host whose instances carry their signals as objects sets its profile's <code>SignalType</code>, and each declared signal becomes a member of the class type (TinyEngine: <code>Collected: Signal&lt;vec3&gt;</code>, so <code>self.Collected:Emit(...)</code> checks against the declaration).</p>
+</li>
+</ul>
+<h2 id="strict-typing">Strict typing</h2>
+<p>Hosts may enforce cluau's strict rules (<code>cluau_check</code>):</p>
+<ol>
+<li>Every module is checked in Luau's strict mode.
+</li>
+<li><code>any</code> is an error wherever it appears in an annotation or a cast, or flows into a value the script uses, unless that line carries an exemption comment: <code>// allow-any: &lt;reason&gt;</code> (the reason is required).
+</li>
+<li>Function parameters are annotated unless their type comes from context (a callback's comes from the parameter it is passed to, a function's assigned to a local or a typed field from its type); a type Luau infers from what the body does with a parameter is not context. A function that returns a value annotates its return type: a declared one, one assigned to a <code>const</code> or <code>let</code> or later to a local or member without a declared type (<code>T.Make = function ...</code>, <code>static Make = function ...</code>), and a function expression with no type from context.
+</li>
+<li><code>self</code> has only the declared fields.
+</li>
+<li>A <code>const</code> local is never assigned again.
+</li>
+</ol>
+<p>An exemption that covers nothing is a warning.</p>
+<h2 id="manifest-mode">Manifest mode</h2>
+<p>A host may translate in <em>manifest mode</em> (Kiln's build manifests): <code>function</code>, <code>while</code>, <code>do { } while</code>, <code>try</code> and <code>class</code> are rejected, and the file is declarations only.</p>
+<h2 id="converting">Converting</h2>
+<p><code>cluau convert [--verify] &lt;file.luau&gt;</code> rewrites standard Luau as cluau, keeping every line on its line: block words become braces, conditions get parentheses, <code>local</code> becomes <code>let</code>, the operators and comments take their cluau spelling (<code>--</code> comments become <code>//</code>, <code>--[[ ]]</code> becomes <code>/* */</code>). <code>repeat ... until c</code> becomes <code>do { ... } while (!(c));</code>, however many lines the condition takes. It does not restructure code: a module table stays a module table. Luau's <code>const x = 1</code> and <code>const function f()</code> stay as they are (cluau's <code>const</code> is the same). A byte order mark is kept.</p>
+<p>Mode comments before the code (<code>--!strict</code>, <code>--!native</code>, <code>--!optimize 2</code>, ...) are dropped: cluau hosts decide the mode. cluau accepts no <code>//!</code> at the start of a line, so any other <code>--!</code> comment there becomes <code>// !</code>.</p>
+<p>An if-expression becomes cluau's (<code>if a then b elseif c then d else e</code> -&gt; <code>if (a) b else if (c) d else e</code>), in an interpolated string's <code>{}</code> segments too. A comment inside a segment is dropped (with a warning). A call whose table argument starts the next line (<code>f</code> then <code>{ x = 1 }</code>) gets its parentheses (<code>f(</code> then <code>{ x = 1 })</code>), since in cluau that <code>{</code> would open a block; for the same reason a do-block after a value or a type on its line (<code>local x: number? do</code>) is written <code>; {</code>.</p>
+<p>What has no cluau form is reported as an error and left as written: an identifier that is a cluau keyword (<code>let</code>, <code>class</code>, and <code>const</code> other than Luau's declaration); <code>if local</code> and <code>while local</code>; a function, or a long string holding braces, quotes or backticks, inside an interpolated string's segment; and a call to a function named <code>throw</code> or <code>try</code> where cluau reads a statement's start (at the start of a line, or after <code>;</code> or a block's brace: <code>throw(x)</code> there would read as cluau's <code>throw</code>).</p>
+<p><code>--verify</code> translates the result back and checks it is the input's tokens again, each on its line (comments, parentheses, <code>;</code> and doubled <code>not</code>s aside; an if-expression's <code>then</code> may move to the condition's line). The <code>cluau</code> tool then parses the input and the round trip with Luau's parser and checks they are the same program (parentheses and doubled <code>not</code>s aside), so a passing <code>--verify</code> means the result translates back to Luau that parses to the input's program. Input that Luau does not parse fails it. A host that embeds only the translator gets the token check (<code>VerifyConversion</code>), which cannot see brackets in the wrong place.</p>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

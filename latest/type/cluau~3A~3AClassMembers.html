@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cluau::ClassMembers - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="cluau-classmembers">cluau::ClassMembers</h1>
+<p><em>Type</em></p>
+<p>A class's members as Luau types, for a profile's Header hook.</p>
+<h2 id="members">Members</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Type</th><th>Description</th></tr>
+<tr><td><a href="../member/cluau~3A~3AClassMembers.Fields.html">Fields</a></td><td><code>std::string</code></td><td>The instance members that are not methods (&quot;X: number, Y: number, &quot;: the profile's base members, the fields, signal members).</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassMembers.Methods.html">Methods</a></td><td><code>std::vector&lt;Method&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassMembers.CtorParams.html">CtorParams</a></td><td><code>std::optional&lt;std::string&gt;</code></td><td>The constructor's parameter types (&quot;, x: number&quot;, &quot;&quot; for none): the class's Init, or the one it inherits from a base declared earlier in the file.</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassMembers.CtorGenerics.html">CtorGenerics</a></td><td><code>std::string</code></td><td>the constructor's generic parameters (&quot;&lt;T&gt;&quot;; &quot;&quot; when it has none)</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

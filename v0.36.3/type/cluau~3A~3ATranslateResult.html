@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cluau::TranslateResult - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="cluau-translateresult">cluau::TranslateResult</h1>
+<p><em>Type</em></p>
+<p><em>No description yet.</em></p>
+<h2 id="members">Members</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Type</th><th>Description</th></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Luau.html">Luau</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Map.html">Map</a></td><td><code>SourceMap</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Diagnostics.html">Diagnostics</a></td><td><code>std::vector&lt;Diagnostic&gt;</code></td><td>in source order when there are many: the first 50, then one saying how many more</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Exemptions.html">Exemptions</a></td><td><code>std::vector&lt;Exemption&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.ConstNames.html">ConstNames</a></td><td><code>std::vector&lt;Range&gt;</code></td><td>each <code>const</code> local's name (source positions)</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Generated.html">Generated</a></td><td><code>std::vector&lt;Range&gt;</code></td><td>Luau-text ranges the translator generated (type aliases, ...)</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.TryLines.html">TryLines</a></td><td><code>std::vector&lt;int&gt;</code></td><td>The lines (in order) that hold nothing but a try statement's own syntax: <code>} catch (e) {</code>, <code>} finally {</code>, the <code>}</code> ending one of its blocks.</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.TryFunctionLines.html">TryFunctionLines</a></td><td><code>std::vector&lt;int&gt;</code></td><td>The lines (in order) of each <code>try</code> and <code>catch</code>: the lowering runs the block as a function that starts there, which a debugger counts as part of the function around it.</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Class.html">Class</a></td><td><code>std::optional&lt;ClassInfo&gt;</code></td><td>the file's class (the first, in script mode)</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Classes.html">Classes</a></td><td><code>std::vector&lt;ClassInfo&gt;</code></td><td>every class, in order (script mode may declare several)</td></tr>
+<tr><td><a href="../member/cluau~3A~3ATranslateResult.Unfinished.html">Unfinished</a></td><td><code>bool</code></td><td>The source ends inside a block, a bracket, a comment, a long string, a string continued on the next line, or an if-expression still waiting for its else: an interactive prompt reads another line rather than reporting the errors.</td></tr>
+</table></div>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../method/cluau~3A~3ATranslateResult.HasErrors.html">HasErrors</a></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

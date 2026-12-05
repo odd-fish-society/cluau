@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cluau::ClassInfo - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="cluau-classinfo">cluau::ClassInfo</h1>
+<p><em>Type</em></p>
+<p><em>No description yet.</em></p>
+<h2 id="members">Members</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Type</th><th>Description</th></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Name.html">Name</a></td><td><code>std::string</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.At.html">At</a></td><td><code>Range</code></td><td>the class's name</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Base.html">Base</a></td><td><code>std::string</code></td><td><code>class Name extends Base</code>: the base class's expression (&quot;&quot; without one)</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.BaseAt.html">BaseAt</a></td><td><code>Range</code></td><td>the base's expression</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Abstract.html">Abstract</a></td><td><code>bool</code></td><td><code>abstract class</code>: not constructed itself, only its subclasses</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.UncheckedConstructor.html">UncheckedConstructor</a></td><td><code>bool</code></td><td>The class declares no Init and inherits one from a base the translator cannot see (another module's): its constructor's arguments cannot be typed.</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.BodyBeginLine.html">BodyBeginLine</a></td><td><code>int</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.BodyEndLine.html">BodyEndLine</a></td><td><code>int</code></td><td>the closing brace's line</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Fields.html">Fields</a></td><td><code>std::vector&lt;ClassField&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Methods.html">Methods</a></td><td><code>std::vector&lt;ClassMethod&gt;</code></td><td></td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Statics.html">Statics</a></td><td><code>std::vector&lt;std::string&gt;</code></td><td><code>static Name = value</code> members (of the module table)</td></tr>
+<tr><td><a href="../member/cluau~3A~3AClassInfo.Signals.html">Signals</a></td><td><code>std::vector&lt;ClassSignal&gt;</code></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/uuid - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-uuid">@std/uuid</h1>
+<p><em>Module</em></p>
+<p>@std/uuid: UUIDs (RFC 9562), made from the operating system's random source, and read back.</p>
+<p>const uuid = require(&quot;@std/uuid&quot;) const id = uuid.v4()                       // &quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot; const key = uuid.v7()                      // sorts after every v7 made before it print(uuid.version(key), uuid.time(key))   // 7, and when it was made (seconds) print(uuid.parse(&quot;{0F8FAD5B-D9CB-469F-A165-70867728950E}&quot;))  // its canonical form</p>
+<p>A UUID is a string: 32 lowercase hex digits in groups of 8, 4, 4, 4 and 12, joined by hyphens.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fuuid.v4.html">v4</a></td><td>A random UUID (version 4): 122 random bits.</td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.v7.html">v7</a></td><td>A UUID ordered by time (version 7): the Unix time in milliseconds, then the counter and random bits.</td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.NIL.html">NIL</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.MAX.html">MAX</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.parse.html">parse</a></td><td><code>text</code> as a UUID in its canonical form: in any case, in braces or after <code>urn:uuid:</code> (nil when it is not a UUID).</td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.isValid.html">isValid</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.version.html">version</a></td><td>A UUID's version (1 to 8; 0 for the nil UUID and 15 for the max one), or nil when it is not a UUID of RFC 9562's variant.</td></tr>
+<tr><td><a href="../export/~40std~2Fuuid.time.html">time</a></td><td>When a UUID of version 7 (or 1 or 6, which hold a time too) was made, in seconds since 1970-01-01 UTC as @std/time has times; nil for another version, or for text that is not a UUID.</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

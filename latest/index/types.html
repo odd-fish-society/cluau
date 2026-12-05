@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html" class="current">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="types">Types</h1>
+<h2 id="types-1">Types</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../type/~40std~2Fargs.FlagOptions.html">@std/args.FlagOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fargs.OptionOptions.html">@std/args.OptionOptions</a></td><td>A default is text, or for a <code>number</code> option a number too (kept as its text, as get gives every value).</td></tr>
+<tr><td><a href="../type/~40std~2Fargs.ParserSettings.html">@std/args.ParserSettings</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fargs.PositionalOptions.html">@std/args.PositionalOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fcollections.Count.html">@std/collections.Count</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fcollections.Deque.html">@std/collections.Deque</a></td><td>A double-ended queue: items pushed and popped at either end in constant time.</td></tr>
+<tr><td><a href="../type/~40std~2Fcollections.Set.html">@std/collections.Set</a></td><td>A set: each member once, kept in the order it was first added.</td></tr>
+<tr><td><a href="../type/~40std~2Fcollections.SortOptions.html">@std/collections.SortOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fcsv.Field.html">@std/csv.Field</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fcsv.Options.html">@std/csv.Options</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Fields.html">@std/log.Fields</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Format.html">@std/log.Format</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Level.html">@std/log.Level</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Logger.html">@std/log.Logger</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.LoggerOptions.html">@std/log.LoggerOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Options.html">@std/log.Options</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Output.html">@std/log.Output</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Flog.Threshold.html">@std/log.Threshold</a></td><td>A level to log from: records below it are left out (&quot;off&quot;: all of them).</td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.Comparator.html">@std/semver.Comparator</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.Operator.html">@std/semver.Operator</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.Range.html">@std/semver.Range</a></td><td>A version satisfies a range when it satisfies every comparator of one of its sets; a set with no comparators is any version.</td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.Release.html">@std/semver.Release</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.SortOptions.html">@std/semver.SortOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fsemver.Version.html">@std/semver.Version</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Answer.html">@std/server.Answer</a></td><td>An Upgrade is what upgrade() answers with.</td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Handler.html">@std/server.Handler</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Options.html">@std/server.Options</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Request.html">@std/server.Request</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Response.html">@std/server.Response</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fserver.Server.html">@std/server.Server</a></td><td>What serve returns.</td></tr>
+<tr><td><a href="../type/~40std~2Ftar.Entry.html">@std/tar.Entry</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Ftask.Task.html">@std/task.Task</a></td><td>A task whose function returns R...</td></tr>
+<tr><td><a href="../type/~40std~2Ftoml.DateTime.html">@std/toml.DateTime</a></td><td>A date, a time or both, as TOML has them.</td></tr>
+<tr><td><a href="../type/~40std~2Ftoml.Options.html">@std/toml.Options</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Furl.Url.html">@std/url.Url</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fwebsocket.ConnectOptions.html">@std/websocket.ConnectOptions</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fwebsocket.Kind.html">@std/websocket.Kind</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fwebsocket.Message.html">@std/websocket.Message</a></td><td></td></tr>
+<tr><td><a href="../type/~40std~2Fwebsocket.WebSocket.html">@std/websocket.WebSocket</a></td><td>A connection (its methods are send, sendBinary, ping, receive, messages and close).</td></tr>
+<tr><td><a href="../type/~40std~2Fyaml.Options.html">@std/yaml.Options</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassField.html">cluau::ClassField</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassHeader.html">cluau::ClassHeader</a></td><td>The class line a Header hook writes: <code>local $Class = &lt;TableInit&gt;; &lt;Types&gt;</code>.</td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassInfo.html">cluau::ClassInfo</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassMembers.html">cluau::ClassMembers</a></td><td>A class's members as Luau types, for a profile's Header hook.</td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassMembers~3A~3AMethod.html">cluau::ClassMembers::Method</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassMethod.html">cluau::ClassMethod</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassProfile.html">cluau::ClassProfile</a></td><td>What a class lowers to beyond cluau's generic shape (a module table, a type, methods).</td></tr>
+<tr><td><a href="../type/cluau~3A~3AClassSignal.html">cluau::ClassSignal</a></td><td><code>signal Name(param: Type, ...)</code> in a class body: a signal the class emits, with its payload's types.</td></tr>
+<tr><td><a href="../type/cluau~3A~3AConvertResult.html">cluau::ConvertResult</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3ADiagnostic.html">cluau::Diagnostic</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AExemption.html">cluau::Exemption</a></td><td>An <code>// allow-any: &lt;reason&gt;</code> comment (the strict rules' line exemption).</td></tr>
+<tr><td><a href="../type/cluau~3A~3AFormatOptions.html">cluau::FormatOptions</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3AFormatResult.html">cluau::FormatResult</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3APosition.html">cluau::Position</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3ARange.html">cluau::Range</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3ASourceMap.html">cluau::SourceMap</a></td><td>Column anchors per line: a pair (source column, Luau column) at every token boundary the translation touched.</td></tr>
+<tr><td><a href="../type/cluau~3A~3ASourceMap~3A~3ASegment.html">cluau::SourceMap::Segment</a></td><td>Source text the translation moved along its line (a parameter's default, evaluated where the function's body starts), with anchors of its own (source column, Luau column) that take positions in it to where it is and back.</td></tr>
+<tr><td><a href="../type/cluau~3A~3ATranslateOptions.html">cluau::TranslateOptions</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3ATranslateResult.html">cluau::TranslateResult</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Acheck~3A~3AFinding.html">cluau::check::Finding</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Aruntime~3A~3ACheckFinding.html">cluau::runtime::CheckFinding</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Aruntime~3A~3ACheckOptions.html">cluau::runtime::CheckOptions</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Aruntime~3A~3AOptions.html">cluau::runtime::Options</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Aruntime~3A~3ARuntime.html">cluau::runtime::Runtime</a></td><td></td></tr>
+<tr><td><a href="../type/cluau~3A~3Aruntime~3A~3ARuntime~3A~3ATestCounts.html">cluau::runtime::Runtime::TestCounts</a></td><td>Runs a test file (<code>cluau test</code>): its @std/test cases matching <code>filter</code> (a part of their names, any case; &quot;&quot; for all) report as they run.</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

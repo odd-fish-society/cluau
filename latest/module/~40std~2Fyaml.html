@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/yaml - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-yaml">@std/yaml</h1>
+<p><em>Module</em></p>
+<p>@std/yaml: YAML 1.2 documents (https://yaml.org/spec/1.2.2/) read into tables and written back.</p>
+<p>const yaml = require(&quot;@std/yaml&quot;) const config = yaml.decode(&quot;name: demo\nserver:\n  port: 8080\n&quot;) :: { name: string, server: { port: number } } print(config.name, config.server.port)   // demo 8080 print(yaml.encode({ name = &quot;demo&quot;, server = { port = 8080 } }))</p>
+<p>Values are read with the 1.2 core schema: null, booleans (true and false, not 1.1's yes and no), integers, floats and strings. Null is json.null, so a key whose value is null stays in its table. Mappings decode marked as json.object marks a table and empty sequences as json.array marks one, so either encodes (as YAML or JSON) as what it was.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fyaml.decode.html">decode</a></td><td>The one document of the text (yaml.null for none); several are an error.</td></tr>
+<tr><td><a href="../export/~40std~2Fyaml.decodeAll.html">decodeAll</a></td><td>Every document of the text, in order.</td></tr>
+<tr><td><a href="../export/~40std~2Fyaml.encode.html">encode</a></td><td>A value as a YAML document: mappings and sequences in block style, keys sorted (so the output is the same every run), strings quoted when they would read as something else, and those with line breaks as literal blocks.</td></tr>
+<tr><td><a href="../export/~40std~2Fyaml.null.html">null</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fyaml.object.html">object</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fyaml.array.html">array</a></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 359 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>
