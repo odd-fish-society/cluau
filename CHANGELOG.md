@@ -2,7 +2,9 @@
 
 Each release's notes. A release's tag message is its section here.
 
-## Unreleased
+## 0.36.3: docs with Lantern
+
+The language, the tool, the runtime and the builds are as in 0.36.2.
 
 - The docs are built with Lantern (`docs.cluau`): the syntax and the
   scripting guide (now `docs/manual/`), the embedding headers, the standard
