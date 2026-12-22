@@ -64,8 +64,10 @@ for (_, file in fs.walk(process.args[1] or ".")) {
 - [`docs/manual/scripting.md`](docs/manual/scripting.md) is the scripting guide: running
   and checking scripts, the REPL, classes in scripts, modules and the
   standard library.
-- `cluau_translator` (the translator, `include/cluau/cluau.h`, and the
-  Luau-to-cluau converter, `include/cluau/convert.h`) has no dependencies.
+- `cluau_translator` (the translator, `include/cluau/cluau.h`, the
+  Luau-to-cluau converter, `include/cluau/convert.h`, and the reader and
+  writer of [value files](docs/manual/syntax.md#value-files),
+  `include/cluau/data.h`) has no dependencies.
 - `cluau_runtime` (`include/cluau/runtime.h`, the script runner and checker
   behind the `cluau` tool) runs on Luau's VM, compiler and analysis, which
   the build fetches (or `-DCLUAU_LUAU_DIR=<a Luau checkout>`, with Kiln

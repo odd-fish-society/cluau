@@ -2954,14 +2954,37 @@ namespace cluau {
 						j = Sig(j + 1);
 						continue;
 					}
-					std::vector<std::string> attributes;
+					std::vector<ClassAttribute> attributes;
 					const size_t begin = j;
 					while (m_Toks[j].Is("@") && j < end)
 					{
 						const size_t a = Sig(j + 1);
-						if (m_Toks[a].Kind == TokenKind::Name)
-							attributes.push_back(std::string(m_Toks[a].Text));
+						ClassAttribute attribute;
+						attribute.Name = std::string(m_Toks[a].Text);
+						attribute.At = { { m_Toks[a].Line, m_Toks[a].Col }, { m_Toks[a].EndLine, m_Toks[a].EndCol } };
 						j = Sig(a + 1);
+						if (m_Toks[a].Kind == TokenKind::Name && m_Toks[j].Is("("))
+						{
+							const size_t open = j;
+							int depth = 0;
+							do
+							{
+								if (OpensGroup(m_Toks[j]))
+									depth++;
+								else if (ClosesGroup(m_Toks[j]))
+									depth--;
+								j++;
+							} while (depth > 0 && j < end);
+							if (depth > 0)
+							{
+								Error(m_Toks[open], "the arguments of @" + attribute.Name + " have no )");
+								return;
+							}
+							attribute.Arguments = CodeText(open + 1, j - 1);
+							j = Sig(j);
+						}
+						if (m_Toks[a].Kind == TokenKind::Name)
+							attributes.push_back(std::move(attribute));
 					}
 					if (m_Toks[j].Is("abstract") && m_Toks[Sig(j + 1)].Is("function"))
 					{

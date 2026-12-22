@@ -38,6 +38,7 @@ add_library(cluau_translator STATIC
     src/translate/Translate.cpp
     src/convert/Convert.cpp
     src/translate/Format.cpp
+    src/translate/Data.cpp
 )
 target_include_directories(cluau_translator PUBLIC include PRIVATE src/translate)
 # A host may link the translator into a shared library (a plugin, an editor
@@ -368,7 +369,7 @@ endif()
 option(CLUAU_BUILD_TESTS "Build the translator's tests" ${PROJECT_IS_TOP_LEVEL})
 if(CLUAU_BUILD_TESTS)
     enable_testing()
-    add_executable(cluau_tests tests/main.cpp tests/translate_tests.cpp tests/convert_tests.cpp)
+    add_executable(cluau_tests tests/main.cpp tests/translate_tests.cpp tests/convert_tests.cpp tests/data_tests.cpp)
     target_link_libraries(cluau_tests PRIVATE cluau_translator)
 endif()
 
@@ -392,7 +393,7 @@ if(CLUAU_BUILD_RUNTIME)
         option(CLUAU_FUZZ "Build the fuzz targets (clang's libFuzzer)" OFF)
         if(CLUAU_FUZZ)
             # Only the targets whose module this build has.
-            set(cluau_fuzz_targets translate base64 json csv toml yaml tar server websocket)
+            set(cluau_fuzz_targets translate data base64 json csv toml yaml tar server websocket)
             if(CLUAU_COMPRESS)
                 list(APPEND cluau_fuzz_targets gunzip inflate zip)
             endif()

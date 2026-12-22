@@ -1,6 +1,6 @@
 // Fuzz targets (libFuzzer) for what reads untrusted input: the translator
-// (in each of its modes; the input's first byte picks one) and the
-// formatter, and the standard library's decoders and parsers (archives,
+// (in each of its modes; the input's first byte picks one), the formatter
+// and the value files' reader and writer, and the standard library's decoders and parsers (archives,
 // @std/server's request reader and WebSocket frames among them). Each
 // target is this file built with CLUAU_FUZZ_TARGET set to its name (see
 // CMakeLists.txt, CLUAU_FUZZ); built without it (Kiln's cluau_fuzz), the
@@ -15,6 +15,7 @@
 //   CLUAU_FUZZ_TARGET=gunzip .kiln/out/linux-fuzz/bin/cluau_fuzz -max_total_time=60 -max_len=4096
 
 #include "cluau/cluau.h"
+#include "cluau/data.h"
 #include "cluau/format.h"
 #include "cluau/runtime.h"
 
@@ -330,6 +331,31 @@ namespace {
 		CheckTranslation(input, cluau::Translate(input, options));
 	}
 
+	// A value file changed to hold another one's values (the input's two
+	// parts, around a zero byte) holds exactly those, a file changed to hold
+	// its own stays as it is, and so does one written anew.
+	void FuzzData(const std::string& input)
+	{
+		const size_t cut = std::min(input.find('\0'), input.size());
+		const std::string source = input.substr(0, cut);
+		const cluau::data::Document a = cluau::data::Parse(source);
+		const cluau::data::Document b = cluau::data::Parse(cut < input.size() ? input.substr(cut + 1) : std::string());
+		const auto demand = [](bool holds, const char* what) {
+			if (holds)
+				return;
+			std::fprintf(stderr, "fuzz: %s\n", what);
+			std::abort();
+		};
+		if (a.HasErrors())
+			return;
+		demand(cluau::data::Update(source, a.Type, a.Root) == source, "a file changed to hold its own values is another text");
+		demand(cluau::data::Parse(cluau::data::Write(a.Type, a.Root)).Root == a.Root, "a file written anew holds other values");
+		if (b.HasErrors())
+			return;
+		const cluau::data::Document c = cluau::data::Parse(cluau::data::Update(source, b.Type, b.Root));
+		demand(!c.HasErrors() && c.Type == b.Type && c.Root == b.Root, "a changed file does not hold the values asked for");
+	}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -339,6 +365,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	if (target == "translate")
 	{
 		FuzzTranslate(input);
+		return 0;
+	}
+	if (target == "data")
+	{
+		FuzzData(input);
 		return 0;
 	}
 	Target& t = Load();

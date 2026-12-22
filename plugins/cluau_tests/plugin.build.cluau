@@ -8,7 +8,8 @@ plugin "cluau_tests" {
 }
 
 module "tests" {
-    sources = { "../../tests/main.cpp", "../../tests/translate_tests.cpp", "../../tests/convert_tests.cpp" },
+    sources = { "../../tests/main.cpp", "../../tests/translate_tests.cpp", "../../tests/convert_tests.cpp",
+        "../../tests/data_tests.cpp" },
     deps = { private = { "cluau/cluau" } },
     flags = flags.flags,
     public_link_flags = flags.link_flags,

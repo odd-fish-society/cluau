@@ -405,7 +405,8 @@ class Player {
 ```
 
 - A field is `Name: Type [= default]`, one per line. Attributes before it
-  (`@export`, ...) are passed to the host's class profile. The default is
+  (`@export`, `@range(0, 50)`, ...) are passed to the host's class profile,
+  with the text of their arguments. The default is
   translated like any other expression (a `function (...) { ... }` value
   included) and may continue on the next lines while a bracket is open.
   In a script, and for a host whose profile keeps cluau's lowering of
@@ -447,6 +448,34 @@ class Player {
   `SignalType`, and each declared signal becomes a member of the class type
   (TinyEngine: `Collected: Signal<vec3>`, so `self.Collected:Emit(...)`
   checks against the declaration).
+
+## Value files
+
+A value file holds values and nothing else, for data a person writes and a
+program reads:
+
+```
+/// The engine small ships use.
+return ShipPart {
+	Name = "Light engine",
+	Mass = 1_200, // kg
+	Engine = { Thrust = 40000, FuelBurn = 2.5 },
+	Tags = { "small", "loud" },
+}
+```
+
+- It is one `return` of a table, after the name of its type if it has one.
+- A value is a number, text, `true`, `false` or a table. A table holds named
+  values or a list, not both. A name that is not a plain word is written
+  `["a name"]`.
+- It is parsed, never run. A variable, a call or a calculation in it is an
+  error, so a value file from someone else can do nothing.
+- To an editor and to `cluau fmt` it is a cluau file like any other.
+
+`cluau/data.h` reads and writes them for a program that embeds cluau:
+`Parse` gives the values with their places, `Write` a new file's text, and
+`Update` a file's text with only what changed replaced, so comments, blank
+lines and numbers stay as they were typed.
 
 ## Strict typing
 

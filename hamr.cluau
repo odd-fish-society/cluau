@@ -306,7 +306,7 @@ suite:step("fuzz", {
 	budget = 900,
 	paths = kPaths,
 	run = function(ctx: Context) {
-		const targets = { "translate", "gunzip", "inflate", "zip", "tar", "base64", "json", "csv", "toml", "yaml", "regex", "minisig", "server", "websocket" }
+		const targets = { "translate", "data", "gunzip", "inflate", "zip", "tar", "base64", "json", "csv", "toml", "yaml", "regex", "minisig", "server", "websocket" }
 		const options = { `-max_total_time={fuzzSeconds}`, "-max_len=4096", "-timeout=10", "-rss_limit_mb=2048" }
 		if (builder == "kiln") {
 			// One binary, cluau_fuzz, runs the target CLUAU_FUZZ_TARGET names.

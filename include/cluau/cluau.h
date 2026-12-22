@@ -85,12 +85,22 @@ namespace cluau {
 		std::string Reason;
 	};
 
+	// `@name` or `@name(arguments)` before a class's field.
+	struct ClassAttribute
+	{
+		std::string Name;      // without '@'
+		std::string Arguments; // the text between the parentheses ("" without any); data::ParseValue reads values
+		Range At;              // the name
+		// It has this name.
+		bool operator==(std::string_view name) const { return Name == name; }
+	};
+
 	struct ClassField
 	{
 		std::string Name;
 		std::string Type;      // the annotation's text ("" when absent)
 		std::string Default;   // the default expression's text, translated, its line breaks kept ("" when absent)
-		std::vector<std::string> Attributes; // "export", "replicated", ... (without '@')
+		std::vector<ClassAttribute> Attributes; // "export", "replicated", ...
 		Range At;              // the field's name
 	};
 
