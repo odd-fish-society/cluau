@@ -31,7 +31,11 @@
 <h1 id="std-uuid">@std/uuid</h1>
 <p><em>Module</em></p>
 <p>@std/uuid: UUIDs (RFC 9562), made from the operating system's random source, and read back.</p>
-<p>const uuid = require(&quot;@std/uuid&quot;) const id = uuid.v4()                       // &quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot; const key = uuid.v7()                      // sorts after every v7 made before it print(uuid.version(key), uuid.time(key))   // 7, and when it was made (seconds) print(uuid.parse(&quot;{0F8FAD5B-D9CB-469F-A165-70867728950E}&quot;))  // its canonical form</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> uuid <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/uuid&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> id <span class="tk-operator">=</span> uuid<span class="tk-operator">.</span><span class="tk-function">v4</span><span class="tk-operator">(</span><span class="tk-operator">)</span>                       <span class="tk-comment">// &quot;0f8fad5b-d9cb-469f-a165-70867728950e&quot;</span>
+<span class="tk-keyword">const</span> key <span class="tk-operator">=</span> uuid<span class="tk-operator">.</span><span class="tk-function">v7</span><span class="tk-operator">(</span><span class="tk-operator">)</span>                      <span class="tk-comment">// sorts after every v7 made before it</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>uuid<span class="tk-operator">.</span><span class="tk-function">version</span><span class="tk-operator">(</span>key<span class="tk-operator">)</span><span class="tk-operator">,</span> uuid<span class="tk-operator">.</span><span class="tk-function">time</span><span class="tk-operator">(</span>key<span class="tk-operator">)</span><span class="tk-operator">)</span>   <span class="tk-comment">// 7, and when it was made (seconds)</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>uuid<span class="tk-operator">.</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-string">&quot;{0F8FAD5B-D9CB-469F-A165-70867728950E}&quot;</span><span class="tk-operator">)</span><span class="tk-operator">)</span>  <span class="tk-comment">// its canonical form</span></code></pre>
 <p>A UUID is a string: 32 lowercase hex digits in groups of 8, 4, 4, 4 and 12, joined by hyphens.</p>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
@@ -46,7 +50,7 @@
 <tr><td><a href="../export/~40std~2Fuuid.time.html">time</a></td><td>When a UUID of version 7 (or 1 or 6, which hold a time too) was made, in seconds since 1970-01-01 UTC as @std/time has times; nil for another version, or for text that is not a UUID.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

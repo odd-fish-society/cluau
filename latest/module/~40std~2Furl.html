@@ -31,7 +31,12 @@
 <h1 id="std-url">@std/url</h1>
 <p><em>Module</em></p>
 <p>@std/url: web addresses (RFC 3986): parsed into their parts and put back together, resolved against a base, and their parts percent-encoded.</p>
-<p>const url = require(&quot;@std/url&quot;) const u = url.parse(&quot;https://ada@example.com:8443/docs/a%20b?q=1#top&quot;) print(u.scheme, u.host, u.port, u.path)        // https example.com 8443 /docs/a b print(u.rawPath)                                // /docs/a%20b print(url.resolve(&quot;https://example.com/a/b&quot;, &quot;../c?x=1&quot;))  // https://example.com/c?x=1 print(url.encodeQuery({ q = &quot;two words&quot;, page = &quot;2&quot; }))   // page=2&amp;q=two%20words</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> url <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/url&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> u <span class="tk-operator">=</span> url<span class="tk-operator">.</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-string">&quot;https://ada@example.com:8443/docs/a%20b?q=1#top&quot;</span><span class="tk-operator">)</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>u<span class="tk-operator">.</span>scheme<span class="tk-operator">,</span> u<span class="tk-operator">.</span>host<span class="tk-operator">,</span> u<span class="tk-operator">.</span>port<span class="tk-operator">,</span> u<span class="tk-operator">.</span>path<span class="tk-operator">)</span>        <span class="tk-comment">// https example.com 8443 /docs/a b</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>u<span class="tk-operator">.</span>rawPath<span class="tk-operator">)</span>                                <span class="tk-comment">// /docs/a%20b</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>url<span class="tk-operator">.</span><span class="tk-function">resolve</span><span class="tk-operator">(</span><span class="tk-string">&quot;https://example.com/a/b&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;../c?x=1&quot;</span><span class="tk-operator">)</span><span class="tk-operator">)</span>  <span class="tk-comment">// https://example.com/c?x=1</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>url<span class="tk-operator">.</span><span class="tk-function">encodeQuery</span><span class="tk-operator">(</span><span class="tk-operator">{</span> q <span class="tk-operator">=</span> <span class="tk-string">&quot;two words&quot;</span><span class="tk-operator">,</span> page <span class="tk-operator">=</span> <span class="tk-string">&quot;2&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span><span class="tk-operator">)</span>   <span class="tk-comment">// page=2&amp;q=two%20words</span></code></pre>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
 <tr><th>Name</th><th>Description</th></tr>
@@ -44,7 +49,7 @@
 <tr><td><a href="../export/~40std~2Furl.encodeQuery.html">encodeQuery</a></td><td>A query string from names and values, in the names' order (as text, so a number as a name sorts among the others).</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

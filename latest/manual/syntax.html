@@ -298,7 +298,7 @@ for (n in countdown(3)) {
     }
 }</code></pre>
 <ul>
-<li><p>A field is <code>Name: Type [= default]</code>, one per line. Attributes before it (<code>@export</code>, ...) are passed to the host's class profile. The default is translated like any other expression (a <code>function (...) { ... }</code> value included) and may continue on the next lines while a bracket is open. In a script, and for a host whose profile keeps cluau's lowering of fields, the default is checked against the field's type.</p>
+<li><p>A field is <code>Name: Type [= default]</code>, one per line. Attributes before it (<code>@export</code>, <code>@range(0, 50)</code>, ...) are passed to the host's class profile, with the text of their arguments. The default is translated like any other expression (a <code>function (...) { ... }</code> value included) and may continue on the next lines while a bracket is open. In a script, and for a host whose profile keeps cluau's lowering of fields, the default is checked against the field's type.</p>
 </li>
 <li><p>A method is a <code>function</code> in the class body. Its <code>self</code> is the class type, added for you.</p>
 </li>
@@ -322,6 +322,26 @@ for (n in countdown(3)) {
 <li><p>A host whose instances carry their signals as objects sets its profile's <code>SignalType</code>, and each declared signal becomes a member of the class type (TinyEngine: <code>Collected: Signal&lt;vec3&gt;</code>, so <code>self.Collected:Emit(...)</code> checks against the declaration).</p>
 </li>
 </ul>
+<h2 id="value-files">Value files</h2>
+<p>A value file holds values and nothing else, for data a person writes and a program reads:</p>
+<pre><code>/// The engine small ships use.
+return ShipPart {
+    Name = &quot;Light engine&quot;,
+    Mass = 1_200, // kg
+    Engine = { Thrust = 40000, FuelBurn = 2.5 },
+    Tags = { &quot;small&quot;, &quot;loud&quot; },
+}</code></pre>
+<ul>
+<li>It is one <code>return</code> of a table, after the name of its type if it has one.
+</li>
+<li>A value is a number, text, <code>true</code>, <code>false</code> or a table. A table holds named values or a list, not both. A name that is not a plain word is written <code>[&quot;a name&quot;]</code>.
+</li>
+<li>It is parsed, never run. A variable, a call or a calculation in it is an error, so a value file from someone else can do nothing.
+</li>
+<li>To an editor and to <code>cluau fmt</code> it is a cluau file like any other.
+</li>
+</ul>
+<p><code>cluau/data.h</code> reads and writes them for a program that embeds cluau: <code>Parse</code> gives the values with their places, <code>Write</code> a new file's text, and <code>Update</code> a file's text with only what changed replaced, so comments, blank lines and numbers stay as they were typed.</p>
 <h2 id="strict-typing">Strict typing</h2>
 <p>Hosts may enforce cluau's strict rules (<code>cluau_check</code>):</p>
 <ol>
@@ -346,7 +366,7 @@ for (n in countdown(3)) {
 <p>What has no cluau form is reported as an error and left as written: an identifier that is a cluau keyword (<code>let</code>, <code>class</code>, and <code>const</code> other than Luau's declaration); <code>if local</code> and <code>while local</code>; a function, or a long string holding braces, quotes or backticks, inside an interpolated string's segment; and a call to a function named <code>throw</code> or <code>try</code> where cluau reads a statement's start (at the start of a line, or after <code>;</code> or a block's brace: <code>throw(x)</code> there would read as cluau's <code>throw</code>).</p>
 <p><code>--verify</code> translates the result back and checks it is the input's tokens again, each on its line (comments, parentheses, <code>;</code> and doubled <code>not</code>s aside; an if-expression's <code>then</code> may move to the condition's line). The <code>cluau</code> tool then parses the input and the round trip with Luau's parser and checks they are the same program (parentheses and doubled <code>not</code>s aside), so a passing <code>--verify</code> means the result translates back to Luau that parses to the input's program. Input that Luau does not parse fails it. A host that embeds only the translator gets the token check (<code>VerifyConversion</code>), which cannot see brackets in the wrong place.</p>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

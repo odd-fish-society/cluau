@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/server - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-server">@std/server</h1>
+<p><em>Module</em></p>
+<p>@std/server: an HTTP/1.1 server over @std/net and @std/task.</p>
+<p>Each connection is a task of its own (several requests one after another on it: keep-alive), and a handler answers each request.</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> server <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/server&quot;</span><span class="tk-operator">)</span>
+server<span class="tk-operator">.</span><span class="tk-function">serve</span><span class="tk-operator">(</span><span class="tk-operator">{</span> port <span class="tk-operator">=</span> <span class="tk-number">8080</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-keyword">function</span><span class="tk-operator">(</span>request<span class="tk-operator">:</span> server<span class="tk-operator">.</span>Request<span class="tk-operator">)</span><span class="tk-operator">:</span> server<span class="tk-operator">.</span>Answer <span class="tk-operator">{</span>
+    <span class="tk-keyword">return</span> <span class="tk-operator">{</span> status <span class="tk-operator">=</span> <span class="tk-number">200</span><span class="tk-operator">,</span> headers <span class="tk-operator">=</span> <span class="tk-operator">{</span> <span class="tk-operator">[</span><span class="tk-string">&quot;content-type&quot;</span><span class="tk-operator">]</span> <span class="tk-operator">=</span> <span class="tk-string">&quot;text/plain&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> body <span class="tk-operator">=</span> <span class="tk-string">&quot;hello&quot;</span> <span class="tk-operator">}</span>
+<span class="tk-operator">}</span><span class="tk-operator">)</span></code></pre>
+<p>serve returns at once: the server runs in tasks, so it goes on after the script's last line (until it is closed, or Ctrl-C). A handler may answer with a table (status, headers, body), a string (200, text), or nil (404); an error in it, or an answer of another kind, is a 500, with the error on stderr. Nothing a client sends, and nothing a handler answers, ends the server: an error on one connection ends that connection.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fserver.serve.html">serve</a></td><td>Serves <code>handler</code> on options.host and options.port; returns at once.</td></tr>
+<tr><td><a href="../export/~40std~2Fserver.router.html">router</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Fserver.files.html">files</a></td><td>A handler serving the files under <code>directory</code> (index.html for a directory); a path that would leave the directory is refused, a link leading out of it is not followed, and hidden files (a part starting with .) are not found.</td></tr>
+<tr><td><a href="../export/~40std~2Fserver.upgrade.html">upgrade</a></td><td>A request's answer that makes the connection a WebSocket: <code>run</code> gets it (and the connection ends when run returns).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 404 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

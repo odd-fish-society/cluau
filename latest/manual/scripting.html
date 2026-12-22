@@ -570,7 +570,7 @@ for (event in w:events()) {
 </li>
 <li>Files on a network share may change without a notification (from other machines), as each system's documentation warns.
 </li>
-<li><code>next</code> and <code>events</code> wait as the standard library's other blocking calls do (see <a href="#stdtask"><code>@std/task</code></a>): in a task, the task waits on its own and the others run meanwhile; in the script's own code, the tasks run until a change comes. A Ctrl-C ends the wait.
+<li><code>next</code> and <code>events</code> wait as the standard library's other blocking calls do (see <a href="#std-task"><code>@std/task</code></a>): in a task, the task waits on its own and the others run meanwhile; in the script's own code, the tasks run until a change comes. A Ctrl-C ends the wait.
 </li>
 </ul>
 <h3 id="std-process"><code>@std/process</code></h3>
@@ -945,7 +945,7 @@ if (m != nil) {
 print(date:replace(&quot;2026-11-25&quot;, &quot;${day}/${month}/${year}&quot;)) // 25/11/2026 1</code></pre>
 <p>A pattern that backtracks too long on a text (nested repetition such as <code>(a+)+$</code>) stops with an error instead of running on: one search may take ten million steps and 64 MB of memory, and the searches of one <code>matches</code>, <code>replace</code> or <code>split</code> about ten million steps in all and a thousand more for each byte of the text. (A group repeated over a long text, such as <code>(a|b)*</code> over a few hundred thousand characters, needs more memory than that: match the pieces instead, <code>[ab]*</code>.)</p>
 <h3 id="std-net"><code>@std/net</code></h3>
-<p>TCP connections and servers. Each wait (connecting, accepting, reading, writing) waits on its own in a task (see <a href="#stdtask"><code>@std/task</code></a>), so one script serves many connections, or talks to many servers, at once.</p>
+<p>TCP connections and servers. Each wait (connecting, accepting, reading, writing) waits on its own in a task (see <a href="#std-task"><code>@std/task</code></a>), so one script serves many connections, or talks to many servers, at once.</p>
 <div class="table-wrap"><table>
 <tr><th>function</th><th>is</th></tr>
 <tr><td><code>connect(host, port, options?): Socket</code></td><td>a connection to <code>host</code> (a name or an address) on <code>port</code>; <code>options.timeout</code> limits the wait in seconds, and stays the socket's timeout after it (each wait of a read or write, as <code>setTimeout</code> sets it); 0 or none: no limit</td></tr>
@@ -1124,7 +1124,7 @@ print(table.concat(semver.sort({ &quot;1.10.0&quot;, &quot;1.2.0&quot;, &quot;1.
 </li>
 </ul>
 <h3 id="std-random"><code>@std/random</code></h3>
-<p>Random numbers from a seed, for simulations, games, tests and sampling. The generator is xoshiro256** (Blackman and Vigna), its state filled from the seed by splitmix64: a seed gives the same numbers on every platform and every run. The numbers are not for secrets (keys, tokens, passwords), since a few of them give away the rest: <code>crypto.randomBytes</code> and <code>crypto.uuid</code> (see <a href="#stdcrypto"><code>@std/crypto</code></a>) are for those.</p>
+<p>Random numbers from a seed, for simulations, games, tests and sampling. The generator is xoshiro256** (Blackman and Vigna), its state filled from the seed by splitmix64: a seed gives the same numbers on every platform and every run. The numbers are not for secrets (keys, tokens, passwords), since a few of them give away the rest: <code>crypto.randomBytes</code> and <code>crypto.uuid</code> (see <a href="#std-crypto"><code>@std/crypto</code></a>) are for those.</p>
 <p>The module's functions share one generator, seeded from the operating system when it is first used. <code>new</code> makes a generator of the script's own (a <code>random.Random</code>), which has the same functions as methods (<code>rng:integer(1, 6)</code>):</p>
 <div class="table-wrap"><table>
 <tr><th>function</th><th>is</th></tr>
@@ -1170,7 +1170,7 @@ rng:shuffle(order)</code></pre>
 <tr><td><code>hmac(algorithm, key, data, options?): string</code></td><td>the HMAC of <code>data</code> with <code>key</code></td></tr>
 <tr><td><code>hasher(algorithm): Hasher</code></td><td>a hash fed in parts: <code>update(data)</code> (which returns the hasher, to chain), then <code>digest(options?)</code> once</td></tr>
 <tr><td><code>randomBytes(count): string</code></td><td><code>count</code> random bytes from the operating system (for keys, tokens, salts), at most 64 MiB</td></tr>
-<tr><td><code>uuid(): string</code></td><td>a random (version 4) UUID: <code>&quot;9f1c...-....-4...-....-............&quot;</code> (as <code>uuid.v4()</code> makes, which <a href="#stduuid"><code>@std/uuid</code></a> has in every build, with time-ordered ones)</td></tr>
+<tr><td><code>uuid(): string</code></td><td>a random (version 4) UUID: <code>&quot;9f1c...-....-4...-....-............&quot;</code> (as <code>uuid.v4()</code> makes, which <a href="#std-uuid"><code>@std/uuid</code></a> has in every build, with time-ordered ones)</td></tr>
 <tr><td><code>equal(a, b): boolean</code></td><td>whether two secrets (strings or buffers) are equal, compared in a time that does not depend on where they differ</td></tr>
 </table></div>
 <p><code>algorithm</code> is typed <code>crypto.Algorithm</code>, the union of those six names, so that <code>cluau check</code> catches a misspelt one. A name written in the call checks as it is; one held in a variable is a <code>string</code> to the checker, which the union does not take: give the variable the type (<code>const algo: crypto.Algorithm = &quot;sha256&quot;</code>), or cast where the name is read from elsewhere (<code>name :: crypto.Algorithm</code>, after checking it).</p>
@@ -1318,7 +1318,7 @@ print(await a + await b) // 6</code></pre>
 </li>
 <li><p>A finished task keeps nothing once nothing refers to it, so a server that runs a task for each connection stays the same size.</p>
 </li>
-<li><p>Tasks still take turns over the script's own code: a long computation without a <code>task.wait</code> holds the others up, as do the calls that finish at once (files, JSON, paths). For work that needs more than one core, see <a href="#stdworker"><code>@std/worker</code></a>.</p>
+<li><p>Tasks still take turns over the script's own code: a long computation without a <code>task.wait</code> holds the others up, as do the calls that finish at once (files, JSON, paths). For work that needs more than one core, see <a href="#std-worker"><code>@std/worker</code></a>.</p>
 </li>
 </ul>
 <h3 id="std-worker"><code>@std/worker</code></h3>
@@ -1373,7 +1373,7 @@ return count</code></pre>
 </li>
 <li><p>The values sent one way arrive in the order sent. There is no limit on how many wait to be received: a worker that sends faster than its values are read holds them in memory.</p>
 </li>
-<li><p><code>receive</code> and <code>join</code> wait as the other blocking calls do (see <a href="#stdtask"><code>@std/task</code></a>): in a task, the task waits and the other tasks run meanwhile; in the script's own code, the tasks run until the call is done. A task cancelled while it waits takes nothing: the value is the next receive's. <code>receive(0)</code> looks without waiting.</p>
+<li><p><code>receive</code> and <code>join</code> wait as the other blocking calls do (see <a href="#std-task"><code>@std/task</code></a>): in a task, the task waits and the other tasks run meanwhile; in the script's own code, the tasks run until the call is done. A task cancelled while it waits takes nothing: the value is the next receive's. <code>receive(0)</code> looks without waiting.</p>
 </li>
 <li><p><code>join</code> gives the results again when called again. An error in the worker (in its code or in one of its tasks) is raised by <code>join</code> with the worker's message and stack:</p>
 <pre><code>main.cluau:4: the worker count.cluau failed: count.cluau:9: attempt to compare nil &lt; number
@@ -1398,7 +1398,7 @@ stack backtrace (in the worker):
 <p>The runtime is a library (<code>cluau_runtime</code>, <code>include/cluau/runtime.h</code>): <code>cluau::runtime::Runtime</code> runs a file (<code>RunFile</code>), source text (<code>RunSource</code>) or the prompt (<code>Repl</code>), and <code>State()</code> is its <code>lua_State</code> for a host to add its own globals; <code>cluau::runtime::Check</code> is <code>cluau check</code>. It builds against Luau's VM, compiler and analysis: the checkout <code>CLUAU_LUAU_DIR</code> names, else the Luau release cluau pins, which CMake fetches (<code>CLUAU_LUAU_VERSION</code> picks another). <code>@std/http</code> adds libcurl 8.23.0 over mbedTLS 3.6.8, fetched and linked in the same way; <code>-DCLUAU_HTTP=OFF</code> builds without it (the README's Building section lists each module's option). <code>CLUAU_BUILD_RUNTIME</code> is on for a standalone build and off under <code>add_subdirectory</code>, so a host that embeds only the translator needs no Luau.</p>
 <p><code>Options</code> sets the script's arguments, the search path, Ctrl-C handling, native code (<code>Native</code>, on by default), the sandbox (<code>Sandbox</code>), line counts (<code>Coverage</code>, as <code>cluau test --coverage</code>: the code is interpreted, and <code>Runtime::Coverage()</code> gives each file run, by its absolute path, its lines with code and the times each ran) and the profiler (<code>Profile</code>, as <code>cluau profile</code>: when the runtime is destroyed, or the script calls <code>process.exit</code>, the report goes to standard error with the <code>ProfileTop</code> busiest functions, 20 by default, and the folded stacks to the file <code>ProfileFolded</code> names, none when it is empty).</p>
 <p><code>RunFile</code> and <code>RunSource</code> return the exit status: 0, 1 after an error (reported on standard error), 130 after Ctrl-C (with <code>CatchInterrupt</code>), and from <code>RunFile</code> 2 when the file cannot be read; <code>process.exit(n)</code> ends the process itself. <code>RunTest(path, filter, counts)</code> runs a test file as <code>cluau test</code> does: its <code>@std/test</code> cases whose names hold <code>filter</code> (in any case; <code>&quot;&quot;</code> for all) report as they run, <code>counts</code> gets how many passed, failed and were skipped, and it returns false when the file itself fails (it does not load, or an error escapes its cases). <code>cluau::runtime::ServeLanguageServer(checkOptions)</code> and <code>cluau::runtime::ServeDebugAdapter(options)</code> are <code>cluau lsp</code> and <code>cluau debug</code>: each speaks its protocol on the process's standard input and output until the editor ends the session, and returns the exit status.</p>
-<p>The runtime sets Luau's interrupt callback on <code>State()</code> for each run; one the host had set there is called first, so a host's watchdog keeps working. Several runtimes can live in one process, each on one thread at a time, and each profiles on its own; Ctrl-C (<code>CatchInterrupt</code>) is the process's signal, and stops whichever catching runtime reaches its next safepoint first. A file or source run from inside a run (a host's callback calling <code>RunFile</code>) leaves the outer script's directory and <code>process.script</code> as they were when it returns. A script's workers (<a href="#stdworker"><code>@std/worker</code></a>) are runtimes the runtime makes, each on a thread of its own, without the host's modules or interrupt callback: <code>RunFile</code> and <code>RunSource</code> return once the workers still running have ended (and after terminating them, when the script failed), and destroying the runtime terminates any left (those the prompt started). <code>cluau::runtime::Repr</code> runs a value's <code>__tostring</code>, which can raise a Lua error: call it where an error is caught (inside a protected call).</p>
+<p>The runtime sets Luau's interrupt callback on <code>State()</code> for each run; one the host had set there is called first, so a host's watchdog keeps working. Several runtimes can live in one process, each on one thread at a time, and each profiles on its own; Ctrl-C (<code>CatchInterrupt</code>) is the process's signal, and stops whichever catching runtime reaches its next safepoint first. A file or source run from inside a run (a host's callback calling <code>RunFile</code>) leaves the outer script's directory and <code>process.script</code> as they were when it returns. A script's workers (<a href="#std-worker"><code>@std/worker</code></a>) are runtimes the runtime makes, each on a thread of its own, without the host's modules or interrupt callback: <code>RunFile</code> and <code>RunSource</code> return once the workers still running have ended (and after terminating them, when the script failed), and destroying the runtime terminates any left (those the prompt started). <code>cluau::runtime::Repr</code> runs a value's <code>__tostring</code>, which can raise a Lua error: call it where an error is caught (inside a protected call).</p>
 <h3 id="host-modules">Host modules</h3>
 <p>A host gives its scripts modules of its own beside <code>@std</code>, under an alias it chooses: <code>@&lt;alias&gt;/&lt;name&gt;</code>, any alias but <code>std</code>. A module is made in C++ (a function that returns the module's value) or written in cluau (its source text); each is loaded on its first <code>require</code> and kept.</p>
 <pre><code class="language-cpp">int OpenWorld(lua_State* L)
@@ -1422,7 +1422,7 @@ runtime.RunFile(&quot;scripts/level.cluau&quot;); // require(&quot;@game/world&q
 <span class="tk-operator">}</span></code></pre>
 <p><code>cluau check --module @game/world=types/world.luau script.cluau</code> reads it (a <code>.cluau</code> file given that way is typed from its source), as <code>CheckOptions::Modules</code> and <code>CheckOptions::ModuleSources</code> do for <code>cluau::runtime::Check</code>.</p>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

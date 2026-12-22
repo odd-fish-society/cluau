@@ -31,7 +31,9 @@
 <h1 id="std-csv">@std/csv</h1>
 <p><em>Module</em></p>
 <p>@std/csv: comma-separated values (RFC 4180): fields quoted with <code>&quot;</code> when they hold the separator, a quote or a line break, a doubled <code>&quot;&quot;</code> for a quote inside one.</p>
-<p>csv.parse(&quot;name,age\nada,36\n&quot;)      // { { &quot;name&quot;, &quot;age&quot; }, { &quot;ada&quot;, &quot;36&quot; } } csv.records(&quot;name,age\nada,36\n&quot;)    // { { name = &quot;ada&quot;, age = &quot;36&quot; } } csv.encode({ { &quot;name&quot;, &quot;age&quot; }, { &quot;ada&quot;, 36 } })</p>
+<pre><code class="language-cluau">csv<span class="tk-operator">.</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-string">&quot;name,age\nada,36\n&quot;</span><span class="tk-operator">)</span>      <span class="tk-comment">// { { &quot;name&quot;, &quot;age&quot; }, { &quot;ada&quot;, &quot;36&quot; } }</span>
+csv<span class="tk-operator">.</span><span class="tk-function">records</span><span class="tk-operator">(</span><span class="tk-string">&quot;name,age\nada,36\n&quot;</span><span class="tk-operator">)</span>    <span class="tk-comment">// { { name = &quot;ada&quot;, age = &quot;36&quot; } }</span>
+csv<span class="tk-operator">.</span><span class="tk-function">encode</span><span class="tk-operator">(</span><span class="tk-operator">{</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;name&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;age&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> <span class="tk-string">&quot;ada&quot;</span><span class="tk-operator">,</span> <span class="tk-number">36</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span><span class="tk-operator">)</span></code></pre>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
 <tr><th>Name</th><th>Description</th></tr>
@@ -41,7 +43,7 @@
 <tr><td><a href="../export/~40std~2Fcsv.encodeRecords.html">encodeRecords</a></td><td>Records as CSV text: a header row of <code>columns</code>, then each record's values in that order (&quot;&quot; for a missing one).</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

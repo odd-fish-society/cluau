@@ -31,8 +31,13 @@
 <h1 id="std-test">@std/test</h1>
 <p><em>Module</em></p>
 <p>@std/test: test cases and assertions for <code>cluau test</code>.</p>
-<p>const test = require(&quot;@std/test&quot;)</p>
-<p>test.case(&quot;adds&quot;, function() { test.equal(1 + 1, 2) test.equal({ x = 1, y = 2 }, { y = 2, x = 1 }) // tables compare by contents test.raises(function() { error(&quot;boom&quot;) }, &quot;boom&quot;) })</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> test <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/test&quot;</span><span class="tk-operator">)</span>
+
+test<span class="tk-operator">.</span><span class="tk-function">case</span><span class="tk-operator">(</span><span class="tk-string">&quot;adds&quot;</span><span class="tk-operator">,</span> <span class="tk-keyword">function</span><span class="tk-operator">(</span><span class="tk-operator">)</span> <span class="tk-operator">{</span>
+    test<span class="tk-operator">.</span><span class="tk-function">equal</span><span class="tk-operator">(</span><span class="tk-number">1</span> <span class="tk-operator">+</span> <span class="tk-number">1</span><span class="tk-operator">,</span> <span class="tk-number">2</span><span class="tk-operator">)</span>
+    test<span class="tk-operator">.</span><span class="tk-function">equal</span><span class="tk-operator">(</span><span class="tk-operator">{</span> x <span class="tk-operator">=</span> <span class="tk-number">1</span><span class="tk-operator">,</span> y <span class="tk-operator">=</span> <span class="tk-number">2</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> y <span class="tk-operator">=</span> <span class="tk-number">2</span><span class="tk-operator">,</span> x <span class="tk-operator">=</span> <span class="tk-number">1</span> <span class="tk-operator">}</span><span class="tk-operator">)</span> <span class="tk-comment">// tables compare by contents</span>
+    test<span class="tk-operator">.</span><span class="tk-function">raises</span><span class="tk-operator">(</span><span class="tk-keyword">function</span><span class="tk-operator">(</span><span class="tk-operator">)</span> <span class="tk-operator">{</span> <span class="tk-function">error</span><span class="tk-operator">(</span><span class="tk-string">&quot;boom&quot;</span><span class="tk-operator">)</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-string">&quot;boom&quot;</span><span class="tk-operator">)</span>
+<span class="tk-operator">}</span><span class="tk-operator">)</span></code></pre>
 <p>Each case runs when it is declared; a failed assertion ends that case and the next one runs. <code>cluau test</code> runs every *_test.cluau file and reports.</p>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
@@ -47,7 +52,7 @@
 <tr><td><a href="../export/~40std~2Ftest.fail.html">fail</a></td><td>Fails the case here.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

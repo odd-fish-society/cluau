@@ -40,6 +40,11 @@
 <tr><td><a href="../function/cluau~3A~3AVerifyConversion.html">cluau::VerifyConversion</a></td><td>Checks a conversion: translates <code>converted</code> back and compares its tokens with <code>luau</code>'s (comments, parentheses, <code>;</code> and doubled <code>not</code>s ignored), and that each keeps its line.</td></tr>
 <tr><td><a href="../function/cluau~3A~3AVersion.html">cluau::Version</a></td><td>&quot;1.2.3&quot;: enters a host's cache keys / build digests, so a translator change re-translates.</td></tr>
 <tr><td><a href="../function/cluau~3A~3Acheck~3A~3ARun.html">cluau::check::Run</a></td><td><code>source</code> / <code>module</code> are Luau's analysis of <code>translation.Luau</code> (a check with full type graphs retained).</td></tr>
+<tr><td><a href="../function/cluau~3A~3Adata~3A~3ANumberText.html">cluau::data::NumberText</a></td><td>The number as the shortest text that reads back as itself.</td></tr>
+<tr><td><a href="../function/cluau~3A~3Adata~3A~3AParse.html">cluau::data::Parse</a></td><td>Reads a value file.</td></tr>
+<tr><td><a href="../function/cluau~3A~3Adata~3A~3AParseValue.html">cluau::data::ParseValue</a></td><td>One value on its own: <code>{ 0, 50 }</code>, <code>&quot;text&quot;</code>.</td></tr>
+<tr><td><a href="../function/cluau~3A~3Adata~3A~3AUpdate.html">cluau::data::Update</a></td><td><code>source</code> changed to hold <code>type</code> and <code>root</code>.</td></tr>
+<tr><td><a href="../function/cluau~3A~3Adata~3A~3AWrite.html">cluau::data::Write</a></td><td>The whole file.</td></tr>
 <tr><td><a href="../function/cluau~3A~3Aruntime~3A~3ACheck.html">cluau::runtime::Check</a></td><td>Type-checks scripts without running them: each file and every module it requires (resolved as <code>require</code> resolves them at run time), in Luau's strict mode for .cluau files, with the standard modules' and the runtime globals' types, and cluau's strict rules (docs/manual/syntax.md &quot;Strict typing&quot;).</td></tr>
 <tr><td><a href="../function/cluau~3A~3Aruntime~3A~3ARepr.html">cluau::runtime::Repr</a></td><td>The text <code>repr(value)</code> gives: strings quoted, tables shown with their contents (nested tables to a few levels, cycles marked).</td></tr>
 <tr><td><a href="../function/cluau~3A~3Aruntime~3A~3AServeDebugAdapter.html">cluau::runtime::ServeDebugAdapter</a></td><td>Speaks the Debug Adapter Protocol on standard input and output: the editor launches a script, sets breakpoints (with conditions, hit counts and log messages), and steps through it, reading the paused frames' variables and evaluating expressions in them.</td></tr>
@@ -47,7 +52,7 @@
 <tr><td><a href="../function/cluau~3A~3Aruntime~3A~3AStandardModules.html">cluau::runtime::StandardModules</a></td><td>The standard modules this build has, as <code>require</code> names them (&quot;@std/fs, @std/path, ...&quot;): a module an option leaves out is not there.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

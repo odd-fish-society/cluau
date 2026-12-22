@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/args - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-args">@std/args</h1>
+<p><em>Module</em></p>
+<p>@std/args: command-line arguments, parsed against a declaration of the flags, options and positional arguments a script takes, with a generated --help.</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> args <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/args&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> cli <span class="tk-operator">=</span> args<span class="tk-operator">.</span><span class="tk-function">parser</span><span class="tk-operator">(</span><span class="tk-operator">{</span> name <span class="tk-operator">=</span> <span class="tk-string">&quot;greet&quot;</span><span class="tk-operator">,</span> description <span class="tk-operator">=</span> <span class="tk-string">&quot;Says hello.&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+cli<span class="tk-operator">:</span><span class="tk-function">flag</span><span class="tk-operator">(</span><span class="tk-string">&quot;loud&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> short <span class="tk-operator">=</span> <span class="tk-string">&quot;l&quot;</span><span class="tk-operator">,</span> help <span class="tk-operator">=</span> <span class="tk-string">&quot;shout&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+cli<span class="tk-operator">:</span><span class="tk-function">option</span><span class="tk-operator">(</span><span class="tk-string">&quot;times&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> short <span class="tk-operator">=</span> <span class="tk-string">&quot;n&quot;</span><span class="tk-operator">,</span> help <span class="tk-operator">=</span> <span class="tk-string">&quot;how many times&quot;</span><span class="tk-operator">,</span> default <span class="tk-operator">=</span> <span class="tk-string">&quot;1&quot;</span><span class="tk-operator">,</span> number <span class="tk-operator">=</span> <span class="tk-literal">true</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+cli<span class="tk-operator">:</span><span class="tk-function">positional</span><span class="tk-operator">(</span><span class="tk-string">&quot;names&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> help <span class="tk-operator">=</span> <span class="tk-string">&quot;who to greet&quot;</span><span class="tk-operator">,</span> many <span class="tk-operator">=</span> <span class="tk-literal">true</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> parsed <span class="tk-operator">=</span> cli<span class="tk-operator">:</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-operator">)</span>        <span class="tk-comment">// process.args; --help prints the help and exits</span>
+parsed<span class="tk-operator">:</span><span class="tk-function">flag</span><span class="tk-operator">(</span><span class="tk-string">&quot;loud&quot;</span><span class="tk-operator">)</span><span class="tk-operator">,</span> parsed<span class="tk-operator">:</span><span class="tk-function">number</span><span class="tk-operator">(</span><span class="tk-string">&quot;times&quot;</span><span class="tk-operator">)</span><span class="tk-operator">,</span> parsed<span class="tk-operator">:</span><span class="tk-function">list</span><span class="tk-operator">(</span><span class="tk-string">&quot;names&quot;</span><span class="tk-operator">)</span></code></pre>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Fargs.parser.html">parser</a></td><td>A parser for a script's arguments.</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 404 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

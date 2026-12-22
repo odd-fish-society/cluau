@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/log - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-log">@std/log</h1>
+<p><em>Module</em></p>
+<p>@std/log: structured logging.</p>
+<p>A record is a level, a message and fields (names with values), written as one line: text for people to read, or JSON lines for programs.</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> log <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/log&quot;</span><span class="tk-operator">)</span>
+log<span class="tk-operator">.</span><span class="tk-function">info</span><span class="tk-operator">(</span><span class="tk-string">&quot;started&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> port <span class="tk-operator">=</span> <span class="tk-number">8080</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>   <span class="tk-comment">// 2026-11-26T21:00:00.123Z INFO  started port=8080</span>
+<span class="tk-keyword">const</span> db <span class="tk-operator">=</span> log<span class="tk-operator">.</span><span class="tk-function">logger</span><span class="tk-operator">(</span><span class="tk-string">&quot;db&quot;</span><span class="tk-operator">)</span><span class="tk-operator">:</span><span class="tk-function">with</span><span class="tk-operator">(</span><span class="tk-operator">{</span> file <span class="tk-operator">=</span> <span class="tk-string">&quot;app.db&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>
+db<span class="tk-operator">:</span><span class="tk-function">warn</span><span class="tk-operator">(</span><span class="tk-string">&quot;slow query&quot;</span><span class="tk-operator">,</span> <span class="tk-operator">{</span> ms <span class="tk-operator">=</span> <span class="tk-number">812</span> <span class="tk-operator">}</span><span class="tk-operator">)</span>     <span class="tk-comment">// ... WARN  [db] slow query file=app.db ms=812</span>
+log<span class="tk-operator">.</span><span class="tk-function">configure</span><span class="tk-operator">(</span><span class="tk-operator">{</span> level <span class="tk-operator">=</span> <span class="tk-string">&quot;debug&quot;</span><span class="tk-operator">,</span> format <span class="tk-operator">=</span> <span class="tk-string">&quot;json&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span></code></pre>
+<p>Records go to standard error. The level is &quot;info&quot; unless CLUAU_LOG names another when the module loads; a level given to configure wins over it.</p>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Flog.debug.html">debug</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Flog.info.html">info</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Flog.warn.html">warn</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Flog.error.html">error</a></td><td></td></tr>
+<tr><td><a href="../export/~40std~2Flog.enabled.html">enabled</a></td><td></td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 404 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>

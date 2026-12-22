@@ -32,14 +32,19 @@
 <p><em>Module</em></p>
 <p>@std/websocket: WebSocket connections (RFC 6455) over @std/net: a client (websocket.connect, ws:// and wss://), and the connections @std/server accepts.</p>
 <p>Messages are text or binary; fragmented ones arrive joined, pings are answered, and closing is the protocol's handshake. Each wait waits on its own in a task.</p>
-<p>const websocket = require(&quot;@std/websocket&quot;) const ws = websocket.connect(&quot;wss://echo.example.org/chat&quot;) ws:send(&quot;hello&quot;) const reply = ws:receive() if (reply != nil) { print(reply.data) } ws:close()</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> websocket <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/websocket&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> ws <span class="tk-operator">=</span> websocket<span class="tk-operator">.</span><span class="tk-function">connect</span><span class="tk-operator">(</span><span class="tk-string">&quot;wss://echo.example.org/chat&quot;</span><span class="tk-operator">)</span>
+ws<span class="tk-operator">:</span><span class="tk-function">send</span><span class="tk-operator">(</span><span class="tk-string">&quot;hello&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> reply <span class="tk-operator">=</span> ws<span class="tk-operator">:</span><span class="tk-function">receive</span><span class="tk-operator">(</span><span class="tk-operator">)</span>
+<span class="tk-keyword">if</span> <span class="tk-operator">(</span>reply <span class="tk-operator">!</span><span class="tk-operator">=</span> <span class="tk-literal">nil</span><span class="tk-operator">)</span> <span class="tk-operator">{</span> <span class="tk-function">print</span><span class="tk-operator">(</span>reply<span class="tk-operator">.</span>data<span class="tk-operator">)</span> <span class="tk-operator">}</span>
+ws<span class="tk-operator">:</span><span class="tk-function">close</span><span class="tk-operator">(</span><span class="tk-operator">)</span></code></pre>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
 <tr><th>Name</th><th>Description</th></tr>
 <tr><td><a href="../export/~40std~2Fwebsocket.connect.html">connect</a></td><td>A connection to <code>url</code>: the handshake made and its answer checked.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

@@ -31,7 +31,12 @@
 <h1 id="std-semver">@std/semver</h1>
 <p><em>Module</em></p>
 <p>@std/semver: Semantic Versioning 2.0.0 (https://semver.org): versions read and written, ordered by precedence, incremented, and matched against ranges in npm's grammar (https://github.com/npm/node-semver#ranges).</p>
-<p>const semver = require(&quot;@std/semver&quot;) const v = semver.parse(&quot;1.4.0-beta.2+build.7&quot;)    // { major = 1, minor = 4, patch = 0, prerelease = { &quot;beta&quot;, 2 }, build = { &quot;build&quot;, &quot;7&quot; } } semver.compare(&quot;1.0.0-rc.1&quot;, &quot;1.0.0&quot;)            // -1 semver.increment(&quot;1.4.0-beta.2&quot;, &quot;prerelease&quot;)   // &quot;1.4.0-beta.3&quot; semver.satisfies(&quot;1.4.2&quot;, &quot;^1.2.0 || ~2.0.1&quot;)    // true semver.maxSatisfying({ &quot;1.2.3&quot;, &quot;1.9.0&quot;, &quot;2.0.0&quot; }, &quot;&lt;2&quot;)   // &quot;1.9.0&quot;</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> semver <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/semver&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> v <span class="tk-operator">=</span> semver<span class="tk-operator">.</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-string">&quot;1.4.0-beta.2+build.7&quot;</span><span class="tk-operator">)</span>    <span class="tk-comment">// { major = 1, minor = 4, patch = 0, prerelease = { &quot;beta&quot;, 2 }, build = { &quot;build&quot;, &quot;7&quot; } }</span>
+semver<span class="tk-operator">.</span><span class="tk-function">compare</span><span class="tk-operator">(</span><span class="tk-string">&quot;1.0.0-rc.1&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;1.0.0&quot;</span><span class="tk-operator">)</span>            <span class="tk-comment">// -1</span>
+semver<span class="tk-operator">.</span><span class="tk-function">increment</span><span class="tk-operator">(</span><span class="tk-string">&quot;1.4.0-beta.2&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;prerelease&quot;</span><span class="tk-operator">)</span>   <span class="tk-comment">// &quot;1.4.0-beta.3&quot;</span>
+semver<span class="tk-operator">.</span><span class="tk-function">satisfies</span><span class="tk-operator">(</span><span class="tk-string">&quot;1.4.2&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;^1.2.0 || ~2.0.1&quot;</span><span class="tk-operator">)</span>    <span class="tk-comment">// true</span>
+semver<span class="tk-operator">.</span><span class="tk-function">maxSatisfying</span><span class="tk-operator">(</span><span class="tk-operator">{</span> <span class="tk-string">&quot;1.2.3&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;1.9.0&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;2.0.0&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">,</span> <span class="tk-string">&quot;&lt;2&quot;</span><span class="tk-operator">)</span>   <span class="tk-comment">// &quot;1.9.0&quot;</span></code></pre>
 <p>The functions take a version as text or as a Version table, except <code>format</code>, which takes a table, and give back text where npm does.</p>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
@@ -52,7 +57,7 @@
 <tr><td><a href="../export/~40std~2Fsemver.minSatisfying.html">minSatisfying</a></td><td></td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

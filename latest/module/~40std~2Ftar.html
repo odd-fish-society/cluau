@@ -32,7 +32,11 @@
 <p><em>Module</em></p>
 <p>@std/tar: tar archives (POSIX ustar; GNU and PAX long names read), plain or gzip-compressed (.tar.gz, .tgz: found by their first bytes).</p>
 <p>Like @std/zip: an archive is read whole, a new one built whole and written.</p>
-<p>const tar = require(&quot;@std/tar&quot;) const release = tar.create(&quot;release.tar.gz&quot;) release:addFile(&quot;cluau/README.md&quot;, &quot;README.md&quot;):add(&quot;cluau/VERSION&quot;, &quot;1.0\n&quot;) release:finish() tar.open(&quot;release.tar.gz&quot;):extract(&quot;unpacked&quot;)</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> tar <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/tar&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> release <span class="tk-operator">=</span> tar<span class="tk-operator">.</span><span class="tk-function">create</span><span class="tk-operator">(</span><span class="tk-string">&quot;release.tar.gz&quot;</span><span class="tk-operator">)</span>
+release<span class="tk-operator">:</span><span class="tk-function">addFile</span><span class="tk-operator">(</span><span class="tk-string">&quot;cluau/README.md&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;README.md&quot;</span><span class="tk-operator">)</span><span class="tk-operator">:</span><span class="tk-function">add</span><span class="tk-operator">(</span><span class="tk-string">&quot;cluau/VERSION&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;1.0\n&quot;</span><span class="tk-operator">)</span>
+release<span class="tk-operator">:</span><span class="tk-function">finish</span><span class="tk-operator">(</span><span class="tk-operator">)</span>
+tar<span class="tk-operator">.</span><span class="tk-function">open</span><span class="tk-operator">(</span><span class="tk-string">&quot;release.tar.gz&quot;</span><span class="tk-operator">)</span><span class="tk-operator">:</span><span class="tk-function">extract</span><span class="tk-operator">(</span><span class="tk-string">&quot;unpacked&quot;</span><span class="tk-operator">)</span></code></pre>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
 <tr><th>Name</th><th>Description</th></tr>
@@ -41,7 +45,7 @@
 <tr><td><a href="../export/~40std~2Ftar.create.html">create</a></td><td>A new archive, gzip-compressed when options.gzip says so or the path ends in .gz or .tgz.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

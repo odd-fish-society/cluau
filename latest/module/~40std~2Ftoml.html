@@ -31,7 +31,10 @@
 <h1 id="std-toml">@std/toml</h1>
 <p><em>Module</em></p>
 <p>@std/toml: TOML 1.0.0 documents (https://toml.io/en/v1.0.0) read into tables and written back.</p>
-<p>const toml = require(&quot;@std/toml&quot;) const config = toml.decode('name = &quot;demo&quot;\n[server]\nport = 8080\n') print(config.name, (config.server :: { port: number }).port)   // demo 8080 print(toml.encode({ name = &quot;demo&quot;, server = { port = 8080 } }))</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> toml <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/toml&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> config <span class="tk-operator">=</span> toml<span class="tk-operator">.</span><span class="tk-function">decode</span><span class="tk-operator">(</span><span class="tk-string">'name = &quot;demo&quot;\n[server]\nport = 8080\n'</span><span class="tk-operator">)</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>config<span class="tk-operator">.</span>name<span class="tk-operator">,</span> <span class="tk-operator">(</span>config<span class="tk-operator">.</span>server <span class="tk-operator">:</span><span class="tk-operator">:</span> <span class="tk-operator">{</span> port<span class="tk-operator">:</span> number <span class="tk-operator">}</span><span class="tk-operator">)</span><span class="tk-operator">.</span>port<span class="tk-operator">)</span>   <span class="tk-comment">// demo 8080</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>toml<span class="tk-operator">.</span><span class="tk-function">encode</span><span class="tk-operator">(</span><span class="tk-operator">{</span> name <span class="tk-operator">=</span> <span class="tk-string">&quot;demo&quot;</span><span class="tk-operator">,</span> server <span class="tk-operator">=</span> <span class="tk-operator">{</span> port <span class="tk-operator">=</span> <span class="tk-number">8080</span> <span class="tk-operator">}</span> <span class="tk-operator">}</span><span class="tk-operator">)</span><span class="tk-operator">)</span></code></pre>
 <p>Integers and floats are both Luau numbers. An integer outside -2^53 to 2^53 is an error, since a number holds integers exactly only that far. Dates and times are DateTime tables (see below), frozen, that write themselves as TOML text.</p>
 <h2 id="functions">Functions</h2>
 <div class="table-wrap"><table>
@@ -42,7 +45,7 @@
 <tr><td><a href="../export/~40std~2Ftoml.array.html">array</a></td><td>Marks a table (or a new one) to encode as an array: an empty table is otherwise a table.</td></tr>
 </table></div>
 </article>
-    <footer class="foot">cluau documentation · 359 entries</footer>
+    <footer class="foot">cluau documentation · 404 entries</footer>
   </main>
 </div>
 <script>window.DOC_ROOT = "../";</script>

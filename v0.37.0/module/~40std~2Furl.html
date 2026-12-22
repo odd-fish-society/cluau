@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@std/url - cluau</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">cluau docs</a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <ol id="results" hidden></ol>
+  </div>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Contents">
+    <h2>Guide</h2>
+    <a href="../manual/syntax.html">Syntax</a>
+    <a href="../manual/scripting.html">Scripting</a>
+    <h2>Reference</h2>
+    <a href="../index/types.html">Types</a>
+    <a href="../index/functions.html">Functions</a>
+    <a href="../index/modules.html">Modules</a>
+    <a href="../index/commands.html">Commands</a>
+
+  </nav>
+  <main class="page">
+<article>
+<h1 id="std-url">@std/url</h1>
+<p><em>Module</em></p>
+<p>@std/url: web addresses (RFC 3986): parsed into their parts and put back together, resolved against a base, and their parts percent-encoded.</p>
+<pre><code class="language-cluau"><span class="tk-keyword">const</span> url <span class="tk-operator">=</span> <span class="tk-function">require</span><span class="tk-operator">(</span><span class="tk-string">&quot;@std/url&quot;</span><span class="tk-operator">)</span>
+<span class="tk-keyword">const</span> u <span class="tk-operator">=</span> url<span class="tk-operator">.</span><span class="tk-function">parse</span><span class="tk-operator">(</span><span class="tk-string">&quot;https://ada@example.com:8443/docs/a%20b?q=1#top&quot;</span><span class="tk-operator">)</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>u<span class="tk-operator">.</span>scheme<span class="tk-operator">,</span> u<span class="tk-operator">.</span>host<span class="tk-operator">,</span> u<span class="tk-operator">.</span>port<span class="tk-operator">,</span> u<span class="tk-operator">.</span>path<span class="tk-operator">)</span>        <span class="tk-comment">// https example.com 8443 /docs/a b</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>u<span class="tk-operator">.</span>rawPath<span class="tk-operator">)</span>                                <span class="tk-comment">// /docs/a%20b</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>url<span class="tk-operator">.</span><span class="tk-function">resolve</span><span class="tk-operator">(</span><span class="tk-string">&quot;https://example.com/a/b&quot;</span><span class="tk-operator">,</span> <span class="tk-string">&quot;../c?x=1&quot;</span><span class="tk-operator">)</span><span class="tk-operator">)</span>  <span class="tk-comment">// https://example.com/c?x=1</span>
+<span class="tk-function">print</span><span class="tk-operator">(</span>url<span class="tk-operator">.</span><span class="tk-function">encodeQuery</span><span class="tk-operator">(</span><span class="tk-operator">{</span> q <span class="tk-operator">=</span> <span class="tk-string">&quot;two words&quot;</span><span class="tk-operator">,</span> page <span class="tk-operator">=</span> <span class="tk-string">&quot;2&quot;</span> <span class="tk-operator">}</span><span class="tk-operator">)</span><span class="tk-operator">)</span>   <span class="tk-comment">// page=2&amp;q=two%20words</span></code></pre>
+<h2 id="functions">Functions</h2>
+<div class="table-wrap"><table>
+<tr><th>Name</th><th>Description</th></tr>
+<tr><td><a href="../export/~40std~2Furl.parse.html">parse</a></td><td>The address's parts; a port that is not one is an error.</td></tr>
+<tr><td><a href="../export/~40std~2Furl.format.html">format</a></td><td>The address again, from its parts (the path as written, or encoded).</td></tr>
+<tr><td><a href="../export/~40std~2Furl.resolve.html">resolve</a></td><td><code>relative</code> resolved against <code>base</code> (RFC 3986, 5.2).</td></tr>
+<tr><td><a href="../export/~40std~2Furl.encode.html">encode</a></td><td>Percent-encodes everything but the unreserved characters (letters, digits, - .</td></tr>
+<tr><td><a href="../export/~40std~2Furl.decode.html">decode</a></td><td>%XX back to its byte; <code>plus</code> also reads + as a space (a query's form).</td></tr>
+<tr><td><a href="../export/~40std~2Furl.parseQuery.html">parseQuery</a></td><td>A query string's names and values (decoded; a later repeat wins).</td></tr>
+<tr><td><a href="../export/~40std~2Furl.encodeQuery.html">encodeQuery</a></td><td>A query string from names and values, in the names' order (as text, so a number as a name sorts among the others).</td></tr>
+</table></div>
+</article>
+    <footer class="foot">cluau documentation · 404 entries</footer>
+  </main>
+</div>
+<script>window.DOC_ROOT = "../";</script>
+<script src="../search.js"></script>
+</body>
+</html>
