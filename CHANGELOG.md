@@ -4,14 +4,15 @@ Each release's notes. A release's tag message is its section here.
 
 ## 0.37.0: value files
 
-- Value files: cluau that holds values and nothing else, for data a person
-  writes and a program reads. `cluau/data.h` reads one (`return Type { ... }`)
-  without running it, writes one, and changes one that a person wrote: what
-  did not change keeps its text, its comments and its number spellings. A
-  variable, a call or a calculation in one is an error at its place.
-- A class's attributes take arguments: `@range(0, 50)`, `@units("m")`. In
-  the API, `ClassField::Attributes` holds a `ClassAttribute` for each (its
-  name, its arguments' text and its place); it still compares with a string.
+- A value file is cluau that holds values and nothing else, for data a
+  person writes and a program reads. `cluau/data.h` reads one
+  (`return Type { ... }`) without running it, writes one, and changes one
+  that a person wrote. What did not change keeps its text, its comments and
+  its number spellings. A variable, a call or a calculation in one is an
+  error at its place.
+- A class's attributes take arguments, as in `@range(0, 50)`. In the API,
+  `ClassField::Attributes` holds a `ClassAttribute` for each, with its
+  name, its arguments' text and its place. It still compares with a string.
 
 ## 0.36.3: docs with Lantern
 
