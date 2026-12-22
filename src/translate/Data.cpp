@@ -744,6 +744,8 @@ namespace cluau::data {
 		return out;
 	}
 
+	Value Value::Of(const char* value) { return Of(std::string(value)); }
+
 	bool Value::IsList() const { return IsTable() && (Entries.empty() || Entries.front().Name.empty()); }
 
 	const Value* Value::Find(std::string_view name) const

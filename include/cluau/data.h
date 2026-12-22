@@ -61,7 +61,7 @@ namespace cluau::data {
 		static Value Of(bool value);
 		static Value Of(double value);
 		static Value Of(std::string value);
-		static Value Of(const char* value) { return Of(std::string(value)); }
+		static Value Of(const char* value);
 
 		// It is a table.
 		bool IsTable() const { return Is == Kind::Table; }
