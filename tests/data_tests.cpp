@@ -221,6 +221,23 @@ TEST("data: values added and removed keep the file's own layout")
 	At(next, "Crew").Entries[1].Held.Entries.resize(1);
 	CHECK_EQ(Update(engine, "ShipPart", next), Replaced(engine, "{ Id = \"b\", Role = \"Gunner\" }", "{ Id = \"b\" }"));
 
+	// A row with rows of its own: on its line while they fit, and then as a
+	// new one is written.
+	const std::string rows = "return P {\n\tA = {\n\t\t{ Is = \"Column\" }, // left\n\t},\n}\n";
+	next = Parse(rows).Root;
+	Value& children = At(next, "A").Entries[0].Held.Add("Children", ParseValue("{ { Is = \"Button\" } }").Root);
+	std::string held = Update(rows, "P", next);
+	CHECK_EQ(held, Replaced(rows, "\"Column\" }", "\"Column\", Children = { { Is = \"Button\" } } }"));
+	for (int i = 0; i < 5; i++)
+		children.Add(ParseValue("{ Is = \"Text\", Text = \"Words\" }").Root);
+	held = Update(held, "P", next);
+	CHECK_EQ(held, Replaced(Write("P", next), "\t\t},\n\t},\n}", "\t\t}, // left\n\t},\n}"));
+	// One that is over lines already takes another member at its own depth.
+	const std::string split = "return P {\n\tA = {\n\t\t{ Is = \"Column\", More = {\n\t\t\t1, // one\n\t\t} },\n\t},\n}\n";
+	next = Parse(split).Root;
+	At(next, "A").Entries[0].Held.Add("Children", ParseValue("{ { Is = \"Button\" } }").Root);
+	CHECK_EQ(Update(split, "P", next), Replaced(split, "\t\t} }", "\t\t}, Children = {\n\t\t\t{ Is = \"Button\" },\n\t\t} }"));
+
 	// A table that had nothing, and one that has nothing left.
 	CHECK_EQ(Update("return P {}\n", "P", ParseValue("{ A = 1 }").Root), std::string("return P {\n\tA = 1,\n}\n"));
 	CHECK_EQ(Update("return P { A = { 1, 2 } }\n", "P", ParseValue("{ A = {} }").Root), std::string("return P { A = {} }\n"));

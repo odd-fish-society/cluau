@@ -2,6 +2,12 @@
 
 Each release's notes. A release's tag message is its section here.
 
+## Unreleased
+
+- `cluau::data::Update` keeps a row on its line while it has room there, and
+  writes it anew when it does not. A list it added to a row was a level too
+  deep, and a row that grew never broke.
+
 ## 0.37.0: value files
 
 - A value file is cluau that holds values and nothing else, for data a

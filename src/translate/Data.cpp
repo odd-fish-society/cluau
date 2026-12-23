@@ -498,11 +498,17 @@ namespace cluau::data {
 					return "{}";
 				std::string out = "{ ";
 				for (size_t i = 0; i < value.Entries.size(); i++)
-				{
-					const Entry& entry = value.Entries[i];
-					out += (i > 0 ? ", " : "") + (entry.Name.empty() ? std::string() : NameText(entry.Name) + " = ") + OneLine(entry.Held);
-				}
+					out += (i > 0 ? ", " : "") + OneLine(value.Entries[i]);
 				return out + " }";
+			}
+			std::string OneLine(const Entry& entry) const { return (entry.Name.empty() ? std::string() : NameText(entry.Name) + " = ") + OneLine(entry.Held); }
+
+			// Whether a value's text has room on a line at `level`, after
+			// `before` characters of it.
+			bool Fits(const std::string& line, int level, size_t before) const
+			{
+				const size_t tab = m_Options.Indent == "\t" ? 4 : m_Options.Indent.size();
+				return (size_t)level * tab + before + line.size() + 1 <= m_Options.Width;
 			}
 
 			// How the value is written at `level` (the level of its line).
@@ -514,11 +520,8 @@ namespace cluau::data {
 				const bool list = value.Entries.front().Name.empty();
 				const bool scalars = std::none_of(value.Entries.begin(), value.Entries.end(), [](const Entry& entry) { return entry.Held.IsTable(); });
 				if (row || (list && scalars))
-				{
-					const size_t tab = m_Options.Indent == "\t" ? 4 : m_Options.Indent.size();
-					if (std::string line = OneLine(value); (size_t)level * tab + before + line.size() + 1 <= m_Options.Width)
+					if (std::string line = OneLine(value); Fits(line, level, before))
 						return line;
-				}
 				std::string out = "{\n";
 				bool first = true, afterLines = false;
 				for (const Entry& entry : value.Entries)
@@ -564,6 +567,11 @@ namespace cluau::data {
 					return Slice(old.Begin, old.End);
 				if (!old.IsTable() || !now.IsTable() || old.Entries.empty() || now.Entries.empty() || old.IsList() != now.IsList())
 					return m_Writer.Text(now, level, row, 0);
+				// A row on one line stays on it, or is written anew when it
+				// has no room there.
+				const bool line = row && !IsSplit(old);
+				if (line && !m_Writer.Fits(m_Writer.OneLine(now), level, 0))
+					return m_Writer.Text(now, level, true, 0);
 
 				const std::vector<Chunk> chunks = Cut(old);
 				const std::vector<int> from = now.IsList() ? MatchList(old, now) : MatchNames(old, now);
@@ -579,7 +587,8 @@ namespace cluau::data {
 					if (from[i] < 0)
 					{
 						const bool fresh = !out.empty() && out.back() == '\n';
-						const std::string text = m_Writer.Named(entry, level + 1);
+						// (On the table's own line it is no deeper than the line is.)
+						const std::string text = line ? m_Writer.OneLine(entry) : m_Writer.Named(entry, fresh ? level + 1 : level);
 						if (fresh)
 						{
 							if (level == 0 && text.find('\n') != std::string::npos && !entry.Name.empty() && i > 0)
@@ -613,6 +622,17 @@ namespace cluau::data {
 				size_t End = 0;
 				size_t Separator = std::string::npos;
 			};
+
+			// Whether a table's text goes over lines or has a comment in it.
+			bool IsSplit(const Value& table) const
+			{
+				if (m_Source.substr(table.Begin, table.End - table.Begin).find('\n') != std::string_view::npos)
+					return true;
+				for (size_t i = TokenAt(table.Begin); i < m_Tokens.size() && m_Tokens[i].Begin < table.End; i++)
+					if (m_Tokens[i].IsComment())
+						return true;
+				return false;
+			}
 
 			std::string Slice(size_t begin, size_t end) const { return std::string(m_Source.substr(begin, end - begin)); }
 
